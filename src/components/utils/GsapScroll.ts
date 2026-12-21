@@ -185,6 +185,11 @@ function buildCharTimeline(
   const neckBone = character?.getObjectByName("spine005");
   if (window.innerWidth > 1024) {
     if (character) {
+      // Centred by CSS translateX(-50%). GSAP only recognises that as xPercent -50
+      // when its rounding of the box width happens to agree (not at 1440 or 1536px
+      // with a scrollbar); otherwise the centring is lost once x animates. Set it
+      // here, after a rebuild's resetCharPose has cleared the transform
+      gsap.set(".character-model", { xPercent: -50, x: 0 });
       tl1
         .fromTo(character.rotation, { y: 0 }, { y: 0.7, duration: 1 }, 0)
         .to(camera.position, { z: 22 }, 0)
