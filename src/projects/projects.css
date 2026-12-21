@@ -445,7 +445,11 @@ body {
   animation-name: pj-rise-only;
 }
 
+/* One size for both: the photo is as tall as the two-line name, from the top of
+   the first line's capitals to the bottom of the second's. That is one line height
+   (0.95em) plus Geist's cap height (0.71em), so the font is the size / 1.66 */
 .ab-name {
+  --ab-size: clamp(120px, 13.5vw, 225px);
   display: flex;
   align-items: center;
   gap: clamp(24px, 3vw, 48px);
@@ -453,22 +457,27 @@ body {
 
 .ab-photo {
   flex: none;
-  width: clamp(120px, 10vw, 160px);
+  width: var(--ab-size);
   height: auto;
   aspect-ratio: 1;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-/* The name needs the full width on phones: the photo goes above it */
+.ab-name .pj-title {
+  font-size: calc(var(--ab-size) / 1.66);
+}
+
+/* The name needs the full width on phones: the photo goes above it, and the name
+   keeps its own size */
 @media only screen and (max-width: 600px) {
   .ab-name {
     flex-direction: column;
     align-items: flex-start;
   }
 
-  .ab-photo {
-    width: 88px;
+  .ab-name .pj-title {
+    font-size: 56px;
   }
 }
 

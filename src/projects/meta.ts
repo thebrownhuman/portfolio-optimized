@@ -81,7 +81,7 @@ export function headFor(route: Route): string {
           "@id": `${SITE}/#person`,
           name: NAME,
           url: `${SITE}/`,
-          image: `${SITE}/images/shivansh-mishra-320.webp`,
+          image: `${SITE}/images/shivansh-mishra-450.webp`,
         },
       },
     ];

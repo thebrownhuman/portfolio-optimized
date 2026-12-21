@@ -49,10 +49,10 @@ const AboutPage = () => (
         <div className="ab-name">
           <img
             className="ab-photo"
-            src="/images/shivansh-mishra-320.webp"
+            src="/images/shivansh-mishra-450.webp"
             alt="Shivansh Mishra"
-            width={320}
-            height={320}
+            width={450}
+            height={450}
           />
           <h1 className="pj-title">
             Shivansh <span>Mishra</span>
