@@ -14,7 +14,6 @@
   padding-bottom: 0;
   width: 500px;
   max-width: calc(100% - 15px);
-  position: relative;
 }
 .about-me h2 {
   margin: 1em 0;
@@ -30,22 +29,6 @@
   font-weight: 600;
   line-height: 36px;
   letter-spacing: 1px;
-}
-
-/* Out of the flow, so the section's height and the scroll timing stay the same. It hangs
-   over the next section, which lets the pointer through (.whatIDO) */
-.about-more {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  font-size: 16px;
-  letter-spacing: 1px;
-  text-decoration: underline 1px rgba(255, 255, 255, 0.3);
-  text-underline-offset: 8px;
 }
 
 @media only screen and (min-width: 600px) {

@@ -81,10 +81,9 @@ function saveCharPose(character: THREE.Object3D | null, camera: THREE.Perspectiv
 // cleared: other code writes inline styles on some of these elements too
 const SCROLL_PROPS: Array<[string, string]> = [
   [".character-model", "transform,opacity,pointerEvents"],
-  [".character-hover", "pointerEvents"],
   [".landing-container", "transform,opacity"],
   [".about-me", "transform"],
-  [".about-section", "transform,opacity,pointerEvents"],
+  [".about-section", "transform,opacity"],
   [".what-box-in", "display"],
   [".whatIDO", "transform"],
 ];
@@ -207,18 +206,10 @@ function buildCharTimeline(
         )
         .to(".about-section", { y: "30%", duration: 6 }, 0)
         .to(".about-section", { opacity: 0, delay: 3, duration: 2 }, 0)
-        // Faded out: no invisible link left behind What I Do
-        .set(".about-section", { pointerEvents: "none" }, 5)
         .fromTo(
           ".character-model",
           { pointerEvents: "inherit" },
           { pointerEvents: "none", x: "-12%", delay: 2, duration: 5 },
-          0
-        )
-        .fromTo(
-          ".character-hover",
-          { pointerEvents: "auto" },
-          { pointerEvents: "none", delay: 2, duration: 5 },
           0
         )
         .to(character.rotation, { y: 0.92, x: 0.12, delay: 3, duration: 3 }, 0)

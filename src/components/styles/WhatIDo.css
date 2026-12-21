@@ -10,8 +10,6 @@
   max-width: 1920px;
   margin: auto;
   z-index: 9;
-  /* It overlaps the end of About: only the cards take the pointer, so the About link works */
-  pointer-events: none;
 }
 .what-box {
   width: 50%;
@@ -42,7 +40,6 @@
   display: none;
 }
 .what-content {
-  pointer-events: auto;
   width: 450px;
   height: 33%;
   min-height: 50%;

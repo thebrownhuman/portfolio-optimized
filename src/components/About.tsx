@@ -1,4 +1,3 @@
-import { MdArrowForward } from "react-icons/md";
 import "./styles/About.css";
 
 const About = () => {
@@ -15,9 +14,6 @@ const About = () => {
           Certified in AWS, with a knack for UI design and a continuous
           drive to explore new technologies.
         </p>
-        <a className="about-more" href="/about" data-cursor="disable">
-          Know more about me <MdArrowForward aria-hidden="true" />
-        </a>
       </div>
     </div>
   );
