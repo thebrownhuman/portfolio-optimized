@@ -1,9 +1,9 @@
-// Prerenders /projects and /projects/<slug> after `vite build`: each page gets
+// Prerenders /about, /projects and /projects/<slug> after `vite build`: each page gets
 // the full React-rendered HTML and its own <head> tags, so crawlers see the
 // content without JS; src/projects/main.tsx then hydrates it in the browser.
 //   1. SSR-build src/projects/render.tsx into a temp folder
 //   2. Fill dist/projects.html (the client template, with hashed assets) once
-//      per page and write dist/projects[/<slug>]/index.html
+//      per page and write dist/<path>/index.html
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";

@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [
     react(),
-    // Dev server: /projects and /projects/<slug> load the projects entry (in
+    // Dev server: /about, /projects and /projects/<slug> load the projects entry (in
     // production they are prerendered files, see scripts/build-projects.mjs)
     {
       name: "projects-dev-routes",
@@ -13,7 +13,7 @@ export default defineConfig({
         server.middlewares.use((req, _res, next) => {
           // (no @types/node in this project, so the request is typed by hand)
           const r = req as { url?: string };
-          if (r.url && /^\/projects(\/[\w-]*)?\/?(\?|$)/.test(r.url)) r.url = "/projects.html";
+          if (r.url && /^\/(about|projects(\/[\w-]*)?)\/?(\?|$)/.test(r.url)) r.url = "/projects.html";
           next();
         });
       },

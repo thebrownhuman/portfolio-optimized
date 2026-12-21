@@ -11,14 +11,15 @@ import { prefersReducedMotion } from "../components/utils/reducedMotion";
 import { Route } from "./data";
 import ProjectsIndex from "./ProjectsIndex";
 import ProjectDetail from "./ProjectDetail";
+import AboutPage from "./AboutPage";
 import "../components/styles/Navbar.css";
 import "../components/styles/Landing.css";
 import "./projects.css";
 
 gsap.registerPlugin(ScrollSmoother, ScrollTrigger);
 
-// The /projects pages: the home page's frame (navbar, glows, cursor, social
-// icons, contact, smooth scroll) around the project content, without the 3D
+// The /projects pages and /about: the home page's frame (navbar, glows, cursor, social
+// icons, contact, smooth scroll) around the page content, without the 3D
 // character or the intro. Prerendered to HTML at build time and hydrated here.
 const ProjectsApp = ({ route }: { route: Route }) => {
   useEffect(() => {
@@ -127,6 +128,8 @@ const ProjectsApp = ({ route }: { route: Route }) => {
           <main id="pj-content" tabIndex={-1}>
             {route.kind === "index" ? (
               <ProjectsIndex />
+            ) : route.kind === "about" ? (
+              <AboutPage />
             ) : (
               <ProjectDetail project={route.project} index={route.index} />
             )}

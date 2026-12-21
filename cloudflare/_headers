@@ -4,7 +4,7 @@
 # joins repeated headers, so the specific rules below detach the default
 # Cache-Control ("! Cache-Control") before setting their own.
 
-# Security headers on everything; HTML (/, /projects*, 404) and llms.txt revalidate
+# Security headers on everything; HTML (/, /about, /projects*, 404) and llms.txt revalidate
 /*
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff

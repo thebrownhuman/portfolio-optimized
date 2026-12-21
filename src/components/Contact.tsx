@@ -54,7 +54,10 @@ const Contact = () => {
           </div>
           <div className="contact-box">
             <div className="contact-credit">
-              Designed and Developed <br /> by <span>Shivansh Mishra</span>
+              Designed and Developed <br /> by{" "}
+              <a href="/about" data-cursor="disable">
+                Shivansh Mishra
+              </a>
             </div>
             <div className="contact-year">
               <MdCopyright /> {new Date().getFullYear()}

@@ -55,6 +55,35 @@ export function headFor(route: Route): string {
         },
       },
     ];
+  } else if (route.kind === "about") {
+    path = "/about";
+    title = `About ${NAME} | Software Engineer at GE HealthCare`;
+    description = `${NAME} is a software engineer at GE HealthCare in Bangalore, India. Work experience, education, skills and links to official profiles.`;
+    image = "/images/og-image.jpg";
+    imageAlt = `${NAME}'s portfolio`;
+    ld = [
+      breadcrumb([
+        ["Home", `${SITE}/`],
+        ["About", `${SITE}/about`],
+      ]),
+      {
+        "@context": "https://schema.org",
+        "@type": "AboutPage",
+        "@id": `${SITE}/about#webpage`,
+        name: title,
+        url: `${SITE}/about`,
+        description,
+        inLanguage: "en",
+        isPartOf: { "@id": `${SITE}/#website` },
+        // The same Person as the home page (index.html), which has the full record
+        mainEntity: {
+          "@type": "Person",
+          "@id": `${SITE}/#person`,
+          name: NAME,
+          url: `${SITE}/`,
+        },
+      },
+    ];
   } else {
     const p = route.project;
     path = `/projects/${p.slug}`;

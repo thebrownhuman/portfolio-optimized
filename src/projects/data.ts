@@ -18,14 +18,17 @@ export const SITE = "https://shivanshmishra.com";
 export const NAME = "Shivansh Mishra";
 
 // "/projects", "/projects/" and "/projects.html" (dev) are the index; a slug path
-// that matches no project is undefined (nginx 404s those before they get here)
+// that matches no project is undefined (the host 404s those before they get here).
+// "/about" shares the same frame
 export type Route =
   | { kind: "index" }
+  | { kind: "about" }
   | { kind: "project"; project: Project; index: number };
 
 export function routeFor(pathname: string): Route | undefined {
   const path = pathname.replace(/\.html$/, "").replace(/\/+$/, "");
   if (path === "/projects") return { kind: "index" };
+  if (path === "/about") return { kind: "about" };
   const slug = path.match(/^\/projects\/([^/]+)$/)?.[1];
   const index = projects.findIndex((p) => p.slug === slug);
   return index >= 0 ? { kind: "project", project: projects[index], index } : undefined;

@@ -1,4 +1,4 @@
-/* /projects pages. Same frame and tokens as the home page (index.css, App.css,
+/* /projects pages and /about. Same frame and tokens as the home page (index.css, App.css,
    Navbar.css, Landing.css glows); only the project content is styled here. */
 
 /* No intro to wait for: the page scrolls from the start, and the nav fade that
@@ -438,6 +438,71 @@ body {
   transform: translateX(-10px);
 }
 
+/* ── About page ── */
+/* No image here, so the hero text is the LCP: it rises like the others but
+   never starts transparent, which would delay it */
+.ab-hero .pj-hero-in > * {
+  animation-name: pj-rise-only;
+}
+
+.ab-body {
+  padding-top: 40px;
+}
+
+.ab-text {
+  max-width: 760px;
+  margin: 0;
+  font-size: clamp(17px, 1.3vw, 22px);
+  font-weight: 300;
+  line-height: 1.5;
+}
+
+.ab-jobs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ab-jobs li {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(20px, 4vw, 70px);
+  padding: 34px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.ab-jobs h3 {
+  margin: 0;
+  font-size: clamp(22px, 2vw, 34px);
+  line-height: 1.15;
+  font-weight: 500;
+}
+
+.ab-job-head p {
+  margin: 10px 0 0;
+  color: var(--accentColor);
+}
+
+.ab-skills {
+  display: grid;
+  gap: 34px;
+}
+
+.ab-skills h3 {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.ab-profiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 40px;
+}
+
 /* The home page's Contact section closes every project page */
 .pj-page .contact-section {
   margin-top: 40px;
@@ -469,6 +534,15 @@ body {
 
   .pj-cta {
     margin-top: 24px;
+  }
+
+  .ab-jobs li {
+    grid-template-columns: 1fr;
+  }
+
+  .ab-jobs li {
+    gap: 14px;
+    padding: 28px 0;
   }
 
   .pd-body {

@@ -47,7 +47,7 @@ a.contact-social {
   margin: 0;
 }
 
-.contact-box .contact-credit>span {
+.contact-box .contact-credit>a {
   color: var(--accentColor);
 }
 

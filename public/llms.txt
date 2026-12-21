@@ -29,6 +29,7 @@ Software Engineer at GE HealthCare with a passion for building tools that automa
 ## Links
 
 - [Website](https://shivanshmishra.com/)
+- [About Shivansh Mishra](https://shivanshmishra.com/about)
 - [All projects](https://shivanshmishra.com/projects)
 - [GitHub](https://github.com/thebrownhuman)
 - [LinkedIn](https://www.linkedin.com/in/shivanshmishra-dev/)

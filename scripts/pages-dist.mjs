@@ -1,11 +1,11 @@
 // Turns the Vite build (dist/) into the Cloudflare Pages layout, in place.
 // Run after `npm run build`, only for the Pages deploy: the nginx image uses dist as built.
 //
-// - The prerendered project pages are folders (projects/<slug>/index.html), which
-//   nginx serves at /projects/<slug>. Pages would serve a folder at /projects/<slug>/
+// - The prerendered pages are folders (about/index.html, projects/<slug>/index.html),
+//   which nginx serves at /about and /projects/<slug>. Pages would serve a folder at /projects/<slug>/
 //   and 308-redirect the canonical URL (no trailing slash) there, so they become
-//   projects.html and projects/<slug>.html, which Pages serves at exactly
-//   /projects and /projects/<slug> (and redirects the .html and slash forms to them).
+//   about.html, projects.html and projects/<slug>.html, which Pages serves at exactly
+//   /about, /projects and /projects/<slug> (and redirects the .html and slash forms to them).
 // - Copies cloudflare/_headers (the nginx cache and security headers).
 // - Fails if the character model is a Git LFS pointer instead of the real file.
 import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync } from "node:fs";
@@ -22,6 +22,12 @@ if (existsSync(projects)) {
     rmdirSync(dir);
   }
   renameSync(join(projects, "index.html"), join(dist, "projects.html"));
+}
+
+const about = join(dist, "about");
+if (existsSync(about)) {
+  renameSync(join(about, "index.html"), join(dist, "about.html"));
+  rmdirSync(about);
 }
 
 copyFileSync(join("cloudflare", "_headers"), join(dist, "_headers"));
