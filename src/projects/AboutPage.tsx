@@ -46,9 +46,18 @@ const AboutPage = () => (
     <section className="pj-hero ab-hero section-container">
       <div className="pj-hero-in">
         <p className="pj-kicker">About</p>
-        <h1 className="pj-title">
-          Shivansh <span>Mishra</span>
-        </h1>
+        <div className="ab-name">
+          <img
+            className="ab-photo"
+            src="/images/shivansh-mishra-320.webp"
+            alt="Shivansh Mishra"
+            width={320}
+            height={320}
+          />
+          <h1 className="pj-title">
+            Shivansh <span>Mishra</span>
+          </h1>
+        </div>
         <p className="pj-lead">
           Shivansh Mishra is a software engineer at GE HealthCare in Bangalore, India, who
           builds automation tools and web applications with Python, JavaScript, Java and React.

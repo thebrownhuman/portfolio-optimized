@@ -439,10 +439,37 @@ body {
 }
 
 /* ── About page ── */
-/* No image here, so the hero text is the LCP: it rises like the others but
+/* The photo is small, so the hero text is the LCP: it rises like the others but
    never starts transparent, which would delay it */
 .ab-hero .pj-hero-in > * {
   animation-name: pj-rise-only;
+}
+
+.ab-name {
+  display: flex;
+  align-items: center;
+  gap: clamp(24px, 3vw, 48px);
+}
+
+.ab-photo {
+  flex: none;
+  width: clamp(120px, 10vw, 160px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* The name needs the full width on phones: the photo goes above it */
+@media only screen and (max-width: 600px) {
+  .ab-name {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ab-photo {
+    width: 88px;
+  }
 }
 
 .ab-body {
