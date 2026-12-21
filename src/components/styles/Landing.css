@@ -319,6 +319,16 @@ h2.landing-info-h2 {
 }
 
 @media screen and (min-width: 1025px) {
+  /* The model's fixed box covers the whole screen: let clicks through to the page
+     (the About link). Only the face takes the pointer, until GsapScroll turns it off */
+  .character-container {
+    pointer-events: none;
+  }
+
+  .character-hover {
+    pointer-events: auto;
+  }
+
   .character-model {
     height: 100vh;
     bottom: 0;
