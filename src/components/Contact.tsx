@@ -21,15 +21,15 @@ const Contact = () => {
             <h3>Social</h3>
             <a
               href="https://github.com/thebrownhuman"
-              target="_blank" rel="noopener noreferrer"
+              target="_blank" rel="me noopener noreferrer"
               data-cursor="disable"
               className="contact-social"
             >
               Github <MdArrowOutward />
             </a>
             <a
-              href="https://www.linkedin.com/in/thebrownhuman/"
-              target="_blank" rel="noopener noreferrer"
+              href="https://www.linkedin.com/in/shivanshmishra-dev/"
+              target="_blank" rel="me noopener noreferrer"
               data-cursor="disable"
               className="contact-social"
             >
@@ -37,7 +37,7 @@ const Contact = () => {
             </a>
             <a
               href="https://www.instagram.com/thebrownhuman/"
-              target="_blank" rel="noopener noreferrer"
+              target="_blank" rel="me noopener noreferrer"
               data-cursor="disable"
               className="contact-social"
             >
@@ -45,7 +45,7 @@ const Contact = () => {
             </a>
             <a
               href="https://x.com/thebrownhuman"
-              target="_blank" rel="noopener noreferrer"
+              target="_blank" rel="me noopener noreferrer"
               data-cursor="disable"
               className="contact-social"
             >

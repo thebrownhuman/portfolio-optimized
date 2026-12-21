@@ -35,7 +35,7 @@ Shivansh received this portfolio codebase from a friend and wants to rebrand it 
 - **Social links:**
   - Email: thebrownhuman@gmail.com
   - GitHub: https://github.com/thebrownhuman
-  - LinkedIn: https://www.linkedin.com/in/thebrownhuman/
+  - LinkedIn: https://www.linkedin.com/in/shivanshmishra-dev/
   - Instagram: https://www.instagram.com/thebrownhuman/
   - Twitter: to be added later
 
