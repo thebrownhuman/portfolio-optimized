@@ -14,7 +14,7 @@ import {
   RapierRigidBody,
 } from "@react-three/rapier";
 
-const textureLoader = new THREE.TextureLoader();
+const bitmapLoader = new THREE.ImageBitmapLoader();
 const imageUrls = [
   "/images/react2.webp",
   "/images/next2.webp",
@@ -25,7 +25,20 @@ const imageUrls = [
   "/images/typescript.webp",
   "/images/javascript.webp",
 ];
-const textures = imageUrls.map((url) => textureLoader.load(url));
+// Decoded off the main thread: TextureLoader decodes all eight during the first
+// upload, in the middle of a scroll. WebGL ignores flipY for bitmaps, so the
+// texture transform turns them the right way up instead
+const textures = imageUrls.map((url) => {
+  const texture = new THREE.Texture();
+  texture.flipY = false;
+  texture.repeat.y = -1;
+  texture.offset.y = 1;
+  bitmapLoader.load(url, (image) => {
+    texture.image = image;
+    texture.needsUpdate = true;
+  });
+  return texture;
+});
 
 // High tier keeps the original 28x28 spheres; low tier uses coarser ones
 // (the balls are small on screen and textured)
