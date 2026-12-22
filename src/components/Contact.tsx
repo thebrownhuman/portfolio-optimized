@@ -3,7 +3,7 @@ import "./styles/Contact.css";
 
 const Contact = () => {
   return (
-    <div className="contact-section section-container" id="contact">
+    <footer className="contact-section section-container" id="contact">
       <div className="contact-container">
         <h2>Contact</h2>
         <div className="contact-flex">
@@ -73,7 +73,7 @@ const Contact = () => {
           </div>
         </div>
       </div>
-    </div>
+    </footer>
   );
 };
 
