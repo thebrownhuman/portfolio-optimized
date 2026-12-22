@@ -77,7 +77,10 @@ const HEADER_HEIGHT = 100;
 function showFocused(el: HTMLElement) {
   const content = smoother?.content();
   if (!content?.contains(el) || !el.matches(":focus-visible")) return;
-  const rect = el.getBoundingClientRect();
-  if (rect.top >= HEADER_HEIGHT && rect.bottom <= innerHeight) return;
-  smoother!.scrollTop(clampTop(layoutTop(el) + rect.height / 2 - innerHeight / 2));
+  // Where it ends up once the page stops gliding, not where it is right now
+  const top = layoutTop(el);
+  const height = el.offsetHeight;
+  const restingTop = top - window.scrollY * speed;
+  if (restingTop >= HEADER_HEIGHT && restingTop + height <= innerHeight) return;
+  smoother!.scrollTop(clampTop(top + height / 2 - innerHeight / 2));
 }
