@@ -41,6 +41,12 @@ const CursorFollower = () => {
     const onMouseMove = (e: MouseEvent) => {
       mousePos.x = e.clientX;
       mousePos.y = e.clientY;
+      if (!cursor.classList.contains("cursor-on")) {
+        // First move: appear at the pointer, not slide in from the corner
+        cursor.classList.add("cursor-on");
+        cursorPos.x = mousePos.x;
+        cursorPos.y = mousePos.y;
+      }
       startLoop();
     };
     document.addEventListener("mousemove", onMouseMove);

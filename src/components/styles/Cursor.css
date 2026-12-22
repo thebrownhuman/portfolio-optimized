@@ -23,8 +23,10 @@
 .cursor-disable {
   --size: 0px;
 }
-@media only screen and (min-width: 600px) {
-  .cursor-main {
+/* Real pointers only: on a touch screen it would sit in the corner. .cursor-on
+   comes with the first mouse move */
+@media only screen and (min-width: 600px) and (hover: hover) and (pointer: fine) {
+  .cursor-on {
     --size: 50px;
   }
   .cursor-disable {
