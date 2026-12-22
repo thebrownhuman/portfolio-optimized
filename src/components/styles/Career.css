@@ -91,10 +91,13 @@
   transform-origin: top center;
   width: 3px;
   height: 100%;
-  background-image: linear-gradient(to top,
-      #14b8a6 20%,
-      var(--accentColor) 50%,
-      transparent 95%);
+  /* Fades out at 95% of the height. Written as a gradient of that size because more
+     than four stops, the implied ones at 0% and 100% included, take a shader that
+     Chrome first has to build, and scrolling stood still for it on a first visit */
+  background: linear-gradient(to top,
+      #14b8a6 21.0526%,
+      var(--accentColor) 52.6316%,
+      transparent) bottom / 100% 95% no-repeat;
 }
 
 .career-dot {
