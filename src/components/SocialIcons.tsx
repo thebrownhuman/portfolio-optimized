@@ -98,7 +98,7 @@ const SocialIcons = () => {
   }, []);
 
   return (
-    <div className="icons-section">
+    <nav className="icons-section" aria-label="Social profiles">
       <div className="social-icons" data-cursor="icons" id="social">
         <span>
           <a href="https://github.com/thebrownhuman" target="_blank" rel="me noopener noreferrer" aria-label="GitHub">
@@ -135,7 +135,7 @@ const SocialIcons = () => {
           </span>
         </a>
       )}
-    </div>
+    </nav>
   );
 };
 

@@ -69,7 +69,7 @@ const ProjectsApp = ({ route }: { route: Route }) => {
         Skip to content
       </a>
       <Cursor />
-      <div className="header">
+      <header className="header">
         {/* Home from the top, like PORTFOLIO */}
         <a href="/" className="navbar-title" data-cursor="disable">
           SM
@@ -101,7 +101,7 @@ const ProjectsApp = ({ route }: { route: Route }) => {
             </a>
           </li>
         </ul>
-      </div>
+      </header>
       <SocialIcons />
       <div className="landing-circle1" aria-hidden="true"></div>
       <div className="landing-circle2" aria-hidden="true"></div>
