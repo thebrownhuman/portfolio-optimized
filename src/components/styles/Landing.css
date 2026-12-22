@@ -319,6 +319,13 @@ h2.landing-info-h2 {
 }
 
 @media screen and (min-width: 1025px) {
+  /* Where the name and the job titles end next to the character. His head is sized
+     by the window's height (28vh from the middle to the ears), so in squarish
+     windows a share of the width alone puts the text behind his ears */
+  .landing-container {
+    --head-clear: calc(50% + min(28vh, 302px) + 8px);
+  }
+
   .character-model {
     height: 100vh;
     bottom: 0;
@@ -334,7 +341,7 @@ h2.landing-info-h2 {
   .landing-intro {
     top: 50%;
     left: auto;
-    right: 66%;
+    right: max(66%, var(--head-clear));
     transform: translate(0%, -50%);
   }
 
@@ -345,7 +352,18 @@ h2.landing-info-h2 {
     text-align: left;
     transform: translate(0%, -50%);
     right: auto;
-    left: 66%;
+    left: max(66%, var(--head-clear));
+  }
+}
+
+/* iPad landscape and similar: the job titles moved out need to stay on screen */
+@media screen and (min-width: 1025px) and (max-width: 1199px) and (max-aspect-ratio: 3/2) {
+  .landing-info h2 {
+    font-size: 39px;
+  }
+
+  h2.landing-info-h2 {
+    font-size: 48px;
   }
 }
 
@@ -353,7 +371,7 @@ h2.landing-info-h2 {
   .landing-intro {
     top: 50%;
     left: auto;
-    right: 70%;
+    right: max(70%, var(--head-clear));
     transform: translate(0%, -50%);
   }
 
@@ -364,7 +382,7 @@ h2.landing-info-h2 {
     text-align: left;
     transform: translate(0%, -50%);
     right: auto;
-    left: 70%;
+    left: max(70%, var(--head-clear));
   }
 }
 
