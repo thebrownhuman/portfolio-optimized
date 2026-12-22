@@ -31,3 +31,5 @@ backup/
 .wrangler/
 # Playwright output
 test-results/
+# Personal tool settings (local paths, permissions)
+.claude/settings.local.json
