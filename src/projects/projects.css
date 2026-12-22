@@ -91,6 +91,17 @@ body {
   text-transform: uppercase;
 }
 
+/* The longest title word ("cancellation") must fit a phone's width */
+.pd-title {
+  font-size: clamp(32px, min(56px, 11.4vw), 56px);
+}
+
+@media (min-width: 623px) {
+  .pd-title {
+    font-size: clamp(56px, 9vw, 150px);
+  }
+}
+
 .pj-title span {
   color: var(--accentColor);
   font-weight: 400;
