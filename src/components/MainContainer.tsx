@@ -22,10 +22,12 @@ import WhatIDo from "./WhatIDo";
 import Work from "./Work";
 import TechStackLite from "./TechStackLite";
 import { span } from "./utils/perfSpan";
+import { onceStill } from "./utils/smoother";
 import setSplitText from "./utils/splitText";
 import onDebouncedResize from "./utils/debouncedResize";
 
-const TechStack = lazy(() => import("./TechStack"));
+const importTechStack = () => import("./TechStack");
+const TechStack = lazy(importTechStack);
 
 // Same box as TechStack's root (.techstack sets the height), so swapping in the
 // real section causes no layout shift
@@ -36,7 +38,9 @@ const TechStackPlaceholder = ({ innerRef }: { innerRef?: Ref<HTMLDivElement> }) 
 );
 
 // TechStack pulls in rapier (~2MB JS + wasm) and sits at the bottom of the page,
-// so it is only fetched once its section comes within a viewport of the screen
+// so it is only fetched once the visitor scrolls. Building it holds up the page for
+// a moment: that happens while the page stands still, or at the latest when the
+// section comes within a viewport of the screen
 const LazyTechStack = () => {
   const [near, setNear] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -53,7 +57,21 @@ const LazyTechStack = () => {
       once: true,
       onEnter: () => setNear(true),
     });
-    return () => trigger.kill();
+    let live = true;
+    let cancelStill: (() => void) | undefined;
+    const onFirstScroll = () => {
+      // A failed download shows up again, and is handled, when the section mounts
+      importTechStack().then(() => {
+        if (live) cancelStill = onceStill(() => setNear(true));
+      }, () => {});
+    };
+    window.addEventListener("scroll", onFirstScroll, { once: true, passive: true });
+    return () => {
+      live = false;
+      trigger.kill();
+      window.removeEventListener("scroll", onFirstScroll);
+      cancelStill?.();
+    };
   }, [near]);
 
   if (!near) {

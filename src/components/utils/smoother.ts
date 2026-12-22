@@ -39,6 +39,22 @@ export function setScrollPaused(paused: boolean) {
   smoother?.paused(paused);
 }
 
+// Calls back once the page has stood still for a moment, the glide included
+export function onceStill(callback: () => void) {
+  let last = NaN;
+  let still = 0;
+  const check = (_time: number, delta: number) => {
+    const top = smoother ? smoother.scrollTop() : window.scrollY;
+    still = Math.abs(top - last) < 0.1 ? still + delta : 0;
+    last = top;
+    if (still < 200) return;
+    gsap.ticker.remove(check);
+    callback();
+  };
+  gsap.ticker.add(check);
+  return () => gsap.ticker.remove(check);
+}
+
 // ScrollSmoother's own scrollTo() and focus handling miss their target with
 // speed != 1: they clamp the content offset to the native scroll range, and they
 // measure sections that a scroll timeline has shifted at that moment. This is

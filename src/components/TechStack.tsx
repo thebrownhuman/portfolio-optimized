@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { useRef, useMemo, useState, useEffect } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, Preload } from "@react-three/drei";
+import { useCallback, useRef, useMemo, useState, useEffect, type RefObject } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Environment } from "@react-three/drei";
 import { suspend } from "suspend-react";
 import { EffectComposer, N8AO } from "@react-three/postprocessing";
 import { loadEnvMap } from "./utils/envMap";
@@ -159,12 +159,64 @@ function SkipRender() {
   return null;
 }
 
+type Quad = { material: THREE.Material };
+type AOPass = { effectShaderQuad: Quad; poissonBlurQuad: Quad; effectCompositerQuad: Quad };
+
+// Compiles all shaders of the section in the background. A first draw without this
+// waits for the graphics driver on the main thread, and scrolling stood still for it.
+// Must come after the environment map and the composer: with those the shaders are
+// different ones
+function CompileFirst({ aoPass, onDone }: { aoPass: RefObject<AOPass>; onDone: () => void }) {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+
+  useEffect(() => {
+    let live = true;
+    // In a task of its own: mounting the section just took a while, and compiling
+    // starts with uploading the environment map
+    const timer = setTimeout(() => {
+      const ao = aoPass.current;
+      // Drawing into the composer's buffers takes other shaders than the screen does
+      const target = ao && new THREE.WebGLRenderTarget(1, 1);
+      gl.setRenderTarget(target);
+      const work = [gl.compileAsync(scene, camera)];
+      if (ao) {
+        const quads = [ao.effectShaderQuad, ao.poissonBlurQuad, ao.effectCompositerQuad];
+        const meshes = quads.map((quad) => new THREE.Mesh(new THREE.BufferGeometry(), quad.material));
+        work.push(gl.compileAsync(new THREE.Scene().add(...meshes), camera));
+      }
+      gl.setRenderTarget(null);
+      target?.dispose();
+      Promise.all(work).then(() => live && onDone());
+    }, 50);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [gl, scene, camera, aoPass, onDone]);
+  return null;
+}
+
+// Priority 0, so rendering is left alone; the state change lands after this frame
+function FirstFrame({ onDone }: { onDone: () => void }) {
+  useFrame(onDone);
+  return null;
+}
+
 const isMobile = typeof window !== "undefined" && window.innerWidth <= 768;
 
 const TechStack = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [isActive, setIsActive] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
+  // Nothing is drawn before the shaders are compiled. Then one frame is, even off
+  // screen: it uploads the textures while the section is still out of sight
+  const [compiled, setCompiled] = useState(false);
+  const [drawn, setDrawn] = useState(false);
+  const aoPass = useRef<AOPass>(null);
+  const onCompiled = useCallback(() => setCompiled(true), []);
+  const onDrawn = useCallback(() => setDrawn(true), []);
   const tier = useGpuTier();
 
   // Frames only count toward the weak-GPU watchdog while the balls are drawn
@@ -209,16 +261,15 @@ const TechStack = () => {
     };
   }, []);
   const highTier = tier === "high";
+  const postProcessing = !isMobile && highTier;
 
   return (
     <div className="techstack" ref={containerRef}>
       <h2> My Techstack</h2>
 
-      {/* Mounted eagerly so wasm/shader/HDR init happens behind the loader;
-          "demand" renders once to compile, then idles while off-screen */}
       <Canvas
         shadows={highTier}
-        frameloop={isActive ? "always" : "demand"}
+        frameloop={!compiled ? "never" : isActive || !drawn ? "always" : "demand"}
         dpr={tier === "low" ? 1 : [1, 2]}
         gl={{ alpha: true, stencil: false, depth: false, antialias: false }}
         camera={{ position: [0, 0, 20], fov: 32.5, near: 1, far: 100 }}
@@ -250,21 +301,22 @@ const TechStack = () => {
           ))}
         </Physics>
         <SharedEnvironment />
-        <Preload all />
-        {isActive && !onScreen && <SkipRender />}
+        {compiled && !drawn && <FirstFrame onDone={onDrawn} />}
+        {isActive && !onScreen && drawn && <SkipRender />}
         {/* N8AO is several full-screen passes: the main GPU cost on weak GPUs */}
-        {!isMobile && highTier && (
-          <EffectComposer enableNormalPass={false} enabled={onScreen}>
-            <N8AO color="#0f002c" aoRadius={2} intensity={1.15} />
+        {postProcessing && (
+          <EffectComposer enableNormalPass={false} enabled={onScreen || !drawn}>
+            <N8AO ref={aoPass} color="#0f002c" aoRadius={2} intensity={1.15} />
           </EffectComposer>
         )}
+        <CompileFirst aoPass={aoPass} onDone={onCompiled} />
       </Canvas>
     </div>
   );
 };
 
 // Same HDR texture as the character scene (suspends like <Environment files>,
-// so <Preload> still compiles the balls with the env map)
+// so the balls are compiled with the env map)
 function SharedEnvironment() {
   const map = suspend(() => loadEnvMap(), ["char-env"]);
   if (!map) return null;

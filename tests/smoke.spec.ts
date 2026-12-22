@@ -201,6 +201,19 @@ test("the arrows go through all projects with a mouse", async ({ page }) => {
   await expect.poll(active, { timeout: 2_000 }).toBe(2);
 });
 
+// Building it takes long enough to be felt as a halt in the middle of a scroll
+test("the 3D tech stack is built while the page stands still, long before it shows", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await openHome(page);
+  const canvas = page.locator(".techstack canvas");
+  await expect(canvas).toHaveCount(0);
+  await page.mouse.move(700, 450);
+  await page.mouse.wheel(0, 200);
+  await expect(canvas).toBeAttached({ timeout: 20_000 });
+  // Hidden for a moment while its light map loads, which reads as 0
+  await expect.poll(() => top(page, ".techstack")).toBeGreaterThan(2 * DESKTOP.height);
+});
+
 test("a missing 3D part leaves the page usable", async ({ page }) => {
   await page.route(/\/assets\/(Scene|three)-|\.glb/, (route) => route.abort());
   await openHome(page, "/?debug&tier=3d");
