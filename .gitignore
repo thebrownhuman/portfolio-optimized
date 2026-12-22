@@ -29,3 +29,5 @@ backup/
 # TypeScript incremental build state
 *.tsbuildinfo
 .wrangler/
+# Playwright output
+test-results/

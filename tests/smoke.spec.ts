@@ -1,0 +1,172 @@
+import { expect, test, type Page } from "playwright/test";
+
+const SUB_PAGES = [
+  "/projects",
+  "/projects/solid-starters",
+  "/projects/radix",
+  "/projects/bond-cancellation",
+  "/projects/sapphire",
+  "/projects/mpro",
+  "/about",
+];
+const PAGES = ["/", ...SUB_PAGES];
+const DESKTOP = { width: 1440, height: 900 };
+
+// Without a graphics card Chromium gets the picture version of the character
+// (deviceTier.ts), which opens without the loader
+async function openHome(page: Page, address = "/") {
+  await page.goto(address);
+  await expect(page.locator("main.main-active")).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(".loading-screen")).toHaveCount(0, { timeout: 5_000 });
+  await expect(page.locator("#contact")).toBeAttached();
+}
+
+const top = (page: Page, selector: string) =>
+  page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+
+const sidewaysScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+for (const path of PAGES) {
+  test(`${path} opens cleanly and fits every width`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+    page.on("pageerror", (e) => errors.push(e.message));
+
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    if (path === "/") await openHome(page);
+    await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("main")).toHaveCount(1);
+    await expect(page).toHaveTitle(/Shivansh Mishra/);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+      "href",
+      `https://shivanshmishra.com${path}`,
+    );
+    for (const width of [320, 390, 820, 1100, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.waitForTimeout(300);
+      expect(await sidewaysScroll(page), `sideways scroll at ${width}px`).toBe(0);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test("an unknown address gives a 404 page", async ({ page }) => {
+  const response = await page.goto("/no-such-page");
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("main h1")).toHaveText("Page not found");
+});
+
+test("nothing links to /about, and the photo is only there", async ({ page }) => {
+  for (const path of PAGES.filter((p) => p !== "/about")) {
+    const html = await (await page.request.get(path)).text();
+    expect(html, path).not.toMatch(/<a[^>]*href="[^"]*\/about"/);
+    await page.goto(path);
+    if (path === "/") await openHome(page);
+    await expect(page.locator('a[href$="/about"]'), path).toHaveCount(0);
+    await expect(page.locator('img[src*="shivansh"]'), path).toHaveCount(0);
+  }
+});
+
+test("menu links land on their section from anywhere on the page", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await openHome(page);
+  const go = (name: string) => page.locator(".header ul a", { hasText: name }).click();
+  for (const from of ["ABOUT", "CONTACT"]) {
+    await go(from);
+    await page.waitForTimeout(1500);
+    await go("WORK");
+    await expect.poll(() => top(page, "#work").then(Math.abs), { timeout: 8000 }).toBeLessThanOrEqual(2);
+  }
+  await page.locator(".navbar-title").first().click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+});
+
+for (const path of ["/", "/projects"]) {
+  test(`tabbing through ${path} keeps the focused control on screen`, async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    if (path === "/") await openHome(page);
+    else await page.goto(path);
+    // Smooth scrolling has started
+    await expect(page.locator("#smooth-content")).toHaveAttribute("style", /transform/);
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      const done = await page.evaluate(() => document.activeElement === document.body);
+      if (done) return;
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const r = document.activeElement!.getBoundingClientRect();
+              return r.bottom > 0 && r.top < innerHeight;
+            }),
+          { message: `Tab press ${i + 1}`, timeout: 5000 },
+        )
+        .toBe(true);
+    }
+  });
+}
+
+for (const [width, height] of [[1025, 768], [1180, 820], [1366, 768], [1440, 900], [1920, 1080]]) {
+  test(`the character's picture leaves the text free at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openHome(page);
+    const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+    const name = await box(".landing-intro h1");
+    const middle = width / 2;
+    // The ears reach 0.277 of the stage's height from the middle
+    expect(name.x + name.width).toBeLessThan(middle - 0.277 * Math.min(height, 1080));
+
+    // Scroll until the first card is in the middle of the window
+    await expect
+      .poll(async () => {
+        await page.mouse.wheel(0, 60);
+        await page.waitForTimeout(120);
+        return page.evaluate(() => {
+          const r = document.querySelector(".what-content h3")!.getBoundingClientRect();
+          return r.height > 0 && r.top < innerHeight * 0.5;
+        });
+      }, { timeout: 30_000, intervals: [0] })
+      .toBe(true);
+    await page.waitForTimeout(1200);
+    const poster = await box(".character-poster");
+    const card = await box(".what-content h3");
+    expect(poster.x + poster.width).toBeLessThanOrEqual(card.x);
+  });
+}
+
+test("a missing 3D part leaves the page usable", async ({ page }) => {
+  await page.route(/\/assets\/(Scene|three)-|\.glb/, (route) => route.abort());
+  await openHome(page, "/?debug&tier=3d");
+  await expect(page.locator(".character-poster")).toBeVisible();
+  await expect(page.locator("#work")).toBeAttached();
+});
+
+test("the footer year can change without breaking a prerendered page", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.clock.setFixedTime(new Date("2099-01-02"));
+  await page.goto("/projects");
+  await expect(page.locator(".contact-year")).toHaveText(/2099/);
+  expect(errors).toEqual([]);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  for (const path of PAGES) {
+    test(`${path} can be read`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.locator("h1").first()).toBeVisible();
+    });
+  }
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
+  test("there is no stray cursor dot", async ({ page }) => {
+    await page.goto("/projects");
+    await expect(page.locator(".cursor-main")).toBeAttached();
+    await expect(page.locator(".cursor-main")).toBeHidden();
+  });
+});
