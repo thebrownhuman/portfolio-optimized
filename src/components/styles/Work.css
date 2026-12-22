@@ -255,16 +255,6 @@
   opacity: 1;
 }
 
-.work-image video {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  top: 0;
-  left: 0;
-  background-color: #000;
-  object-fit: cover;
-}
-
 .work-image img {
   /* Size from the image as before; the width/height attributes only give the
      aspect ratio so the slide's space is reserved before the file loads */
