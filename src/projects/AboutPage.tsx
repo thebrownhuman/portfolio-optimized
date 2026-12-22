@@ -39,14 +39,13 @@ const profiles = [
   ["X (Twitter)", "https://x.com/thebrownhuman"],
 ];
 
-// /about: who Shivansh Mishra is, in the third person, for people and search
-// engines. Every fact here is also on the home page or in public/llms.txt
+// /about: who Shivansh Mishra is, for people and search engines. Every fact here
+// is also on the home page or in public/llms.txt
 const AboutPage = () => (
   <>
     <section className="pj-hero ab-hero section-container">
       <div className="pj-hero-in">
-        <p className="pj-kicker">About</p>
-        <div className="ab-name">
+        <div className="ab-who">
           <img
             className="ab-photo"
             src="/images/shivansh-mishra-450.webp"
@@ -54,14 +53,27 @@ const AboutPage = () => (
             width={450}
             height={450}
           />
-          <h1 className="pj-title">
-            Shivansh <span>Mishra</span>
-          </h1>
+          <div>
+            <h1 className="ab-name">
+              Shivansh <span>Mishra</span>
+            </h1>
+            <p className="ab-role">Software Engineer at GE HealthCare</p>
+          </div>
         </div>
-        <p className="pj-lead">
-          Shivansh Mishra is a software engineer at GE HealthCare in Bangalore, India, who
-          builds automation tools and web applications with Python, JavaScript, Java and React.
+        <p className="ab-lead">
+          I build <span>automation tools</span> and <span>web applications</span> with Python,
+          JavaScript, Java and React.
         </p>
+        <dl className="ab-facts">
+          <div>
+            <dt>Based in</dt>
+            <dd>Bangalore, India</dd>
+          </div>
+          <div>
+            <dt>Studied</dt>
+            <dd>Computer Science, KIIT</dd>
+          </div>
+        </dl>
       </div>
     </section>
 

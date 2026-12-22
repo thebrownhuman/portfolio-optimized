@@ -445,39 +445,106 @@ body {
   animation-name: pj-rise-only;
 }
 
-/* One size for both: the photo is as tall as the two-line name, from the top of
-   the first line's capitals to the bottom of the second's. That is one line height
-   (0.95em) plus Geist's cap height (0.71em), so the font is the size / 1.66 */
-.ab-name {
-  --ab-size: clamp(120px, 13.5vw, 225px);
+.ab-who {
   display: flex;
   align-items: center;
-  gap: clamp(24px, 3vw, 48px);
+  gap: 26px;
 }
 
 .ab-photo {
   flex: none;
-  width: var(--ab-size);
+  width: 104px;
   height: auto;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.ab-name .pj-title {
-  font-size: calc(var(--ab-size) / 1.66);
+.ab-name {
+  margin: 0;
+  font-size: clamp(34px, 2.9vw, 46px);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
-/* The name needs the full width on phones: the photo goes above it, and the name
-   keeps its own size */
-@media only screen and (max-width: 600px) {
-  .ab-name {
-    flex-direction: column;
-    align-items: flex-start;
+.ab-name span,
+.ab-lead span {
+  color: var(--accentColor);
+}
+
+.ab-name span {
+  font-weight: 300;
+}
+
+.ab-role {
+  margin: 10px 0 0;
+  font-size: 19px;
+  color: rgba(234, 229, 236, 0.66);
+  text-wrap: balance;
+}
+
+.ab-lead {
+  max-width: 1080px;
+  margin: 64px 0 0;
+  font-size: clamp(34px, 4.3vw, 68px);
+  font-weight: 400;
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.ab-facts {
+  display: flex;
+  gap: 80px;
+  margin: 64px 0 0;
+}
+
+.ab-facts dt {
+  font-size: 15px;
+  color: rgba(234, 229, 236, 0.66);
+}
+
+.ab-facts dd {
+  margin: 6px 0 0;
+  font-size: 19px;
+  line-height: 1.35;
+}
+
+@media only screen and (max-width: 900px) {
+  .ab-who {
+    gap: 18px;
   }
 
-  .ab-name .pj-title {
-    font-size: 56px;
+  .ab-photo {
+    width: 84px;
+  }
+
+  .ab-name {
+    font-size: 29px;
+  }
+
+  .ab-role {
+    margin-top: 7px;
+    font-size: 16px;
+  }
+
+  .ab-lead {
+    margin-top: 40px;
+    font-size: 34px;
+  }
+
+  .ab-facts {
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 40px;
+  }
+}
+
+/* Keeps the name on one line beside the photo */
+@media only screen and (max-width: 360px) {
+  .ab-name {
+    font-size: 24px;
   }
 }
 
