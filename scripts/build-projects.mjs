@@ -71,7 +71,8 @@ const shellPreloads = [...shellFiles]
   .filter((file) => !homeHtml.includes(`/${file}"`))
   .map((file) =>
     file.endsWith(".css")
-      ? `<link rel="preload" as="style" href="/${file}">`
+      ? // crossorigin like Vite's own <link> for the lazy chunk, or the preload is not used
+        `<link rel="preload" as="style" crossorigin href="/${file}">`
       : `<link rel="modulepreload" crossorigin href="/${file}">`
   )
   .join("\n  ");
