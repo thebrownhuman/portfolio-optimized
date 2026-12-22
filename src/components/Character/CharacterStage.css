@@ -8,7 +8,9 @@
   height: 100%;
   width: auto;
   aspect-ratio: 2240 / 2400;
-  transform: translateX(-50%);
+  /* Not transform: that is scaled too, which moved the shrunken poster off centre
+     and over the What I Do cards */
+  translate: -50% 0;
   /* Poster tier: follows the scroll timeline's camera pull-back (GsapScroll) */
   scale: var(--poster-zoom, 1);
   pointer-events: none;

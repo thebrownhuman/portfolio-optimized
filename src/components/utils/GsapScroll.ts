@@ -108,6 +108,20 @@ export function killCharTimeline() {
   allCtx = undefined;
 }
 
+// Camera distance at What I Do. At 75 the desk reaches 0.474 of the stage's height
+// to the right of its middle, which clears the cards at 1440x900, 1536x820 and
+// 1920x1080. In narrower or squarer windows it covered the card text: there the
+// camera goes far enough back for the desk to end before the text
+const DESK_Z = 75;
+function deskCameraZ() {
+  const width = Math.min(window.innerWidth, 1920);
+  const height = Math.min(window.innerHeight, 1080);
+  // From the desk's middle (38% of the width) to the card text; the cards change
+  // size and margin at 1400px (WhatIDo.css)
+  const room = 0.37 * width - (window.innerWidth > 1400 ? 95 : 152) - 10;
+  return Math.max(DESK_Z, (DESK_Z * 0.474 * height) / room);
+}
+
 function buildCharTimeline(
   character: THREE.Object3D<THREE.Object3DEventMap> | null,
   camera: THREE.PerspectiveCamera
@@ -201,7 +215,7 @@ function buildCharTimeline(
       tl2
         .to(
           camera.position,
-          { z: 75, y: 8.4, duration: 6, delay: 2, ease: "power3.inOut" },
+          { z: posterMode ? DESK_Z : deskCameraZ(), y: 8.4, duration: 6, delay: 2, ease: "power3.inOut" },
           0
         )
         .to(".about-section", { y: "30%", duration: 6 }, 0)
@@ -209,7 +223,8 @@ function buildCharTimeline(
         .fromTo(
           ".character-model",
           { pointerEvents: "inherit" },
-          { pointerEvents: "none", x: "-12%", delay: 2, duration: 5 },
+          // The poster has no desk reaching right: it sits between heading and cards
+          { pointerEvents: "none", x: posterMode ? "-4%" : "-12%", delay: 2, duration: 5 },
           0
         )
         .to(character.rotation, { y: 0.92, x: 0.12, delay: 3, duration: 3 }, 0)
