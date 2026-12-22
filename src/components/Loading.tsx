@@ -128,7 +128,12 @@ const Loading = ({ percent, fading = false }: { percent: number; fading?: boolea
           </div>
         </div>
       </div>
-      <div className={`loading-screen ${fading ? "loading-fade" : ""}`}>
+      <div
+        className={`loading-screen ${fading ? "loading-fade" : ""}`}
+        role="progressbar"
+        aria-label="Loading"
+        aria-valuenow={percent}
+      >
         <div className="loading-marquee">
           <Marquee play={!prefersReducedMotion}>
             <span> Software Engineer</span> <span>Problem Solver</span>

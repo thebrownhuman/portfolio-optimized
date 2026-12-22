@@ -103,7 +103,11 @@ export const LoadingProvider = ({ children }: PropsWithChildren) => {
           (otherwise the landing would show, then jump to the #section) */}
       {/* The class never changes in React: initialFX adds main-active itself, and a
           re-render with a new className would wipe it */}
-      <main className={directReveal ? "main-body main-pending" : "main-body"}>
+      <main
+        className={directReveal ? "main-body main-pending" : "main-body"}
+        // Under the loader nothing can be tabbed to (React 18 has no typed inert prop)
+        {...(!directReveal && isLoading ? { inert: "" } : {})}
+      >
         {children}
       </main>
     </LoadingContext.Provider>
