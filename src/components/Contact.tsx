@@ -57,7 +57,18 @@ const Contact = () => {
               Designed and Developed <br /> by <span>Shivansh Mishra</span>
             </div>
             <div className="contact-year">
-              <MdCopyright /> {new Date().getFullYear()}
+              <MdCopyright />
+              {/* Prerendered on /projects and /about: the build's year stays in the
+                  HTML until the next deploy, and a mismatch would make React throw
+                  the page away. Hydrate without comparing, then set today's */}
+              <span
+                suppressHydrationWarning
+                ref={(el) => {
+                  if (el) el.textContent = String(new Date().getFullYear());
+                }}
+              >
+                {new Date().getFullYear()}
+              </span>
             </div>
           </div>
         </div>
