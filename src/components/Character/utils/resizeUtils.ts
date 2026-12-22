@@ -9,7 +9,7 @@ export default function handleResize(
   character: THREE.Object3D | null
 ) {
   if (!canvasDiv.current) return;
-  let canvas3d = canvasDiv.current.getBoundingClientRect();
+  const canvas3d = canvasDiv.current.getBoundingClientRect();
   const width = canvas3d.width;
   const height = canvas3d.height;
   probe(`renderer.setSize ${Math.round(width)}x${Math.round(height)}`);

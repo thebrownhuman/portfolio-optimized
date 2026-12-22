@@ -36,7 +36,7 @@ export function prepareInitialFX() {
     delay: t(1),
   }));
 
-  var landingText = new SplitText([".landing-intro h2", ".landing-intro h1"], {
+  const landingText = new SplitText([".landing-intro h2", ".landing-intro h1"], {
     type: "chars,lines",
     linesClass: "split-line",
   });
@@ -63,9 +63,9 @@ export function prepareInitialFX() {
 
   // aria "hidden": the swapping words are labelled on their parent h2s in Landing.tsx
   // (SplitText's default aria-label on these plain divs is invalid ARIA)
-  let TextProps = { type: "chars,lines", linesClass: "split-h2", aria: "hidden" as const };
+  const TextProps = { type: "chars,lines", linesClass: "split-h2", aria: "hidden" as const };
 
-  var landingText2 = new SplitText(".landing-h2-info", TextProps);
+  const landingText2 = new SplitText(".landing-h2-info", TextProps);
   add(gsap.fromTo(
     landingText2.chars,
     { opacity: 0, y: 80, filter: blur(5) },
@@ -102,9 +102,9 @@ export function prepareInitialFX() {
     }
   ));
 
-  var landingText3 = new SplitText(".landing-h2-info-1", TextProps);
-  var landingText4 = new SplitText(".landing-h2-1", TextProps);
-  var landingText5 = new SplitText(".landing-h2-2", TextProps);
+  const landingText3 = new SplitText(".landing-h2-info-1", TextProps);
+  const landingText4 = new SplitText(".landing-h2-1", TextProps);
+  const landingText5 = new SplitText(".landing-h2-2", TextProps);
 
   const loops = [
     LoopText(landingText2, landingText3),
@@ -193,7 +193,7 @@ function scrollToHashSection() {
 }
 
 function LoopText(Text1: SplitText, Text2: SplitText) {
-  var tl = gsap.timeline({ repeat: -1, repeatDelay: 1 });
+  const tl = gsap.timeline({ repeat: -1, repeatDelay: 1 });
   const delay = 4;
   const delay2 = delay * 2 + 1;
 

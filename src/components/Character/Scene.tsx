@@ -458,6 +458,8 @@ const Scene = ({ canvasDiv, hoverDiv: hoverDivRef, onFail }: Props) => {
         landingDiv.removeEventListener("touchend", onTouchEnd);
       }
     };
+    // The scene is built once per mount; its inputs never change after that
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return null;

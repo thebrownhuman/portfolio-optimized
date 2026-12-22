@@ -269,7 +269,7 @@ export const setProgress = (setLoading: (value: number) => void) => {
   let interval = setInterval(() => {
     if (disposed) { clearInterval(interval); return; }
     if (percent <= 50) {
-      let rand = Math.round(Math.random() * 5);
+      const rand = Math.round(Math.random() * 5);
       percent = percent + rand;
       setLoading(percent);
     } else {
