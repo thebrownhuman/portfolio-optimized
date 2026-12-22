@@ -10,7 +10,7 @@ const setCharacter = (
   camera: THREE.PerspectiveCamera,
   // Resolves once the scene's environment is set: the compile waits for it, so the
   // programs it builds are the ones the first frame uses
-  envReady: Promise<void>
+  envReady: Promise<unknown>
 ) => {
   const loader = new GLTFLoader();
   // character.glb is meshopt-compressed (gltf-transform: quantize + EXT_meshopt_compression)

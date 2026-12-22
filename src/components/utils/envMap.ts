@@ -51,7 +51,7 @@ export function loadEnvMap(offMainThread = false) {
       return texture;
     })
     .catch((error) => {
-      console.warn("Environment map failed to load; rendering without it", error);
+      console.warn("Environment map failed to load", error);
       return null;
     });
   return envMap;

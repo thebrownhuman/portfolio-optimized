@@ -1,8 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import ErrorBoundary from "../ErrorBoundary";
+import { setProgress } from "../Loading";
+import { useLoading } from "../../context/LoadingProvider";
 import { live3D } from "../utils/deviceTier";
 import { skipIntro } from "../utils/introSkip";
 import { afterIdle } from "../utils/afterIdle";
 import { setPosterTimelines } from "../utils/GsapScroll";
+import { markCharacterReady } from "../utils/characterReady";
 import onDebouncedResize from "../utils/debouncedResize";
 import "./CharacterStage.css";
 
@@ -23,6 +27,8 @@ const POSTER_SIZES = "(min-width: 1025px) calc(min(100vh, 1080px) * 0.9333), cal
 //   behind the loader on a first visit, at once when returning in the same tab
 //   (no loader; the model comes from the cache). The poster is never shown
 // - poster tier (deviceTier.ts): no loader; the poster fades in and stays
+// - live3D, but the scene failed (its chunk, the model or its lighting didn't
+//   load, or WebGL refused): the poster takes its place
 
 // Desktop starts the scene at once: the pointer should move the head within a
 // second of the reveal. Touch screens on a first visit wait for the page to
@@ -33,9 +39,24 @@ const CharacterStage = () => {
   const canvasDiv = useRef<HTMLDivElement>(null);
   const hoverDiv = useRef<HTMLDivElement>(null);
   const [startScene, setStartScene] = useState(live3D && startNow);
+  const [failed, setFailed] = useState(false);
+  const onFail = useCallback(() => setFailed(true), []);
+  const { setLoading } = useLoading();
+  const poster = !live3D || failed;
+
+  // The scene normally finishes the loader; without one, do it here
+  useEffect(() => {
+    if (!failed) return;
+    markCharacterReady();
+    const progress = setProgress(setLoading);
+    progress.loaded();
+    return () => progress.dispose();
+    // setLoading is a state setter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failed]);
 
   useEffect(() => {
-    if (!live3D) {
+    if (poster) {
       // Nothing waits on a scene; the page's scroll timelines run on stand-ins
       setPosterTimelines();
       return onDebouncedResize(setPosterTimelines);
@@ -46,13 +67,13 @@ const CharacterStage = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [poster]);
 
   return (
     <>
       <div className="character-container" aria-hidden="true">
         <div
-          className={`character-model${live3D ? "" : " poster-on"}`}
+          className={`character-model${poster ? " poster-on" : ""}`}
           ref={canvasDiv}
         >
           {/* Clipped to the model's box: below it the glow is covered anyway (the
@@ -62,7 +83,7 @@ const CharacterStage = () => {
             <div className="character-rim"></div>
           </div>
           <div className="character-hover" ref={hoverDiv}></div>
-          {!live3D && (
+          {poster && (
             <picture>
               <source type="image/avif" srcSet={posterSet("avif")} sizes={POSTER_SIZES} />
               <img
@@ -81,10 +102,12 @@ const CharacterStage = () => {
           )}
         </div>
       </div>
-      {startScene && (
-        <Suspense fallback={null}>
-          <Scene canvasDiv={canvasDiv} hoverDiv={hoverDiv} />
-        </Suspense>
+      {startScene && !failed && (
+        <ErrorBoundary fallback={null} onError={onFail}>
+          <Suspense fallback={null}>
+            <Scene canvasDiv={canvasDiv} hoverDiv={hoverDiv} onFail={onFail} />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </>
   );

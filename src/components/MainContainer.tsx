@@ -14,6 +14,7 @@ import About from "./About";
 import Career from "./Career";
 import Contact from "./Contact";
 import Cursor from "./Cursor";
+import ErrorBoundary from "./ErrorBoundary";
 import Landing from "./Landing";
 import Navbar from "./Navbar";
 import SocialIcons from "./SocialIcons";
@@ -59,9 +60,12 @@ const LazyTechStack = () => {
     return <TechStackPlaceholder innerRef={ref} />;
   }
   return (
-    <Suspense fallback={<TechStackPlaceholder />}>
-      <TechStack />
-    </Suspense>
+    // No WebGL, or the chunk didn't load: the phones' version instead of the 3D one
+    <ErrorBoundary fallback={<TechStackLite />}>
+      <Suspense fallback={<TechStackPlaceholder />}>
+        <TechStack />
+      </Suspense>
+    </ErrorBoundary>
   );
 };
 

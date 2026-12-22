@@ -37,12 +37,15 @@ type Props = {
   // CharacterStage's elements: the canvas goes into canvasDiv
   canvasDiv: RefObject<HTMLDivElement>;
   hoverDiv: RefObject<HTMLDivElement>;
+  // The model or its lighting can't be shown; CharacterStage takes over with the
+  // poster (and finishes the loader)
+  onFail: () => void;
 };
 
 // Intro clip time (s) after which no bone moves more than ~1 degree
 const INTRO_SETTLED_S = 1.45;
 
-const Scene = ({ canvasDiv, hoverDiv: hoverDivRef }: Props) => {
+const Scene = ({ canvasDiv, hoverDiv: hoverDivRef, onFail }: Props) => {
   const sceneRef = useRef(new THREE.Scene());
   const { setLoading, isLoading } = useLoading();
   // The intro (rise from below) starts as the page is revealed. It used to start,
@@ -169,6 +172,11 @@ const Scene = ({ canvasDiv, hoverDiv: hoverDivRef }: Props) => {
       wake(500);
     });
 
+    // Without its environment map the model is a black silhouette
+    light.envReady.then((lit) => {
+      if (!lit && !disposed) onFail();
+    });
+
     loadCharacter().then(async (gltf) => {
       // Timelines are module-wide: a disposed mount (StrictMode's first one) whose
       // load finishes last must not rebind them to its own camera/character
@@ -261,10 +269,8 @@ const Scene = ({ canvasDiv, hoverDiv: hoverDivRef }: Props) => {
         if (introRef.current.revealed) introRef.current.start();
       });
     }).catch((error) => {
-      // Without this the loader waits at ~92% forever; open the site without the character
       console.error("Character failed to load", error);
-      markCharacterReady();
-      if (!disposed) progress.loaded();
+      if (!disposed) onFail();
     });
 
     // ANGLE (Chrome on Windows) finishes linking a program at its first draw, not

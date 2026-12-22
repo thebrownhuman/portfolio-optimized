@@ -30,20 +30,26 @@ const setLighting = (scene: THREE.Scene, renderer: THREE.WebGLRenderer) => {
     scene.environmentIntensity = 0;
     scene.environmentRotation.set(5.76, 85.85, 1);
   };
-  const envReady = loadEnvMap(!skipIntro)
+  // Resolves false if there is no environment to light the model with
+  const envReady: Promise<boolean> = loadEnvMap(!skipIntro)
     .then(async (texture) => {
-      if (!texture) return;
-      if (skipIntro) return applyEnv(texture);
+      if (!texture) return false;
+      if (skipIntro) {
+        applyEnv(texture);
+        return true;
+      }
       renderer.initTexture(texture);
       await yieldToMain();
       const pmrem = new THREE.PMREMGenerator(renderer);
       envTarget = pmrem.fromEquirectangular(texture);
       pmrem.dispose();
       applyEnv(envTarget.texture);
+      return true;
     })
     .catch((error) => {
-      // Never reject: the character waits on this and must still load without it
-      console.warn("Environment map prefilter failed; rendering without it", error);
+      // Never reject: the character waits on this
+      console.warn("Environment map prefilter failed", error);
+      return false;
     });
 
   function setPointLight(screenLight: StandardMesh) {
