@@ -38,9 +38,11 @@ const TechStackPlaceholder = ({ innerRef }: { innerRef?: Ref<HTMLDivElement> }) 
 );
 
 // TechStack pulls in rapier (~2MB JS + wasm) and sits at the bottom of the page,
-// so it is only fetched once the visitor scrolls. Building it holds up the page for
-// a moment: that happens while the page stands still, or at the latest when the
-// section comes within a viewport of the screen
+// so it is only fetched once the page is open and the visitor moves the mouse or
+// scrolls. Building it holds up the page for a moment: that happens while the page
+// stands still, or at the latest when the section comes within a viewport of the
+// screen. The mouse usually moves first, so it is built before any scrolling
+const INTRO_MS = 2000; // The opening animation stays clear of it
 const LazyTechStack = () => {
   const [near, setNear] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -58,18 +60,28 @@ const LazyTechStack = () => {
       onEnter: () => setNear(true),
     });
     let live = true;
+    let introTimer: number | undefined;
     let cancelStill: (() => void) | undefined;
-    const onFirstScroll = () => {
+    const buildOnceStill = () => {
       // A failed download shows up again, and is handled, when the section mounts
       importTechStack().then(() => {
-        if (live) cancelStill = onceStill(() => setNear(true));
+        if (live) cancelStill ??= onceStill(() => setNear(true));
       }, () => {});
     };
-    window.addEventListener("scroll", onFirstScroll, { once: true, passive: true });
+    const onMouseMove = () => {
+      // Not while the page loads: the character needs the bandwidth
+      if (!document.querySelector(".main-active")) return;
+      window.removeEventListener("pointermove", onMouseMove);
+      introTimer = window.setTimeout(buildOnceStill, INTRO_MS);
+    };
+    window.addEventListener("pointermove", onMouseMove, { passive: true });
+    window.addEventListener("scroll", buildOnceStill, { once: true, passive: true });
     return () => {
       live = false;
       trigger.kill();
-      window.removeEventListener("scroll", onFirstScroll);
+      window.removeEventListener("pointermove", onMouseMove);
+      window.removeEventListener("scroll", buildOnceStill);
+      clearTimeout(introTimer);
       cancelStill?.();
     };
   }, [near]);

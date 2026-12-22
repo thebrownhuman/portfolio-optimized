@@ -202,16 +202,62 @@ test("the arrows go through all projects with a mouse", async ({ page }) => {
 });
 
 // Building it takes long enough to be felt as a halt in the middle of a scroll
-test("the 3D tech stack is built while the page stands still, long before it shows", async ({ page }) => {
+for (const [first, act] of [
+  ["the mouse moves, before any scrolling", (page: Page) => page.mouse.move(700, 450)],
+  ["the page is scrolled", (page: Page) => page.evaluate(() => window.scrollTo(0, 100))],
+] as const) {
+  test(`the 3D tech stack is built once ${first}, long before it shows`, async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await openHome(page);
+    const canvas = page.locator(".techstack canvas");
+    await expect(canvas).toHaveCount(0);
+    await act(page);
+    await expect(canvas).toBeAttached({ timeout: 20_000 });
+    // Hidden for a moment while its light map loads, which reads as 0
+    await expect.poll(() => top(page, ".techstack")).toBeGreaterThan(2 * DESKTOP.height);
+  });
+}
+
+// The sections drift a little against the scroll. When that drift started all at
+// once, the text dropped to half the scroll speed and the page seemed to catch
+test("the text keeps up with the scroll from About to Work", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await openHome(page);
-  const canvas = page.locator(".techstack canvas");
-  await expect(canvas).toHaveCount(0);
   await page.mouse.move(700, 450);
-  await page.mouse.wheel(0, 200);
-  await expect(canvas).toBeAttached({ timeout: 20_000 });
-  // Hidden for a moment while its light map loads, which reads as 0
-  await expect.poll(() => top(page, ".techstack")).toBeGreaterThan(2 * DESKTOP.height);
+  await page.evaluate(() => {
+    const names = [".about-me", ".what-box", ".career-container", ".work-container"];
+    const tops = () =>
+      ["#smooth-content", ...names].map((s) => document.querySelector(s)!.getBoundingClientRect());
+    // Text movement against page movement, over stretches of at least 60px
+    const slowest: Record<string, number> = {};
+    let from = tops();
+    const sample = () => {
+      const now = tops();
+      const moved = from[0].top - now[0].top;
+      if (moved >= 60) {
+        names.forEach((name, i) => {
+          const [a, b] = [from[i + 1], now[i + 1]];
+          const onScreen = a.height > 0 && b.height > 0 && b.bottom > 0 && a.top < innerHeight;
+          // The opening screen hands over to About with a drift of its own
+          if (!onScreen || -from[0].top < innerHeight * 0.6) return;
+          slowest[name] = Math.min(slowest[name] ?? 1, (a.top - b.top) / moved);
+        });
+        from = now;
+      }
+      requestAnimationFrame(sample);
+    };
+    sample();
+    Object.assign(window, { slowest });
+  });
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, 50);
+      return top(page, "#work");
+    }, { timeout: 30_000, intervals: [60] })
+    .toBeLessThan(0);
+  const slowest = await page.evaluate(() => (window as unknown as { slowest: Record<string, number> }).slowest);
+  expect(Object.keys(slowest)).toHaveLength(4);
+  for (const [name, speed] of Object.entries(slowest)) expect(speed, name).toBeGreaterThan(0.7);
 });
 
 test("a missing 3D part leaves the page usable", async ({ page }) => {

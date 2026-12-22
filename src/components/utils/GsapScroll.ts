@@ -122,6 +122,10 @@ function deskCameraZ() {
   return Math.max(DESK_Z, (DESK_Z * 0.474 * height) / room);
 }
 
+// About, What I Do and Career drift down a little while they scroll away. The
+// drift runs evenly over the whole of each timeline: GSAP's default ease puts most
+// of it at the start, which braked the text to half the scroll speed from one frame
+// to the next, and felt like the page catching on something
 function buildCharTimeline(
   character: THREE.Object3D<THREE.Object3DEventMap> | null,
   camera: THREE.PerspectiveCamera
@@ -218,7 +222,7 @@ function buildCharTimeline(
           { z: posterMode ? DESK_Z : deskCameraZ(), y: 8.4, duration: 6, delay: 2, ease: "power3.inOut" },
           0
         )
-        .to(".about-section", { y: "30%", duration: 6 }, 0)
+        .to(".about-section", { y: "20%", duration: 8, ease: "none" }, 0)
         .to(".about-section", { opacity: 0, delay: 3, duration: 2 }, 0)
         .fromTo(
           ".character-model",
@@ -271,7 +275,7 @@ function buildCharTimeline(
           { opacity: 0, duration: 1.2, ease: "none", delay: 2.4 },
           0
         )
-        .fromTo(".whatIDO", { y: 0 }, { y: "15%", duration: 2 }, 0)
+        .fromTo(".whatIDO", { y: 0 }, { y: "15%", duration: 5, ease: "none" }, 0)
         .to(character.rotation, { x: -0.04, duration: 2, delay: 1 }, 0);
     }
   }
@@ -332,7 +336,7 @@ function buildAllTimeline() {
     careerTimeline.fromTo(
       ".career-section",
       { y: 0 },
-      { y: "20%", duration: 0.5, delay: 0.2 },
+      { y: "20%", duration: 0.7, ease: "none" },
       0
     );
   } else {
