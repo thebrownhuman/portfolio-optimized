@@ -27,6 +27,20 @@ const top = (page: Page, selector: string) =>
 const sidewaysScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+// How far heading text reaches past the window's right edge. The smooth-scroll
+// frame cuts such text off without the page itself getting wider
+const cutHeadings = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("main h1, main h2, main h3")]
+      .filter((h) => h.checkVisibility())
+      .filter((h) => {
+        const text = document.createRange();
+        text.selectNodeContents(h);
+        return text.getBoundingClientRect().right > document.documentElement.clientWidth + 1;
+      })
+      .map((h) => h.textContent),
+  );
+
 for (const path of PAGES) {
   test(`${path} opens cleanly and fits every width`, async ({ page }) => {
     const errors: string[] = [];
@@ -47,6 +61,7 @@ for (const path of PAGES) {
       await page.setViewportSize({ width, height: 850 });
       await page.waitForTimeout(300);
       expect(await sidewaysScroll(page), `sideways scroll at ${width}px`).toBe(0);
+      if (path !== "/") expect(await cutHeadings(page), `cut headings at ${width}px`).toEqual([]);
     }
     expect(errors).toEqual([]);
   });
@@ -157,7 +172,9 @@ test.describe("without JavaScript", () => {
   for (const path of PAGES) {
     test(`${path} can be read`, async ({ page }) => {
       await page.goto(path);
-      await expect(page.locator("h1").first()).toBeVisible();
+      // Not just present: the home page's text used to be there but 1px wide
+      const heading = await page.locator("h1").first().boundingBox();
+      expect(heading?.width).toBeGreaterThan(150);
     });
   }
 });
