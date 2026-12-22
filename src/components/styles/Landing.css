@@ -21,8 +21,17 @@
   position: fixed;
   width: 300px;
   height: 300px;
+  /* The animation's start: with reduced motion nothing else moves it into the corner */
+  transform: translate(-95%, -75%);
   will-change: transform;
   animation: loadingCircle 5s linear infinite;
+}
+
+/* They lie over the page, and the ::before reaches far past the 300px box: without
+   this they take the clicks meant for the links and arrows underneath */
+.landing-circle1,
+.landing-circle2 {
+  pointer-events: none;
 }
 
 /* The glows are pre-blurred images (public/images/glow1/2.webp: the original

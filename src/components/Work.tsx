@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import "./styles/Work.css";
 import WorkImage from "./WorkImage";
 import { MdArrowBack, MdArrowForward } from "react-icons/md";
@@ -8,29 +8,10 @@ import projects from "../data/projects.json";
 
 const Work = () => {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAnimating, setIsAnimating] = useState(false);
-
-  const goToSlide = useCallback(
-    (index: number) => {
-      if (isAnimating) return;
-      setIsAnimating(true);
-      setCurrentIndex(index);
-      setTimeout(() => setIsAnimating(false), 500);
-    },
-    [isAnimating]
-  );
-
-  const goToPrev = useCallback(() => {
-    const newIndex =
-      currentIndex === 0 ? projects.length - 1 : currentIndex - 1;
-    goToSlide(newIndex);
-  }, [currentIndex, goToSlide]);
-
-  const goToNext = useCallback(() => {
-    const newIndex =
-      currentIndex === projects.length - 1 ? 0 : currentIndex + 1;
-    goToSlide(newIndex);
-  }, [currentIndex, goToSlide]);
+  // No lock while a slide moves: the CSS transition turns towards the new slide,
+  // and quick clicks all count
+  const move = (step: number) =>
+    setCurrentIndex((index) => (index + step + projects.length) % projects.length);
 
   return (
     <div className="work-section" id="work">
@@ -43,7 +24,7 @@ const Work = () => {
           {/* Navigation Arrows */}
           <button
             className="carousel-arrow carousel-arrow-left"
-            onClick={goToPrev}
+            onClick={() => move(-1)}
             aria-label="Previous project"
             data-cursor="disable"
           >
@@ -51,7 +32,7 @@ const Work = () => {
           </button>
           <button
             className="carousel-arrow carousel-arrow-right"
-            onClick={goToNext}
+            onClick={() => move(1)}
             aria-label="Next project"
             data-cursor="disable"
           >
@@ -113,7 +94,7 @@ const Work = () => {
                 key={index}
                 className={`carousel-dot ${index === currentIndex ? "carousel-dot-active" : ""
                   }`}
-                onClick={() => goToSlide(index)}
+                onClick={() => setCurrentIndex(index)}
                 aria-label={`Go to project ${index + 1}`}
                 aria-current={index === currentIndex ? "true" : undefined}
                 data-cursor="disable"

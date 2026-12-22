@@ -151,6 +151,56 @@ for (const [width, height] of [[1025, 768], [1180, 820], [1366, 768], [1440, 900
   });
 }
 
+for (const path of ["/", "/projects", "/about"]) {
+  test(`nothing lies on top of a link or button on ${path}`, async ({ page }) => {
+    // Native scrolling, so each control can be brought straight to the middle
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const width of [820, 1100, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
+      if (path === "/") await openHome(page);
+      else await page.goto(path);
+      const covered = await page.evaluate(async () => {
+        const found: string[] = [];
+        for (const el of document.querySelectorAll<HTMLElement>("a[href], button")) {
+          if (!el.checkVisibility({ opacityProperty: true }) || el.closest("[inert]")) continue;
+          el.scrollIntoView({ block: "center", behavior: "instant" });
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const box = el.getBoundingClientRect();
+          // The skip link waits above the page until it gets the focus
+          if (box.bottom <= 0) continue;
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          if (!el.contains(hit)) found.push(`${el.textContent || el.ariaLabel} is under ${hit?.className}`);
+        }
+        return found;
+      });
+      expect(covered, `at ${width}px`).toEqual([]);
+    }
+  });
+}
+
+test("the arrows go through all projects with a mouse", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await openHome(page);
+  await page.locator('.header a[href="#work"]').click();
+  await expect.poll(() => top(page, "#work"), { timeout: 10_000 }).toBe(0);
+  const active = () =>
+    page.locator(".carousel-dot").evaluateAll((dots) => dots.findIndex((d) => d.ariaCurrent === "true"));
+  const click = async (name: string) => {
+    const box = (await page.getByRole("button", { name }).boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  for (const slide of [1, 2, 3, 4, 0]) {
+    await click("Next project");
+    await expect.poll(active, { timeout: 2_000 }).toBe(slide);
+    await page.waitForTimeout(550);
+  }
+  await click("Previous project");
+  await expect.poll(active, { timeout: 2_000 }).toBe(4);
+  // Quick clicks all count
+  for (let i = 0; i < 3; i++) await click("Next project");
+  await expect.poll(active, { timeout: 2_000 }).toBe(2);
+});
+
 test("a missing 3D part leaves the page usable", async ({ page }) => {
   await page.route(/\/assets\/(Scene|three)-|\.glb/, (route) => route.abort());
   await openHome(page, "/?debug&tier=3d");
