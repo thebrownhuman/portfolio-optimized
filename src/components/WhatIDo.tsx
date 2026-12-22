@@ -39,6 +39,28 @@ const WhatIDo = () => {
       });
     }
 
+    // Narrow windows with a mouse: an open card makes the section taller, so cards
+    // that glide under a resting mouse opened and closed by themselves and the whole
+    // page below jumped. While scrolling only the card that is already open reacts;
+    // the others wait for the mouse itself to move
+    const cards = containerRef.current.filter((card) => card !== null);
+    let mouseAt = "";
+    const holdCards = () => {
+      if (window.innerWidth > 1024) return;
+      cards.forEach((card) => card.matches(":hover") || card.classList.remove("what-noTouch"));
+    };
+    const releaseCards = (e: PointerEvent) => {
+      // Browsers also report a "move" when the page moves under the mouse
+      const at = `${e.clientX},${e.clientY}`;
+      if (at === mouseAt) return;
+      mouseAt = at;
+      cards.forEach((card) => card.classList.add("what-noTouch"));
+    };
+    if (!isTouch) {
+      window.addEventListener("scroll", holdCards, { passive: true });
+      window.addEventListener("pointermove", releaseCards, { passive: true });
+    }
+
     // Mobile (<= 1024px): reveal .what-box-in with fade + trigger sub-animations.
     // Checked per call, not once at mount: an iPad window resized across 1024px
     // must still get the reveal (the desktop layout shows the box via GSAP instead)
@@ -64,6 +86,8 @@ const WhatIDo = () => {
     checkReveal();
 
     return () => {
+      window.removeEventListener("scroll", holdCards);
+      window.removeEventListener("pointermove", releaseCards);
       window.removeEventListener("scroll", checkReveal, true);
       removeResize();
       // Remove with the exact same function references

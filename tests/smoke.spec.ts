@@ -22,7 +22,7 @@ async function openHome(page: Page, address = "/") {
 }
 
 const top = (page: Page, selector: string) =>
-  page.locator(selector).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  page.locator(selector).first().evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
 const sidewaysScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -258,6 +258,36 @@ test("the text keeps up with the scroll from About to Work", async ({ page }) =>
   const slowest = await page.evaluate(() => (window as unknown as { slowest: Record<string, number> }).slowest);
   expect(Object.keys(slowest)).toHaveLength(4);
   for (const [name, speed] of Object.entries(slowest)) expect(speed, name).toBeGreaterThan(0.7);
+});
+
+test("cards sliding under a resting mouse do not move the page in a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 424, height: 725 });
+  await openHome(page);
+  await page.mouse.move(212, 360);
+  const section = page.locator(".whatIDO");
+  const height = () => section.evaluate((el) => (el as HTMLElement).offsetHeight);
+  const resting = await height();
+  const heights = new Set<number>();
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, 50);
+      heights.add(await height());
+      return section.evaluate((el) => el.getBoundingClientRect().bottom);
+    }, { timeout: 30_000, intervals: [100] })
+    .toBeLessThan(300);
+  expect([...heights]).toEqual([resting]);
+
+  // The mouse itself still opens a card
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, -50);
+      return top(page, ".what-content");
+    }, { timeout: 15_000, intervals: [100] })
+    .toBeGreaterThan(50);
+  await page.waitForTimeout(2500);
+  const card = (await page.locator(".what-content").first().boundingBox())!;
+  await page.mouse.move(card.x + card.width / 2, card.y + 40, { steps: 5 });
+  await expect.poll(height).toBeGreaterThan(resting + 20);
 });
 
 test("a missing 3D part leaves the page usable", async ({ page }) => {
