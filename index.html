@@ -50,6 +50,30 @@
       white-space: nowrap;
     }
   </style>
+  <!-- Without JavaScript the fallback text is the page -->
+  <noscript>
+    <style>
+      html, body {
+        overflow: auto;
+      }
+      .seo-fallback {
+        position: static;
+        width: auto;
+        max-width: 720px;
+        height: auto;
+        margin: 0 auto;
+        padding: 48px 24px;
+        overflow: visible;
+        clip: auto;
+        clip-path: none;
+        white-space: normal;
+        line-height: 1.6;
+      }
+      .seo-fallback a {
+        color: #5eead4;
+      }
+    </style>
+  </noscript>
 
   <!-- Structured data -->
   <script type="application/ld+json">
