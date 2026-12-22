@@ -1,7 +1,7 @@
 import { SplitText } from "gsap/SplitText";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { setScrollPaused, smoother } from "../Navbar";
+import { scrollToSection, setScrollPaused } from "./smoother";
 import { prefersReducedMotion } from "./reducedMotion";
 import { DEBUG, debugParams } from "./debug";
 
@@ -154,20 +154,7 @@ function scrollToHashSection() {
   if (nav?.type === "reload") return;
   if (!["#about", "#work", "#contact"].includes(hash)) return;
   // Jump, don't glide: the visitor asked for this section, not the page above it
-  const go = () => {
-    const target = document.querySelector(hash);
-    const content = document.getElementById("smooth-content");
-    if (!target) return;
-    if (!smoother || !content) {
-      target.scrollIntoView({ block: "start" });
-      return;
-    }
-    // smoother.scrollTo() lands short of the lower sections with speed != 1
-    // (Work came out ~900px early: it clamps the content offset to the native
-    // scroll range). scrollTop() takes the content offset itself
-    const y = target.getBoundingClientRect().top - content.getBoundingClientRect().top;
-    smoother.scrollTop(y);
-  };
+  const go = () => scrollToSection(hash, false);
   // The smoother's scrollable height lags the page: it was measured while
   // sections were still mounting (a returning visit reveals at once, without
   // the loader's wait), so a plain jump stops at the old bottom. Refresh it

@@ -1,62 +1,37 @@
 import { lazy, Suspense, useEffect } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import HoverLinks from "./HoverLinks";
-import { gsap } from "gsap";
-import { ScrollSmoother } from "gsap/ScrollSmoother";
 import "./styles/Navbar.css";
+import { scrollMode, showScrollBadge } from "./utils/scrollMode";
 import {
-  scrollMode,
-  showScrollBadge,
-  smootherSettings,
-  usesSmoother,
-} from "./utils/scrollMode";
-import { prefersReducedMotion } from "./utils/reducedMotion";
+  createSmoother,
+  killSmoother,
+  scrollToSection,
+  setScrollPaused,
+  smoother,
+} from "./utils/smoother";
 import { traceNavTap } from "./utils/debugProbe";
 import { DEBUG } from "./utils/debug";
 
 // Debug builds only: production builds drop the badge chunk entirely
 const GpuBadge = DEBUG ? lazy(() => import("./GpuBadge")) : null;
 
-gsap.registerPlugin(ScrollSmoother, ScrollTrigger);
-// undefined in the native scroll modes (?scroll=native|hybrid)
-export let smoother: ScrollSmoother | undefined;
-
-// Lock scrolling until the intro finishes (initialFX unlocks it)
-export function setScrollPaused(paused: boolean) {
-  smoother?.paused(paused);
-}
-
-function scrollToSection(section: string) {
-  if (smoother) smoother.scrollTo(section, true, "top top");
-  else document.querySelector(section)?.scrollIntoView({ behavior: prefersReducedMotion ? "auto" : "smooth", block: "start" });
-}
-
 const Navbar = () => {
   useEffect(() => {
-    if (usesSmoother) {
-      smoother = ScrollSmoother.create({
-        wrapper: "#smooth-wrapper",
-        content: "#smooth-content",
-        ...smootherSettings,
-        smoothTouch: false,
-        autoResize: true,
-        ignoreMobileResize: true,
-      });
-      smoother.scrollTop(0);
-    } else {
-      window.scrollTo(0, 0);
-    }
+    createSmoother();
+    if (smoother) smoother.scrollTop(0);
+    else window.scrollTo(0, 0);
     if (scrollMode === "normalize") ScrollTrigger.normalizeScroll(true);
     setScrollPaused(true);
 
     const clickHandlers: Array<{ el: HTMLElement; handler: (e: Event) => void }> = [];
-    let links = document.querySelectorAll(".header ul a");
+    const links = document.querySelectorAll(".header ul a");
     links.forEach((elem) => {
-      let element = elem as HTMLAnchorElement;
+      const element = elem as HTMLAnchorElement;
       let downAt: number | undefined;
       const onDown = () => (downAt = performance.now());
       const handler = (e: Event) => {
-        let section = element.getAttribute("data-href");
+        const section = element.getAttribute("data-href");
         // Links without data-href (/projects) are real page loads
         if (!section) return;
         e.preventDefault();
@@ -74,8 +49,7 @@ const Navbar = () => {
         el.removeEventListener("click", handler);
         el.removeEventListener("pointerdown", handler);
       });
-      smoother?.kill();
-      smoother = undefined;
+      killSmoother();
       if (scrollMode === "normalize") ScrollTrigger.normalizeScroll(false);
     };
   }, []);
