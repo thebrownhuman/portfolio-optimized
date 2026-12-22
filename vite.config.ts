@@ -20,6 +20,9 @@ export default defineConfig({
     },
   ],
   build: {
+    // Vite 5's default. Vite 7 raised its own to Safari 16 / Chrome 107, which would
+    // lose the visitors on older iPhones
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     // Read by scripts/build-projects.mjs (home chunks to prefetch), then deleted
     manifest: true,
     rollupOptions: {
