@@ -62,7 +62,7 @@ export async function startGame(ui: UI) {
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   scene.add(car.group);
-  const particles = new Particles(scene);
+  const particles = new Particles(scene, calm);
   const rig = new CameraRig(canvas, calm);
 
   const resize = () => {

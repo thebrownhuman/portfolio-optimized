@@ -73,7 +73,8 @@ export class Particles {
   private puffs = new Pool(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshLambertMaterial(), 70);
   private paper = new Pool(new THREE.PlaneGeometry(0.22, 0.34), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 130);
 
-  constructor(scene: THREE.Scene) {
+  /** calm: the visitor asked for reduced motion, so nothing flies about just to celebrate */
+  constructor(scene: THREE.Scene, private calm: boolean) {
     scene.add(this.puffs.mesh, this.paper.mesh);
   }
 
@@ -105,6 +106,7 @@ export class Particles {
   }
 
   confetti(x: number, y: number, z: number, count = 60) {
+    if (this.calm) return;
     for (let i = 0; i < count; i++) {
       this.paper.emit(PARTY[i % PARTY.length], (b) => {
         b.p.set(x + rand(-1, 1), y, z + rand(-1, 1));
