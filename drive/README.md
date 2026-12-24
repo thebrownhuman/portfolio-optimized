@@ -12,7 +12,7 @@ npm test
 npm run build    # static files in dist/, works from any path
 ```
 
-Live at https://drive.shivanshmishra.com. `.github/workflows/drive-deploy.yml` tests, builds and
+Live at https://drive.shivanshmishra.in. `.github/workflows/drive-deploy.yml` tests, builds and
 sends it to its own Cloudflare Pages project, `shivansh-drive`, whenever something in `drive/`
 changes. The main site has its own project and workflow.
 

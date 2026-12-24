@@ -1,6 +1,6 @@
 name: Deploy the driving game
 
-# Sends drive/ to its own Cloudflare Pages project (drive.shivanshmishra.com). The main site
+# Sends drive/ to its own Cloudflare Pages project (drive.shivanshmishra.in). The main site
 # has a separate project and workflow. Uses the same repository secrets as pages-deploy.yml.
 
 on:
