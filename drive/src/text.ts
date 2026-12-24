@@ -1,0 +1,89 @@
+// 3D letters and canvas-drawn signs
+import * as THREE from "three";
+import data from "./glyphs.json";
+import { icons, type IconName } from "./icons";
+import { C } from "./palette";
+
+const glyphs = data.glyphs as Record<string, { advance: number; commands: (string | number)[][] }>;
+const CAP = 0.617; // Baloo 2 capital height in em
+
+/** One extruded capital, centred on its own box; height in metres */
+export function letter(ch: string, height: number, depth: number) {
+  const scale = height / (CAP * data.unitsPerEm);
+  const path = new THREE.ShapePath();
+  for (const [type, ...n] of glyphs[ch].commands) {
+    const v = (n as number[]).map((k) => k * scale);
+    if (type === "M") path.moveTo(v[0], v[1]);
+    else if (type === "L") path.lineTo(v[0], v[1]);
+    else if (type === "Q") path.quadraticCurveTo(v[0], v[1], v[2], v[3]);
+    else if (type === "C") path.bezierCurveTo(v[0], v[1], v[2], v[3], v[4], v[5]);
+  }
+  const geometry = new THREE.ExtrudeGeometry(path.toShapes(), {
+    depth, curveSegments: 4, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1,
+  });
+  geometry.center();
+  geometry.computeBoundingBox();
+  return { geometry, size: geometry.boundingBox!.getSize(new THREE.Vector3()), advance: glyphs[ch].advance * scale };
+}
+
+export type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+export const FONT = '"Baloo 2", system-ui, sans-serif';
+
+export function canvasTexture(w: number, h: number, draw: Draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  draw(canvas.getContext("2d")!, w, h);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** Text that shrinks to fit maxWidth. y is the vertical middle */
+export function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, fill: string, maxWidth = Infinity, weight = 800, align: CanvasTextAlign = "center") {
+  ctx.fillStyle = fill;
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  ctx.font = `${weight} ${size}px ${FONT}`;
+  const wide = ctx.measureText(text).width;
+  if (wide > maxWidth) ctx.font = `${weight} ${(size * maxWidth) / wide}px ${FONT}`;
+  // Baloo's line box sits high: nudge capitals to the optical middle
+  ctx.fillText(text, x, y + size * 0.07);
+}
+
+export function drawIcon(ctx: CanvasRenderingContext2D, name: IconName, x: number, y: number, size: number, fill: string) {
+  const icon = icons[name];
+  const s = size / Math.max(icon.w, icon.h);
+  ctx.save();
+  ctx.translate(x - (icon.w * s) / 2, y - (icon.h * s) / 2);
+  ctx.scale(s, s);
+  ctx.fillStyle = fill;
+  ctx.fill(new Path2D(icon.d));
+  ctx.restore();
+}
+
+/** Unlit plane: signs stay readable in shade and at night */
+export function panel(width: number, height: number, texture: THREE.Texture, transparent = false) {
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, height),
+    new THREE.MeshBasicMaterial({ map: texture, transparent, depthWrite: !transparent })
+  );
+  return mesh;
+}
+
+/** Paint on the ground */
+export function decal(width: number, depth: number, texture: THREE.Texture, y = 0.045) {
+  const mesh = panel(width, depth, texture, true);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = y;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+export const signText = (lines: { text: string; size: number; y: number; fill?: string; weight?: number }[], bg: string): Draw =>
+  (ctx, w, h) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    for (const l of lines) write(ctx, l.text, w / 2, l.y * h, l.size, l.fill ?? C.ink, w * 0.9, l.weight ?? 800);
+  };

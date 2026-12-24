@@ -1,0 +1,189 @@
+// Small geometry kit. Everything that never moves goes through Batch, which merges it into a
+// few vertex-coloured meshes: the whole island costs a handful of draw calls.
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { RoundRect } from "./layout";
+
+type Vec3 = [number, number, number];
+
+export const at = (x = 0, y = 0, z = 0, ry = 0, scale: number | Vec3 = 1, rx = 0, rz = 0) =>
+  new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")),
+    typeof scale === "number" ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale)
+  );
+
+const color = new THREE.Color();
+
+/** Same geometry with one flat colour per vertex, ready to merge */
+export function tint(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE.Matrix4, flat = false) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
+  if (matrix) g.applyMatrix4(matrix);
+  if (flat) g.computeVertexNormals();
+  color.set(hex);
+  const count = g.attributes.position.count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) color.toArray(colors, i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
+export class Batch {
+  private cells = new Map<string, THREE.BufferGeometry[]>();
+
+  /** cell: size of the square areas that are merged together, so far ones can be culled */
+  constructor(private cell = Infinity) {}
+
+  add(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE.Matrix4, flat = false) {
+    const g = tint(geometry, hex, matrix, flat);
+    let key = "0";
+    if (this.cell !== Infinity) {
+      g.computeBoundingSphere();
+      const c = g.boundingSphere!.center;
+      key = `${Math.floor(c.x / this.cell)},${Math.floor(c.z / this.cell)}`;
+    }
+    const list = this.cells.get(key);
+    if (list) list.push(g);
+    else this.cells.set(key, [g]);
+    return this;
+  }
+
+  merged() {
+    return [...this.cells.values()].map((list) => mergeGeometries(list)!);
+  }
+
+  build(material: THREE.Material, cast = true, receive = true) {
+    const group = new THREE.Group();
+    for (const g of this.merged()) {
+      const mesh = new THREE.Mesh(g, material);
+      mesh.castShadow = cast;
+      mesh.receiveShadow = receive;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    return group;
+  }
+}
+
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const cyl = (top: number, bottom: number, h: number, sides = 10) => new THREE.CylinderGeometry(top, bottom, h, sides);
+export const blob = (r: number, detail = 1) => new THREE.IcosahedronGeometry(r, detail);
+
+/** Tube between two points */
+export function rod(a: Vec3, b: Vec3, r: number, sides = 6) {
+  const from = new THREE.Vector3(...a);
+  const dir = new THREE.Vector3(...b).sub(from);
+  const g = cyl(r, r, dir.length(), sides);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  return g.applyMatrix4(new THREE.Matrix4().compose(from.addScaledVector(dir, 0.5), q, new THREE.Vector3(1, 1, 1)));
+}
+
+export interface Section { z: number; w: number; bottom: number; top: number; r?: number; topW?: number }
+
+/** Body panel from rounded cross-sections along z. topW narrows the upper edge (a cabin) */
+export function loft(sections: Section[], steps = 3) {
+  const ring = (s: Section) => {
+    const points: Vec3[] = [];
+    const h = s.top - s.bottom;
+    const r = Math.min(s.r ?? 0.08, h / 2, s.w / 2);
+    const corners: [number, number, number][] = [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]];
+    for (const [sx, sy, quarter] of corners) {
+      for (let i = 0; i <= steps; i++) {
+        const a = ((quarter + i / steps) * Math.PI) / 2;
+        const y = sy * (h / 2 - r) + Math.sin(a) * r;
+        const narrow = 1 + ((s.topW ?? s.w) / s.w - 1) * (y / h + 0.5);
+        points.push([(sx * (s.w / 2 - r) + Math.cos(a) * r) * narrow, s.bottom + h / 2 + y, s.z]);
+      }
+    }
+    return points;
+  };
+  const rings = sections.map(ring);
+  const n = rings[0].length;
+  const tris: number[] = [];
+  const push = (...p: Vec3[]) => p.forEach((v) => tris.push(...v));
+  for (let s = 0; s < rings.length - 1; s++) {
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const [a, b, c, d] = [rings[s][i], rings[s][j], rings[s + 1][j], rings[s + 1][i]];
+      // Sections run from back (-z) to front (+z)
+      push(a, b, c, a, c, d);
+    }
+  }
+  const [first, last] = [rings[0], rings[rings.length - 1]];
+  for (let i = 1; i < n - 1; i++) {
+    push(first[0], first[i + 1], first[i]);
+    push(last[0], last[i], last[i + 1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(tris, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Wheel arch: half ring in the y/z plane, extruded along x */
+export function arch(inner: number, outer: number, width: number, start = 0, end = Math.PI) {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, outer, start, end, false);
+  shape.absarc(0, 0, inner, end, start, true);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 7 });
+  return g.translate(0, 0, -width / 2).rotateY(Math.PI / 2);
+}
+
+export function roundRectShape({ hx, hz, r }: RoundRect) {
+  const s = new THREE.Shape();
+  s.moveTo(-hx + r, -hz);
+  s.lineTo(hx - r, -hz);
+  s.absarc(hx - r, -hz + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(hx, hz - r);
+  s.absarc(hx - r, hz - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-hx + r, hz);
+  s.absarc(-hx + r, hz - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(-hx, -hz + r);
+  s.absarc(-hx + r, -hz + r, r, Math.PI, Math.PI * 1.5, false);
+  return s;
+}
+
+export const grow = (s: RoundRect, by: number): RoundRect => ({ hx: s.hx + by, hz: s.hz + by, r: s.r + by });
+
+/** Shape laid flat on the ground, facing up */
+export const flat = (shape: THREE.Shape, segments = 14) => new THREE.ShapeGeometry(shape, segments).rotateX(-Math.PI / 2);
+
+/** Point and direction on a rounded rectangle's outline; distance in metres from (hx, 0) */
+export function alongRoundRect(s: RoundRect, distance: number) {
+  const { hx, hz, r } = s;
+  const sideZ = 2 * (hz - r);
+  const sideX = 2 * (hx - r);
+  const bend = (Math.PI / 2) * r;
+  const total = 2 * (sideX + sideZ) + 4 * bend;
+  let d = (((distance + sideZ / 2) % total) + total) % total;
+  const arc = (cx: number, cz: number, from: number) => {
+    const a = from + d / r;
+    return { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, angle: a + Math.PI / 2 };
+  };
+  if (d < sideZ) return { x: hx, z: -hz + r + d, angle: Math.PI / 2, total };
+  d -= sideZ;
+  if (d < bend) return { ...arc(hx - r, hz - r, 0), total };
+  d -= bend;
+  if (d < sideX) return { x: hx - r - d, z: hz, angle: Math.PI, total };
+  d -= sideX;
+  if (d < bend) return { ...arc(-hx + r, hz - r, Math.PI / 2), total };
+  d -= bend;
+  if (d < sideZ) return { x: -hx, z: hz - r - d, angle: -Math.PI / 2, total };
+  d -= sideZ;
+  if (d < bend) return { ...arc(-hx + r, -hz + r, Math.PI), total };
+  d -= bend;
+  if (d < sideX) return { x: -hx + r + d, z: -hz, angle: 0, total };
+  d -= sideX;
+  return { ...arc(hx - r, -hz + r, -Math.PI / 2), total };
+}
+
+/** Repeatable random numbers, so the island looks the same on every visit */
+export function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

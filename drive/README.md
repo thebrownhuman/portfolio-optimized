@@ -1,0 +1,36 @@
+# Drive
+
+A small 3D driving game that is also my résumé. Take the 4x4 around an island, knock things
+over, and stop on a ring to read about a job, a project or a way to reach me.
+
+It stands on its own: nothing in the main site imports it, and the main build does not include it.
+
+```
+npm install
+npm run dev      # http://localhost:5173
+npm test
+npm run build    # static files in dist/, works from any path
+```
+
+| Key | Does |
+|---|---|
+| WASD or arrows | drive |
+| Shift, Space | boost, brake |
+| Enter | open the place you are parked at |
+| H, R | horn, back on the road |
+| M, N, L | map, night, sound |
+| Mouse wheel, drag | zoom, look around |
+
+On a phone there is a stick and buttons. A gamepad works too.
+
+## Where things are
+
+- `src/content.ts`: every fact shown in the game and in the text résumé. Edit this one first.
+- `src/layout.ts`: where roads, places and coffees sit.
+- `src/world.ts`, `src/props.ts`, `src/carModel.ts`: the island, the things that fall over, the car.
+- `src/vehicle.ts`: driving physics (Rapier). `src/game.ts`: the loop that ties it together.
+- `src/main.ts`, `src/ui.ts`: the page, menus and the text résumé, which work before the game loads.
+- `src/glyphs.json`: letter shapes for the 3D name, made by `npm run font`.
+
+Built with Three.js, Rapier and Vite. Models, textures and sounds are made in code. The font is
+Baloo 2 (SIL OFL) and the social icons are from Font Awesome Free (CC BY 4.0).

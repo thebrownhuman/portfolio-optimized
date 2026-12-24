@@ -1,0 +1,357 @@
+// The game itself: puts physics, world, camera, sound and controls together and runs the loop
+import RAPIER from "@dimforge/rapier3d-compat";
+import * as THREE from "three";
+import { Sounds } from "./audio";
+import { CameraRig } from "./cameraRig";
+import { CarModel } from "./carModel";
+import { links, projectUrl, projects } from "./content";
+import { Environment } from "./environment";
+import { Input, type Action } from "./input";
+import { LapTimer } from "./lap";
+import { CHECKPOINTS, COFFEES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
+import { Particles } from "./particles";
+import type { PlaceAction, UI } from "./ui";
+import { GRAVITY, RIDE_HEIGHT, Vehicle } from "./vehicle";
+import { World } from "./world";
+
+const STEP = 1 / 60;
+const PAD_RADIUS = 3.6;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const store = {
+  get: (key: string) => { try { return localStorage.getItem(`drive:${key}`); } catch { return null; } },
+  set: (key: string, value: string) => { try { localStorage.setItem(`drive:${key}`, value); } catch { /* private mode */ } },
+};
+
+export async function startGame(ui: UI) {
+  const canvas = document.getElementById("game") as HTMLCanvasElement;
+  const savedLap = Number(store.get("lap")) || null;
+  const lap = new LapTimer(CHECKPOINTS, 6.5, savedLap);
+  const sounds = new Sounds(store.get("muted") === "1");
+  const carPosition = new THREE.Vector3(SPAWN.x, RIDE_HEIGHT, SPAWN.z);
+
+  ui.hooks = {
+    travel: (p) => travel(p.x, p.z, p.heading),
+    actionFor,
+    bestLap: () => lap.best,
+    dialog: (open) => {
+      input.enabled = playing && !open;
+      input.held.clear();
+      input.aim = null;
+    },
+    carAt: () => carPosition,
+  };
+  ui.pressed("sound", !sounds.muted);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  // Signs are drawn on canvases, so the font must be there first
+  await Promise.all([RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
+
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  let ratio = Math.min(devicePixelRatio, ui.touch ? 1.75 : 1.5);
+  renderer.setPixelRatio(ratio);
+
+  const scene = new THREE.Scene();
+  const physics = new RAPIER.World(GRAVITY);
+  physics.timestep = STEP;
+  const events = new RAPIER.EventQueue(true);
+  const environment = new Environment(scene, ui.touch ? 1024 : 2048);
+  const world = new World(physics);
+  scene.add(world.group);
+  const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
+  const car = new CarModel();
+  scene.add(car.group);
+  const particles = new Particles(scene);
+  const rig = new CameraRig(canvas, calm);
+
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight, false);
+    rig.resize(innerWidth / innerHeight);
+  };
+  addEventListener("resize", resize);
+  resize();
+
+  // ---- game state
+
+  let playing = false;
+  let active: Place | null = null;
+  let found = 0;
+  let struck = false;
+  let sunk = 0;
+  let tipped = 0;
+  let airborne = 0;
+  let last = { x: SPAWN.x, z: SPAWN.z };
+  const prevP = new THREE.Vector3().copy(vehicle.body.translation());
+  const prevQ = new THREE.Quaternion().copy(vehicle.body.rotation());
+  const prevV = new THREE.Vector3();
+
+  const input = new Input(act);
+  ui.bindTouch(input, { horn: () => act("horn"), reset: () => act("respawn") }, () => 0.2);
+  ui.coffees(0, COFFEES.length);
+
+  function travel(x: number, z: number, heading: number) {
+    vehicle.place(x, z, heading);
+    prevP.copy(vehicle.body.translation());
+    prevQ.copy(vehicle.body.rotation());
+    prevV.set(0, 0, 0);
+    carPosition.copy(prevP);
+    rig.snap(carPosition);
+    sunk = tipped = 0;
+    lap.cancel();
+    ui.lap(null);
+  }
+
+  function respawn() {
+    const spot = nearestRoad(last.x, last.z);
+    travel(spot.x, spot.z, spot.heading);
+  }
+
+  function actionFor(p: Place): PlaceAction | null {
+    switch (p.kind) {
+      case "project":
+        return { label: "Open project page", href: projectUrl(projects[p.index]) };
+      case "contact": {
+        const link = links[p.index];
+        return { label: link.id === "email" ? "Write an email" : `Open ${link.label}`, href: link.url };
+      }
+      case "about":
+        return { label: "Read the full résumé", run: () => ui.open("resume") };
+      case "skills":
+        return { label: "Stack them again", run: () => world.props.reset("crates") };
+      case "bowling":
+        return { label: "Set up the pins", run: resetBowling };
+      default:
+        return null;
+    }
+  }
+
+  function resetBowling() {
+    world.props.reset("bowling");
+    world.props.reset("bowling-pins");
+    struck = false;
+  }
+
+  function act(action: Action) {
+    if (action === "enter") ui.runAction();
+    else if (action === "horn") sounds.horn();
+    else if (action === "respawn") respawn();
+    else if (action === "map") ui.open("map");
+    else if (action === "night") ui.pressed("night", environment.toggle());
+    else {
+      sounds.setMuted(!sounds.muted);
+      store.set("muted", sounds.muted ? "1" : "0");
+      ui.pressed("sound", !sounds.muted);
+    }
+  }
+  ui.onClick("night", () => act("night"));
+  ui.onClick("sound", () => act("sound"));
+
+  // ---- one physics step
+
+  function step() {
+    world.props.beforeStep();
+    prevP.copy(vehicle.body.translation());
+    prevQ.copy(vehicle.body.rotation());
+    const wish = input.read(vehicle.heading(), vehicle.speed);
+    vehicle.update(wish);
+    physics.step(events);
+
+    const p = vehicle.body.translation();
+    const v = vehicle.body.linvel();
+
+    events.drainContactForceEvents((e) => {
+      const prop = world.props.byCollider.get(e.collider1()) ?? world.props.byCollider.get(e.collider2());
+      if (prop) sounds.hit(prop.sound, Math.min(1, e.totalForceMagnitude() / (prop.body.mass() * 2500)));
+    });
+    // Sudden change of speed: the car hit something solid, or landed
+    const jolt = Math.hypot(v.x - prevV.x, v.y - prevV.y, v.z - prevV.z);
+    if (jolt > 2.6) {
+      sounds.hit("thud", Math.min(1, jolt / 12));
+      rig.bump(jolt * 0.018);
+    }
+    prevV.set(v.x, v.y, v.z);
+
+    if (vehicle.grounded === 0) airborne += STEP;
+    else {
+      if (airborne > 0.35 && p.y > 0) for (let i = 0; i < 9; i++) particles.dust(p.x + (Math.random() - 0.5) * 2, 0.15, p.z + (Math.random() - 0.5) * 2, undefined, 1.3);
+      if (airborne > 1.1 && playing) ui.toast(`${airborne.toFixed(1)} s in the air`);
+      airborne = 0;
+    }
+
+    if (p.y > 0) last = { x: p.x, z: p.z };
+    if (p.y < -0.9 && sunk === 0) {
+      particles.splash(p.x, p.z);
+      sounds.splash();
+    }
+    if (p.y < -0.9) {
+      // Water stops the car long before it leaves the picture
+      vehicle.body.setLinvel({ x: v.x * 0.93, y: Math.max(v.y, -1.2), z: v.z * 0.93 }, true);
+      sunk += STEP;
+      if (sunk > 0.9) {
+        respawn();
+        ui.toast("The 4x4 cannot swim");
+      }
+    }
+    // On its side or roof and not moving: help it up
+    tipped = vehicle.upright() < 0.45 && Math.hypot(v.x, v.z) < 1.5 ? tipped + STEP : 0;
+    if (tipped > 1.4) travel(p.x, p.z, vehicle.heading());
+
+    if (!playing) return wish;
+    // Parked at the start line, or dropped there by the map: the clock waits until the car moves
+    const time = lap.running || Math.abs(vehicle.speed) > 2 ? lap.update(p.x, p.z, STEP) : null;
+    if (time !== null) {
+      const best = time === lap.best;
+      if (best) store.set("lap", String(time));
+      ui.toast(best ? `New best lap: ${time.toFixed(1)} s` : `Lap: ${time.toFixed(1)} s`, 4000);
+      sounds.win();
+      if (best) particles.confetti(p.x, 3, p.z);
+    }
+    return wish;
+  }
+
+  // ---- things checked once per frame
+
+  function visit(speed: number) {
+    let near: Place | null = null;
+    for (const p of places) if (Math.hypot(p.x - carPosition.x, p.z - carPosition.z) < PAD_RADIUS) near = p;
+    if (near !== active) {
+      active = near;
+      world.setActivePad(near?.id ?? null);
+      ui.showPlace(near);
+      if (near) sounds.tick();
+    }
+    world.coffees.forEach((c) => {
+      if (c.taken || Math.hypot(c.x - carPosition.x, c.y - carPosition.y, c.z - carPosition.z) > 2.1) return;
+      c.taken = true;
+      c.mesh.visible = false;
+      found++;
+      ui.coffees(found, world.coffees.length);
+      particles.confetti(c.x, c.y, c.z, 14);
+      sounds.coffee(found);
+      if (found === world.coffees.length) {
+        ui.toast("All ten coffees. You would fit right in.", 5000);
+        particles.confetti(c.x, c.y + 1, c.z, 110);
+        sounds.win();
+      }
+    });
+    if (!struck && world.props.fallen("bowling-pins") === 10) {
+      struck = true;
+      ui.toast("All ten bugs fixed!", 4000);
+      particles.confetti(57, 2, -12, 110);
+      sounds.win();
+    }
+    return speed < 6;
+  }
+
+  // Letters, walls and barrels build themselves up again behind the player's back
+  setInterval(() => world.props.tidy(carPosition.x, carPosition.z, 62, ["letters", "keys", "bricks", "barrels"]), 1500);
+
+  let dustDue = 0;
+  function trail(dt: number, boost: boolean) {
+    if (vehicle.grounded < 2) return;
+    const v = Math.abs(vehicle.speed);
+    const offRoad = !onRoad(carPosition.x, carPosition.z);
+    const rate = (vehicle.sliding ? 40 : 0) + (offRoad && v > 3 ? v * 1.5 : 0) + (boost && v > 4 ? 16 : 0);
+    dustDue += rate * dt;
+    const h = vehicle.heading();
+    while (dustDue > 1) {
+      dustDue--;
+      const side = Math.random() < 0.5 ? 0.78 : -0.78;
+      particles.dust(
+        carPosition.x + Math.cos(h) * side - Math.sin(h) * 1.2, carPosition.y - RIDE_HEIGHT + 0.12, carPosition.z - Math.sin(h) * side - Math.cos(h) * 1.2,
+        offRoad ? "#f3bd8b" : "#bca7bd"
+      );
+    }
+  }
+
+  // ---- loop
+
+  let before = performance.now();
+  let pending = 0;
+  let time = 0;
+  let slow = 0;
+  let frames = 0;
+  let settled = false;
+  let previous: { average: number; ratio: number } | null = null;
+  let wish = { throttle: 0, steer: 0, brake: false, boost: false };
+
+  function frame(dt: number) {
+    time += dt;
+    pending = Math.min(pending + dt, STEP * 6);
+    while (pending >= STEP) {
+      wish = step();
+      pending -= STEP;
+    }
+    const alpha = pending / STEP;
+    car.group.position.lerpVectors(prevP, carPosition.copy(vehicle.body.translation()), alpha);
+    car.group.quaternion.slerpQuaternions(prevQ, new THREE.Quaternion().copy(vehicle.body.rotation()), alpha);
+    carPosition.copy(car.group.position);
+    world.props.draw(alpha);
+
+    const v = vehicle.body.linvel();
+    const parked = playing ? visit(Math.hypot(v.x, v.z)) : false;
+    if (playing) ui.lap(lap.running ? lap.time : null);
+    car.update(vehicle, wish.brake || (wish.throttle < 0 && vehicle.speed > 0.5), dt);
+    trail(dt, wish.boost);
+    particles.update(dt);
+    world.update(time, active?.id ?? null);
+    sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
+    rig.update(carPosition, v, active, parked, time, dt);
+    if (environment.update(time, dt, rig.focus, rig.camera.position)) {
+      car.setNight(environment.night);
+      world.setNight(environment.night);
+    }
+    renderer.render(scene, rig.camera);
+  }
+
+  /** Weak graphics chip: draw fewer pixels rather than fewer frames */
+  function watchSpeed(ms: number) {
+    if (ms > 100) return;
+    slow += ms;
+    if (++frames < 90) return;
+    const average = slow / frames;
+    slow = frames = 0;
+    const setRatio = (r: number) => {
+      ratio = r;
+      renderer.setPixelRatio(r);
+      resize();
+    };
+    // Fewer pixels made no difference, so something else sets the pace (a 30 Hz screen, power saving): undo and leave it
+    if (previous && average > previous.average * 0.9) {
+      setRatio(previous.ratio);
+      settled = true;
+    } else if (!settled && average > 21 && ratio > 0.75) {
+      previous = { average, ratio };
+      setRatio(Math.max(0.75, ratio - 0.25));
+      return;
+    }
+    previous = null;
+  }
+
+  // Compile shaders and upload everything before the start button lights up
+  frame(STEP);
+
+  renderer.setAnimationLoop((now) => {
+    const ms = now - before;
+    before = now;
+    watchSpeed(ms);
+    frame(Math.min(0.1, Math.max(0, ms / 1000)));
+  });
+  document.addEventListener("visibilitychange", () => sounds.pause(document.hidden));
+
+  ui.ready(() => {
+    playing = true;
+    input.enabled = !ui.dialogOpen;
+    sounds.start();
+    rig.begin();
+    setTimeout(() => ui.toast("Drive onto a ring to stop and read", 5000), 1800);
+  });
+
+  if (import.meta.env.DEV) {
+    // For checking the game from a script: run frames without waiting for the screen
+    Object.assign(window, {
+      drive: { vehicle, world, input, ui, rig, lap, renderer, travel, environment, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
+    });
+  }
+}
