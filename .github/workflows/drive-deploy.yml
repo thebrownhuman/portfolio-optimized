@@ -1,0 +1,58 @@
+name: Deploy the driving game
+
+# Sends drive/ to its own Cloudflare Pages project (drive.shivanshmishra.com). The main site
+# has a separate project and workflow. Uses the same repository secrets as pages-deploy.yml.
+
+on:
+  push:
+    # The feature branch deploys too, so the game can go live before the pull request is merged
+    branches: [main, feature/3d-drive-portfolio]
+    paths:
+      - "drive/**"
+      - ".github/workflows/drive-deploy.yml"
+
+concurrency:
+  group: drive-deploy
+  cancel-in-progress: false
+
+jobs:
+  drive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: drive
+    env:
+      PROJECT: shivansh-drive
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: drive/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          projects=$(npx --yes wrangler@3.80.0 pages project list)
+          if ! grep -qw "$PROJECT" <<< "$projects"; then
+            npx --yes wrangler@3.80.0 pages project create "$PROJECT" --production-branch=main
+          fi
+          npx --yes wrangler@3.80.0 pages deploy dist --project-name="$PROJECT" --branch=main --commit-hash="$GITHUB_SHA"
