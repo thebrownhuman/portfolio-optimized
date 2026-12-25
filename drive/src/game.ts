@@ -55,7 +55,7 @@ export async function startGame(ui: UI) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   // Signs are drawn on canvases, so the font must be there first
-  const [reflection] = await Promise.all([loadReflection(renderer, "sunset"), RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
+  const [daySky, nightSky] = await Promise.all([loadReflection(renderer, "sunset"), loadReflection(renderer, "night"), RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -70,7 +70,8 @@ export async function startGame(ui: UI) {
   physics.timestep = STEP;
   const events = new RAPIER.EventQueue(true);
   const environment = new Environment(scene, LEVELS[pace.level].shadow);
-  environment.setReflection("day", reflection);
+  environment.setReflection("day", daySky);
+  environment.setReflection("night", nightSky);
   const world = new World(physics, 90);
   const grass = new Grass(ui.touch ? 40_000 : 190_000);
   const rain = new Rain(6500, 1600);
@@ -91,7 +92,7 @@ export async function startGame(ui: UI) {
   addEventListener("resize", resize);
 
   /** Draws as much as this machine can keep up with */
-  function useLevel() {
+  function applyLevel() {
     const { ratio, share, shadow, shade } = LEVELS[pace.level];
     renderer.setPixelRatio(Math.min(devicePixelRatio, ratio));
     environment.setShadowSize(shadow);
@@ -100,7 +101,7 @@ export async function startGame(ui: UI) {
     post.shade = shade;
     resize();
   }
-  useLevel();
+  applyLevel();
 
   // ---- game state
 
@@ -512,20 +513,37 @@ export async function startGame(ui: UI) {
       else tracks.lift(i);
     }
     tracks.render(dt);
+    draw();
+  }
+
+  function draw() {
     renderer.info.reset();
     const { post: polish, soft } = LEVELS[pace.level];
     if (polish) post.render(scene, rig.camera, environment.mood, soft * (1 - map.above), map.above, time);
     else renderer.render(scene, rig.camera);
   }
 
+  /** Draws everything once, also what is hidden or out of sight, so that driving never has to wait for it */
+  function warmUp() {
+    const restore: (() => void)[] = [];
+    scene.traverse((o) => {
+      const { visible, frustumCulled } = o;
+      restore.push(() => Object.assign(o, { visible, frustumCulled }));
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    draw();
+    for (const undo of restore) undo();
+  }
+
   // Compile shaders and upload everything before the start button lights up
   frame(STEP);
-  loadReflection(renderer, "night").then((texture) => environment.setReflection("night", texture), () => {});
+  warmUp();
 
   renderer.setAnimationLoop((now) => {
     const ms = now - before;
     before = now;
-    if (pace.tick(ms)) useLevel();
+    if (pace.tick(ms)) applyLevel();
     frame(Math.min(0.1, Math.max(0, ms / 1000)));
   });
   document.addEventListener("visibilitychange", () => sounds.pause(document.hidden));
@@ -541,7 +559,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, useLevel, map, rain, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, map, rain, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }
