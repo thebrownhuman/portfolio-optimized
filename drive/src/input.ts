@@ -1,14 +1,14 @@
 // Keyboard, gamepad and touch, combined into one DriveInput
 import type { DriveInput } from "./vehicle";
 
-export type Action = "enter" | "horn" | "respawn" | "map" | "night" | "sound";
+export type Action = "enter" | "horn" | "respawn" | "map" | "goals" | "night" | "sound";
 
 const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "boost" | "brake"> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down",
   KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   ShiftLeft: "boost", ShiftRight: "boost", Space: "brake",
 };
-const ACTION_KEYS: Record<string, Action> = { Enter: "enter", KeyH: "horn", KeyR: "respawn", KeyM: "map", KeyN: "night", KeyL: "sound" };
+const ACTION_KEYS: Record<string, Action> = { Enter: "enter", KeyH: "horn", KeyR: "respawn", KeyM: "map", KeyG: "goals", KeyN: "night", KeyL: "sound" };
 
 export class Input {
   enabled = false;

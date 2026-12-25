@@ -10,7 +10,8 @@ import { Grass } from "./grass";
 import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
 import { LapTimer } from "./lap";
-import { CHECKPOINTS, CHEST, COFFEES, DUNES, SEA_LEVEL, SPAWN, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
+import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
+import { CHECKPOINTS, CHEST, COFFEES, LIGHTHOUSE, DUNES, SEA_LEVEL, SPAWN, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { Post } from "./post";
@@ -38,6 +39,8 @@ export async function startGame(ui: UI) {
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const savedLap = Number(store.get("lap")) || null;
   const lap = new LapTimer(CHECKPOINTS, 6.5, savedLap);
+  const goals = new Goals(store.get("goals"));
+  let paint = PAINTS.find((p) => p.id === store.get("paint") && goals.owns(p)) ?? PAINTS[0];
   const sounds = new Sounds(store.get("muted") === "1");
   const carPosition = new THREE.Vector3(SPAWN.x, RIDE_HEIGHT, SPAWN.z);
 
@@ -45,6 +48,12 @@ export async function startGame(ui: UI) {
     travel: (p) => travel(p.x, p.z, p.heading),
     actionFor,
     bestLap: () => lap.best,
+    paint: (p) => {
+      paint = p;
+      store.set("paint", p.id);
+      car.paint.spray(p.hex, p.metal);
+      ui.goals(goals, paint);
+    },
     dialog: (open) => {
       input.enabled = playing && !open;
       map.toggle(open === "map");
@@ -81,6 +90,7 @@ export async function startGame(ui: UI) {
   scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
+  car.paint.spray(paint.hex, paint.metal);
   scene.add(car.group);
   const particles = new Particles(scene, calm);
   const rig = new CameraRig(canvas, calm);
@@ -109,6 +119,8 @@ export async function startGame(ui: UI) {
 
   let playing = false;
   let active: Place | null = null;
+  /** Coffees stay found between visits, until all ten were */
+  const keepCoffees = !goals.reached("coffee");
   let found = 0;
   let struck = false;
   let sunk = 0;
@@ -121,7 +133,26 @@ export async function startGame(ui: UI) {
 
   const input = new Input(act);
   ui.bindTouch(input, { horn: () => act("horn"), reset: () => act("respawn") }, () => 0.2);
-  ui.coffees(0, COFFEES.length);
+  world.coffees.forEach((c, i) => {
+    if (!keepCoffees || !goals.has("coffee", String(i))) return;
+    c.taken = true;
+    c.mesh.visible = false;
+    found++;
+  });
+  ui.coffees(found, COFFEES.length);
+  ui.goals(goals, paint);
+
+  /** Something happened that may count towards a goal */
+  function note(id: GoalId, item?: string) {
+    if (!playing || goals.reached(id)) return;
+    const goal = goals.note(id, item);
+    store.set("goals", goals.save());
+    ui.goals(goals, paint);
+    if (!goal) return;
+    ui.reached(goal, PAINTS.find((p) => p.goals === goals.count));
+    sounds.win();
+    particles.confetti(carPosition.x, carPosition.y + 1.6, carPosition.z, 60);
+  }
 
   /** Puts every bolt back. Returns false when nothing was broken */
   function repair() {
@@ -182,7 +213,7 @@ export async function startGame(ui: UI) {
       respawn();
       if (broken) ui.toast("Good as new");
     }
-    else if (action === "map") ui.open("map");
+    else if (action === "map" || action === "goals") ui.open(action);
     else if (action === "night") environment.toggle();
     else {
       sounds.setMuted(!sounds.muted);
@@ -227,7 +258,7 @@ export async function startGame(ui: UI) {
     rig.bump(0.05 + strength * 0.35);
     const out = localPush.copy(push).normalize();
     if (strength > 0.12) particles.sparks(spot.x, spot.y, spot.z, out, Math.round(8 + strength * 42));
-    particles.splinters(spot.x, spot.y, spot.z, out, Math.round(strength * 16), ["#f2b31c", "#17131c", "#f2b31c", "#b9b4ae"]);
+    particles.splinters(spot.x, spot.y, spot.z, out, Math.round(strength * 16), [paint.hex, "#17131c", paint.hex, "#b9b4ae"]);
     if (strength > 0.25) for (let i = 0; i < 6; i++) particles.dust(spot.x, spot.y, spot.z, "#cdb8a4", 1.1);
     for (const at of broken) {
       const where = at.clone().applyQuaternion(vehicle.body.rotation() as THREE.Quaternion).add(vehicle.body.translation() as THREE.Vector3);
@@ -252,6 +283,7 @@ export async function startGame(ui: UI) {
     if (car.damage > 0.45 && !warned && playing) {
       warned = true;
       ui.toast("Press R for a new one", 4500);
+      note("crash");
     }
   }
 
@@ -311,6 +343,7 @@ export async function startGame(ui: UI) {
         const side = at.clone().sub(carPosition).setLength(1.1).add(carPosition);
         smash([{ x: side.x, y: side.y, z: side.z, solid: false }], 3 + power * 6);
       }
+      note("legacy");
       if (playing && blasts++ % 3 === 0) ui.toast(LEGACY_LINES[Math.floor(blasts / 3) % LEGACY_LINES.length]);
     }
   }
@@ -325,6 +358,7 @@ export async function startGame(ui: UI) {
     particles.sparks(x, y + 0.2, z, push.set(0, 1, 0), 46);
     for (let i = 0; i < 14; i++) particles.dust(x + (Math.random() - 0.5) * 1.6, y + 0.1, z + (Math.random() - 0.5) * 1.6, "#6d6272", 1.7);
     world.props.blast(new THREE.Vector3(x, y - 0.4, z), 6, 8);
+    if (Math.hypot(x - carPosition.x, z - carPosition.z) < 3) note("bolt");
     rig.bump(Math.max(0, 0.22 - Math.hypot(x - carPosition.x, z - carPosition.z) * 0.006));
   }
 
@@ -363,7 +397,10 @@ export async function startGame(ui: UI) {
     if (vehicle.grounded === 0) airborne += STEP;
     else {
       if (airborne > 0.35 && p.y > 0) for (let i = 0; i < 9; i++) particles.dust(p.x + (Math.random() - 0.5) * 2, 0.15, p.z + (Math.random() - 0.5) * 2, undefined, 1.3);
-      if (airborne > 1.1 && playing) ui.toast(`${airborne.toFixed(1)} s in the air`);
+      if (airborne > 1.1 && playing) {
+        ui.toast(`${airborne.toFixed(1)} s in the air`);
+        note("jump");
+      }
       airborne = 0;
     }
 
@@ -379,6 +416,7 @@ export async function startGame(ui: UI) {
       if (sunk > 0.9) {
         respawn();
         ui.toast("The 4x4 cannot swim");
+        note("swim");
       }
     }
     // On its side or roof and not moving: help it up
@@ -389,6 +427,7 @@ export async function startGame(ui: UI) {
     // Parked at the start line, or dropped there by the map: the clock waits until the car moves
     const time = lap.running || Math.abs(vehicle.speed) > 2 ? lap.update(p.x, p.z, STEP) : null;
     if (time !== null) {
+      note("lap");
       const best = time === lap.best;
       if (best) store.set("lap", String(time));
       ui.toast(best ? `New best lap: ${time.toFixed(1)} s` : `Lap: ${time.toFixed(1)} s`, 4000);
@@ -400,6 +439,8 @@ export async function startGame(ui: UI) {
 
   // ---- things checked once per frame
 
+  const letters = world.props.list.filter((p) => p.group === "letters").length;
+
   function visit(speed: number) {
     let near: Place | null = null;
     for (const p of places) if (Math.hypot(p.x - carPosition.x, p.z - carPosition.z) < PAD_RADIUS) near = p;
@@ -408,13 +449,17 @@ export async function startGame(ui: UI) {
       world.setActivePad(near?.id ?? null);
       ui.showPlace(near);
       if (near) sounds.tick();
+      if (near && READABLE.includes(near.id)) note("read", near.id);
     }
     if (world.openChest(carPosition.x, carPosition.z)) {
       ui.toast("Treasure! Somebody waded all the way out here", 4000);
       sounds.win();
       particles.confetti(CHEST.x, 1.2, CHEST.z);
+      note("treasure");
     }
-    world.coffees.forEach((c) => {
+    if (environment.night > 0.7 && Math.hypot(LIGHTHOUSE.x - carPosition.x, LIGHTHOUSE.z - carPosition.z) < 9) note("light");
+    if (!goals.reached("name") && world.props.fallen("letters") === letters) note("name");
+    world.coffees.forEach((c, i) => {
       if (c.taken || Math.hypot(c.x - carPosition.x, c.y - carPosition.y, c.z - carPosition.z) > 2.1) return;
       c.taken = true;
       c.mesh.visible = false;
@@ -422,6 +467,7 @@ export async function startGame(ui: UI) {
       ui.coffees(found, world.coffees.length);
       particles.confetti(c.x, c.y, c.z, 14);
       sounds.coffee(found);
+      note("coffee", String(i));
       if (found === world.coffees.length) {
         ui.toast("All ten coffees. You would fit right in.", 5000);
         particles.confetti(c.x, c.y + 1, c.z, 110);
@@ -431,6 +477,7 @@ export async function startGame(ui: UI) {
     if (!struck && world.props.fallen("bowling-pins") === 10) {
       struck = true;
       ui.toast("All ten bugs fixed!", 4000);
+      note("strike");
       particles.confetti(57, 2, -12, 110);
       sounds.win();
     }
@@ -582,7 +629,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, map, rain, storm, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, storm, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

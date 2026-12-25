@@ -82,7 +82,7 @@ function shellGeometry() {
     // Side vent, indicator, marker lamp, stripe in two tones
     for (let i = 0; i < 3; i++) k.add(box(0.012, 0.02, 0.12), PLASTIC, "plastic", at(s * 0.692, 0.44 - i * 0.045, 0.74));
     k.add(box(0.03, 0.05, 0.08), "#ff8a1f", "glass", at(s * 0.665, 0.5, 1.22));
-    k.add(box(0.008, 0.05, 1.25), C.coral, "paint", at(s * 0.7115, 0.2, -0.05));
+    k.add(box(0.008, 0.05, 1.25), C.coral, "trim", at(s * 0.7115, 0.2, -0.05));
     // Side steps
     k.add(rod([s * 0.78, -0.08, -0.5], [s * 0.78, -0.08, 0.5], 0.045, 8), PLASTIC, "plastic");
     for (const z of [-0.4, 0.4]) k.add(rod([s * 0.6, 0.04, z], [s * 0.78, -0.08, z], 0.03), PLASTIC, "plastic");

@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import type { Sounds } from "./audio";
 import { HEAD, shared } from "./shaders";
+import { RIDE_HEIGHT } from "./vehicle";
 
 const STEPS = 26;
 const HEIGHT = 64;
@@ -107,7 +108,13 @@ export class Storm {
       this.sounds.thunder(0.35 * (1.3 - away), 0.5 + away * 1.7);
       return null;
     }
-    // Somewhere the driver can see it, but not on the car
+    // On top of a dune the car is the highest thing around
+    if (car.y > RIDE_HEIGHT + 0.7) {
+      this.strike(car.x, car.z);
+      this.sounds.thunder(1, 0);
+      return { x: car.x, z: car.z };
+    }
+    // Otherwise somewhere the driver can see it, but not on the car
     const a = ahead + (Math.random() - 0.5) * 1.5;
     const d = 11 + Math.random() * 20;
     const at = { x: car.x - Math.sin(a) * d, z: car.z - Math.cos(a) * d };

@@ -1,5 +1,6 @@
 // Everything drawn with HTML: start screen, HUD, place card, map, résumé, touch controls
 import { jobs, links, person, projectUrl, projects, skills } from "./content";
+import { GOALS, PAINTS, type Goal, type Goals, type Paint } from "./goals";
 import type { Input } from "./input";
 import { places, type Place } from "./layout";
 import type { MapLayer } from "./mapView";
@@ -18,11 +19,14 @@ const external = { target: "_blank", rel: "noopener noreferrer" };
 
 export interface PlaceAction { label: string; run?: () => void; href?: string }
 
+type DialogId = "map" | "resume" | "goals";
+
 interface Hooks {
   travel: (p: Place) => void;
   actionFor: (p: Place) => PlaceAction | null;
   bestLap: () => number | null;
-  dialog: (open: "map" | "resume" | null) => void;
+  dialog: (open: DialogId | null) => void;
+  paint: (p: Paint) => void;
 }
 
 const placeName = (p: Place) => {
@@ -36,20 +40,23 @@ export class UI {
   readonly touch = matchMedia("(pointer: coarse)").matches;
   private toastTimer = 0;
   private action: HTMLElement | null = null;
+  /** Goals that wait to be shown */
+  private news: { goal: Goal; paint?: Paint }[] = [];
+  private telling = false;
   map!: MapLayer;
 
   /** Filled in by the game once it has loaded */
-  hooks: Hooks = { travel() {}, actionFor: () => null, bestLap: () => null, dialog() {} };
+  hooks: Hooks = { travel() {}, actionFor: () => null, bestLap: () => null, dialog() {}, paint() {} };
 
   constructor() {
     this.buildResume();
     this.buildMap();
     document.body.classList.toggle("touch", this.touch);
-    const keys: [string, string][] = [["WASD", "drive"], ["Shift", "boost"], ["Space", "brake"], ["H", "horn"], ["R", "back on the road"]];
+    const keys: [string, string][] = [["WASD", "drive"], ["Shift", "boost"], ["Space", "brake"], ["H", "horn"], ["R", "back on the road"], ["G", "goals"]];
     $("start-keys").append(...(this.touch ? ["Drive with the stick on the left."] : keys.flatMap(([k, t], i) => [i ? "  " : "", el("kbd", {}, k), ` ${t}`])));
 
-    document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => b.addEventListener("click", () => this.open(b.dataset.open as "map" | "resume")));
-    for (const id of ["map", "resume"]) {
+    document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => b.addEventListener("click", () => this.open(b.dataset.open as DialogId)));
+    for (const id of ["map", "resume", "goals"]) {
       const dialog = $<HTMLDialogElement>(id);
       dialog.addEventListener("close", () => {
         document.body.classList.remove("mapping");
@@ -60,7 +67,7 @@ export class UI {
     }
   }
 
-  open(id: "map" | "resume") {
+  open(id: DialogId) {
     const dialog = $<HTMLDialogElement>(id);
     if (dialog.open) return;
     dialog.showModal();
@@ -107,6 +114,46 @@ export class UI {
 
   coffees(found: number, total: number) {
     $("coffee-count").textContent = `${found} / ${total}`;
+  }
+
+  /** List and paints, drawn anew whenever something changed */
+  goals(goals: Goals, paint: Paint) {
+    $("goal-count").textContent = `${goals.count} / ${GOALS.length}`;
+    const paints = PAINTS.map((p) => {
+      const mine = goals.owns(p);
+      const left = p.goals - goals.count;
+      const button = el("button", { type: "button", class: "paint", style: `--paint: ${p.hex}`, "aria-pressed": String(p === paint), ...(mine ? {} : { disabled: "" }) },
+        el("span", { class: "dot", "aria-hidden": "true" }), el("span", {}, p.name), ...(mine ? [] : [el("span", { class: "left" }, `${left} more ${left === 1 ? "goal" : "goals"}`)]));
+      button.addEventListener("click", () => {
+        this.hooks.paint(p);
+        document.querySelector<HTMLElement>(".paint[aria-pressed=true]")?.focus();
+      });
+      return button;
+    });
+    const list = GOALS.map((g) => {
+      const done = goals.reached(g.id);
+      const some = g.of && !done ? ` (${goals.progress(g.id)} of ${g.of})` : "";
+      return el("li", done ? { class: "done" } : {}, el("span", { class: "tick", "aria-hidden": "true" }), el("div", {}, el("h3", {}, g.title, ...(done ? [el("span", { class: "sr" }, ", reached")] : [])), el("p", {}, g.hint + some)));
+    });
+    $("goals").replaceChildren(this.head("goals", "Goals"), el("div", { class: "dialog-body" }, el("div", { class: "paints", role: "group", "aria-label": "Paint" }, ...paints), el("ul", { class: "goal-list" }, ...list)));
+  }
+
+  reached(goal: Goal, paint?: Paint) {
+    this.news.push({ goal, paint });
+    if (!this.telling) this.tell();
+  }
+
+  private tell() {
+    const next = this.news.shift();
+    this.telling = !!next;
+    const box = $("reached");
+    if (!next) return;
+    box.replaceChildren(el("span", { class: "tick", "aria-hidden": "true" }), el("div", {}, el("strong", {}, next.goal.title), el("p", {}, next.paint ? `Goal reached. New paint: ${next.paint.name}` : "Goal reached")));
+    box.classList.add("on");
+    setTimeout(() => {
+      box.classList.remove("on");
+      setTimeout(() => this.tell(), 450);
+    }, 4200);
   }
 
   lap(time: number | null) {

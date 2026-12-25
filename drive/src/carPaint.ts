@@ -4,11 +4,15 @@
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { split, tint } from "./geo";
+import { C } from "./palette";
 import { patch, shared } from "./shaders";
 
 /** roughness, metal, lacquer */
 export const FINISH = {
+  /** The color comes from uBody, see below */
   paint: [0.42, 0.12, 1],
+  /** Lacquer that keeps its own color */
+  trim: [0.4, 0.12, 1],
   satin: [0.5, 0, 0.6],
   glass: [0.06, 0.35, 1],
   plastic: [0.55, 0, 0.12],
@@ -48,10 +52,12 @@ export class CarPaint {
   /** 0 = washed, 1 = after a day in the dunes */
   private mud = { value: 0 };
   private wet = { value: 0 };
+  private body = { value: new THREE.Color(C.yellow) };
+  private metal = { value: FINISH.paint[1] as number };
 
   constructor() {
     this.material = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04, roughness: 1, metalness: 1 }), "car", {
-      uniforms: { uMud: this.mud, uDamp: this.wet },
+      uniforms: { uMud: this.mud, uDamp: this.wet, uBody: this.body, uBodyMetal: this.metal },
       head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear; varying vec2 vGround;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec3 finish; attribute float wear;"],
@@ -60,10 +66,14 @@ export class CarPaint {
           vGround = (modelMatrix * vec4(position, 1.)).xz;`],
       ],
       fragment: [
-        ["#include <common>", "#include <common>\nuniform float uMud, uDamp;\nvec3 finishNow;"],
+        ["#include <common>", "#include <common>\nuniform float uMud, uDamp, uBodyMetal;\nuniform vec3 uBody;\nvec3 finishNow;"],
         ["#include <roughnessmap_fragment>", `
           finishNow = vFinish;
           {
+            // Bodywork is modelled in yellow, whose red says how light each piece is
+            float body = step(abs(vFinish.x - .42) + abs(vFinish.y - .12), .004);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uBody * diffuseColor.r, body);
+            finishNow.y = mix(finishNow.y, uBodyMetal, body);
             vec2 q = vSpot.zy + vSpot.x * vec2(.31, .17);
             vec4 a = texture2D(uNoise, q * .23), b = texture2D(uNoise, q * .9), c = texture2D(uNoise, q * vec2(.5, 3.1));
             // Scraped: lacquer gone, primer, then bare metal along the scratches
@@ -94,6 +104,12 @@ export class CarPaint {
             reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround); }`],
       ],
     });
+  }
+
+  /** metal: 0 = plain, 1 = solid metal under the lacquer */
+  spray(hex: string, metal: number) {
+    this.body.value.set(hex);
+    this.metal.value = metal;
   }
 
   /** What the paint mirrors, and how strongly */
