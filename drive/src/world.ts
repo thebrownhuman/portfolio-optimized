@@ -3,10 +3,14 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { jobs, links, person, projects, skills } from "./content";
+import { buildLeaves, buildMotes, type Crown } from "./air";
+import { Details } from "./details";
+import { buildFlowers } from "./flowers";
 import { Foliage, palmGeometry, palmMaterial } from "./foliage";
 import { Batch, alongRoundRect, at, blob, box, cyl, grow, rock, rod, tint } from "./geo";
+import { bakeLamps, type Lamp } from "./lamps";
 import {
-  SHORE_SLOPE, SHORE_WIDTH, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
+  BENCHES, CRATES, LANTERNS, LEGACY, PIER, SHORE_SLOPE, SHORE_WIDTH, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
   SKILL_CRATES, duneBall, onRoad, places, roundRectDistance,
 } from "./layout";
 import { seeded } from "./noise";
@@ -17,6 +21,14 @@ import { canvasTexture, decal, drawIcon, letter, panel, setSignGlow, signText, w
 
 const LINK_COLORS: Record<string, string> = { email: C.coral, github: "#2b2f3a", linkedin: "#0a66c2", x: "#16141a", instagram: "#d6336c" };
 const JOB_COLORS = [C.teal, C.pink, C.coral];
+
+/** Spots the trees must leave alone: [x, z, radius] */
+const KEEP_FREE: [number, number, number][] = [
+  ...LANTERNS.map(([x, z]): [number, number, number] => [x, z, 1]),
+  ...BENCHES.map(([x, z]): [number, number, number] => [x, z, 1.6]),
+  ...[...CRATES, ...LEGACY].map(([x, z]): [number, number, number] => [x, z, 2.4]),
+  [PIER.x, 56, 3], [PIER.x, 62, 3],
+];
 
 export interface Coffee { mesh: THREE.Object3D; x: number; y: number; z: number; taken: boolean }
 
@@ -33,7 +45,9 @@ export class World {
   private foliage = new Foliage();
   private paint = surface();
   private lampMaterial = new THREE.MeshBasicMaterial({ color: C.cream });
-  private glowMaterial: THREE.MeshBasicMaterial;
+  private lights: Lamp[] = [];
+  private crowns: Crown[] = [];
+  private details: Details;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
   private flame = new THREE.Group();
@@ -59,16 +73,6 @@ export class World {
     const padMaterial = (color: string) => new THREE.MeshBasicMaterial({ map: ring(color), transparent: true, depthWrite: false });
     this.padIdle = padMaterial(C.cream);
     this.padActive = padMaterial("#ffd23f");
-    this.glowMaterial = new THREE.MeshBasicMaterial({
-      map: canvasTexture(128, 128, (ctx, w) => {
-        const g = ctx.createRadialGradient(w / 2, w / 2, 2, w / 2, w / 2, w / 2);
-        g.addColorStop(0, "rgba(255,205,130,1)");
-        g.addColorStop(1, "rgba(255,205,130,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, w);
-      }),
-      transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
-    });
 
     this.island();
     this.roads();
@@ -88,8 +92,13 @@ export class World {
     this.greenery();
     this.placePads();
     this.placeCoffees();
+    this.details = new Details({
+      group: this.group, statics: this.statics, props: this.props, lamps: this.lights, random: this.random,
+      fixed: this.fixed.bind(this), instanced: this.instanced.bind(this),
+    });
+    bakeLamps(this.lights);
 
-    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards));
+    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320));
   }
 
   // ---- helpers
@@ -347,7 +356,7 @@ export class World {
     }
     this.flame.position.set(fx, 0, fz);
     this.group.add(this.flame);
-    this.glow(fx, fz, 9);
+    this.lights.push({ x: fx, z: fz, reach: 11, color: "#ff7a2a", power: 9 });
     this.statics.add(cyl(0.3, 0.3, 2.4, 8), C.wood, at(fx + 0.4, 0.3, fz - 2, 0.2, 1, 0, Math.PI / 2));
   }
 
@@ -525,13 +534,6 @@ export class World {
 
   // ---- scenery
 
-  private glow(x: number, z: number, size: number) {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), this.glowMaterial);
-    mesh.position.set(x, 0.06, z);
-    mesh.renderOrder = 2;
-    this.group.add(mesh);
-  }
-
   private lamps() {
     const heads = new Batch();
     const track = grow(RING, ROAD_W / 2 + 1.3);
@@ -546,7 +548,7 @@ export class World {
       this.statics.add(rod([p.x, 4.95, p.z], [p.x + ix * 1.5, 5.15, p.z + iz * 1.5], 0.07), C.ink);
       this.statics.add(cyl(0.12, 0.42, 0.28, 10), C.ink, at(p.x + ix * 1.5, 5.12, p.z + iz * 1.5));
       heads.add(new THREE.SphereGeometry(0.27, 10, 6), "#ffffff", at(p.x + ix * 1.5, 4.96, p.z + iz * 1.5));
-      this.glow(p.x + ix * 2, p.z + iz * 2, 11);
+      this.lights.push({ x: p.x + ix * 1.5, z: p.z + iz * 1.5, reach: 11, color: "#ffb765", power: 4.5 });
       this.fixed(RAPIER.ColliderDesc.cylinder(2.5, 0.14), p.x, 2.5, p.z);
     }
     for (const g of heads.merged()) this.group.add(new THREE.Mesh(g, this.lampMaterial));
@@ -570,8 +572,9 @@ export class World {
       if (DUNES.some(([dx, dz, dr]) => Math.hypot(dx - x, dz - z) < dr + size)) return false;
       if (places.some((p) => Math.hypot(p.x - x, p.z - z) < 5 + size)) return false;
       if (COFFEES.some(([cx, , cz]) => Math.hypot(cx - x, cz - z) < 2.5 + size)) return false;
+      if (KEEP_FREE.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr + size)) return false;
       if (taken.some(([tx, tz, ts]) => Math.hypot(tx - x, tz - z) < ts + size)) return false;
-      for (let d = 1; d < tall; d++) if (onRoad(x, z - d, 0) || places.some((p) => Math.hypot(p.x - x, p.z - z + d) < 3)) return false;
+      for (let d = 1; d < tall; d++) if (onRoad(x, z - d, 0) || KEEP_FREE.some(([kx, kz]) => Math.hypot(kx - x, kz - z + d) < 1.5) || places.some((p) => Math.hypot(p.x - x, p.z - z + d) < 3)) return false;
       return true;
     };
     const scatter = (tries: number, size: number, tall: number, edge: [number, number], plant: (x: number, z: number) => void) => {
@@ -594,6 +597,7 @@ export class World {
       this.statics.add(rod([x, 0.2, z], top, 0.24, 9), C.wood);
       this.fixed(RAPIER.ColliderDesc.cylinder(h / 2, 0.3), x, h / 2, z);
       const parts: [number, number, number, number][] = [[0, 0.75, 0, 1], [0.95, 0.35, 0.3, 0.78], [-0.9, 0.42, 0.42, 0.74], [0.12, 0.5, -0.95, 0.76], [-0.35, 1.25, -0.1, 0.7], [0.55, 1.05, -0.45, 0.62]];
+      this.crowns.push({ x, y: h, z, size: size * 1.5, colors });
       const turn = r() * 6;
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
       parts.forEach(([a, b, c, k], i) => {
@@ -686,7 +690,7 @@ export class World {
   // ---- per frame
 
   setNight(n: number) {
-    this.glowMaterial.opacity = n * 0.55;
+    this.details.setNight(n);
     this.lampMaterial.color.set("#ffe2ae").multiplyScalar(0.8 + n * 5);
     setSignGlow(n);
   }
@@ -695,7 +699,8 @@ export class World {
     for (const [key, mesh] of this.pads) mesh.material = key === id ? this.padActive : this.padIdle;
   }
 
-  update(time: number, activePad: string | null) {
+  update(time: number, dt: number, activePad: string | null) {
+    this.details.update(time, dt, activePad);
     for (const c of this.coffees) {
       if (c.taken) continue;
       c.mesh.position.y = c.y + Math.sin(time * 2 + c.x) * 0.14;

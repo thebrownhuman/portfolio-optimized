@@ -167,6 +167,15 @@ export class Sounds {
     }
   }
 
+  /** near: 1 right here, 0 far away */
+  boom(near: number) {
+    const v = 0.25 + near * 0.75;
+    this.tone("sine", 95, 22, 1.1, v);
+    this.burst(180, 0.5, 1.2, v, "lowpass");
+    this.burst(900, 0.6, 0.3, v * 0.7);
+    for (let i = 0; i < 9; i++) this.burst(500 + Math.random() * 1500, 2, 0.06, v * 0.25, "bandpass", 0.25 + Math.random() * 0.8);
+  }
+
   /** Bodywork dragging along something, 0 to 1 */
   scrape(level: number) {
     if (this.ctx) this.engine?.scrape.gain.setTargetAtTime(level * 0.16, this.ctx.currentTime, 0.04);

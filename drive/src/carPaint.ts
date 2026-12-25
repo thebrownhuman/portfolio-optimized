@@ -90,7 +90,8 @@ export class CarPaint {
         ["#include <lights_physical_fragment>", `#include <lights_physical_fragment>
           material.clearcoat *= finishNow.z;`],
         ["#include <lights_fragment_end>", `#include <lights_fragment_end>
-          { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; clearcoatSpecularDirect *= shade; }`],
+          { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; clearcoatSpecularDirect *= shade;
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround); }`],
       ],
     });
   }

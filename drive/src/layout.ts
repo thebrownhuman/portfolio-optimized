@@ -136,6 +136,31 @@ export function roadDistance(x: number, z: number) {
   return d;
 }
 
+/** Wooden pier running out from the boardwalk: centre x, from z to z, half width */
+export const PIER = { x: 29.5, from: 50.5, to: 84, half: 2.2, top: 0.12 };
+
+/** Small lanterns on posts: [x, z] */
+export const LANTERNS: [number, number][] = [
+  [-19.4, -3], [19.4, -3], [-12.5, 6], [12.5, 6],
+  [-26.9, 24], [-19.2, 24.6], [-26.8, -2.2], [26.9, -2.2],
+  [53, 21.5], [61, 21.5], [-27, -43.4], [-9, -43.4], [9, -43.4], [27, -43.4],
+  [-18, 51.8], [-6, 51.8], [6, 51.8], [18, 51.8],
+];
+
+/** Benches: [x, z, heading of the seat] */
+export const BENCHES: [number, number, number][] = [
+  [-15, -7.4, 0.3], [15, -7.4, -0.3], [-28, 28.4, 0.8], [51.8, 17, 1.2], [-31.4, 46, 1.5708], [18, -40, 0.1], [-18, -40, -0.1], [38.4, 7, -1.5708],
+];
+
+/** Stacks of wooden crates: [x, z] */
+export const CRATES: [number, number][] = [[35, 54], [-36, 45], [51.5, 28.5], [37.5, -41]];
+
+/** Crates of legacy code. Do not touch */
+export const LEGACY: [number, number][] = [[-57, -33], [8.5, -27.5], [-58, 6], [35, -16], [50, -26]];
+
+/** Buoys at sea: [x, z] */
+export const BUOYS: [number, number][] = [[52, 74], [-24, 76], [90, 14], [-90, -6], [12, 80]];
+
 /** Logs to bounce over: [x, z, angle] */
 export const LOGS: [number, number, number][] = [
   [66, 6, 0], [66, 2.5, 0.08], [66, -1, -0.06], [66, -4.5, 0.05],

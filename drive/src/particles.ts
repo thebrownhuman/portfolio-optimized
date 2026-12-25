@@ -6,7 +6,7 @@ import { HEAD, shared } from "./shaders";
 interface Bit {
   life: number; max: number; size: number; grow: number; gravity: number; drag: number;
   p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3;
-  color: THREE.Color; alpha: number;
+  color: THREE.Color; alpha: number; heat: number;
 }
 
 const m = new THREE.Matrix4();
@@ -15,7 +15,7 @@ const s = new THREE.Vector3();
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const newBit = (): Bit => ({
   life: 0, max: 1, size: 1, grow: 0, gravity: 0, drag: 1.4,
-  p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), color: new THREE.Color(), alpha: 1,
+  p: new THREE.Vector3(), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), color: new THREE.Color(), alpha: 1, heat: 0,
 });
 
 /** Shared bookkeeping: a ring of bits, oldest replaced first */
@@ -96,9 +96,9 @@ class Solids extends Pool {
 
 const CLOUD_VERTEX = /* glsl */ `
 attribute vec4 place, tone, motion;
-varying vec2 vUv; varying vec4 vTone; varying float vSeed, vHeight;
+varying vec2 vUv; varying vec4 vTone; varying float vSeed, vHeight, vHeat;
 void main() {
-  vUv = position.xy; vTone = tone; vSeed = motion.w;
+  vUv = position.xy; vTone = tone; vSeed = motion.w; vHeat = motion.x;
   vec4 at = viewMatrix * vec4(place.xyz, 1.);
   float c = cos(motion.w), s = sin(motion.w);
   vec2 corner = mat2(c, s, -s, c) * position.xy * place.w;
@@ -108,7 +108,7 @@ void main() {
 }`;
 
 const CLOUD = /* glsl */ `
-varying vec2 vUv; varying vec4 vTone; varying float vSeed, vHeight;
+varying vec2 vUv; varying vec4 vTone; varying float vSeed, vHeight, vHeat;
 void main() {
   float d = length(vUv);
   float n = texture2D(uNoise, vUv * .11 + vSeed * .37).r * .62 + texture2D(uNoise, vUv * .37 + vSeed * .71).g * .38;
@@ -118,6 +118,9 @@ void main() {
   vec3 ball = normalize(vec3(vUv + (n - .5) * .8, sqrt(max(.05, 1. - d * d))));
   float lit = dot(ball, (viewMatrix * vec4(uSunDir, 0.)).xyz) * .5 + .5;
   vec3 col = vTone.rgb * (uSunColor * lit * .26 + uAmbient * .34);
+  // Fire: white hot inside, red at the rags
+  float fire = clamp(vHeat * 1.5 - d * .7 + (n - .5) * 1.6, 0., 1.);
+  col = mix(col, mix(vec3(1.6, .13, .02), vec3(7., 3.6, 1.1), fire * fire), smoothstep(.05, .4, fire));
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -178,7 +181,7 @@ class Cards extends Pool {
     place.setXYZW(i, b.p.x, b.p.y, b.p.z, left ? b.size + b.grow * (1 - left * left) : 0);
     tone.setXYZW(i, b.color.r, b.color.g, b.color.b, b.alpha * (this.sparks ? left : born * left));
     if (this.sparks) motion.setXYZW(i, b.v.x, b.v.y, b.v.z, 0);
-    else motion.setXYZW(i, 0, 0, 0, b.r.z + i * 1.7);
+    else motion.setXYZW(i, b.heat * left * left, 0, 0, b.r.z + i * 1.7);
   }
 
   protected flush() {
@@ -205,7 +208,7 @@ export class Particles {
       b.p.set(x, y, z);
       b.r.set(0, 0, rand(0, 6));
       b.w.set(0, 0, rand(-0.5, 0.5));
-      b.gravity = 0;
+      b.gravity = b.heat = 0;
       b.drag = 1.4;
       set(b);
     });
@@ -246,6 +249,38 @@ export class Particles {
       b.alpha = rand(0.35, 0.75);
       b.max = rand(0.45, 0.9);
     });
+  }
+
+  /** Fireball, smoke, a ring of dust and burning bits */
+  blast(x: number, y: number, z: number) {
+    for (let i = 0; i < 34; i++) {
+      this.cloud("#ffffff", x + rand(-0.6, 0.6), y + rand(0, 0.8), z + rand(-0.6, 0.6), (b) => {
+        const a = Math.random() * Math.PI * 2;
+        const out = rand(1, 7);
+        b.color.setScalar(rand(0.03, 0.1));
+        b.v.set(Math.cos(a) * out, rand(2, 9), Math.sin(a) * out);
+        b.drag = 2.4;
+        b.gravity = -1.5;
+        b.size = rand(0.4, 0.9);
+        b.grow = rand(1.4, 3);
+        b.alpha = rand(0.6, 0.95);
+        b.heat = rand(0.7, 1.15);
+        b.max = rand(0.9, 2.3);
+      });
+    }
+    for (let i = 0; i < 26; i++) {
+      this.cloud("#cda27c", x, 0.3, z, (b) => {
+        const a = (i / 26) * Math.PI * 2;
+        b.v.set(Math.cos(a) * rand(9, 13), rand(0.2, 1.4), Math.sin(a) * rand(9, 13));
+        b.drag = 2.6;
+        b.size = 0.5;
+        b.grow = rand(1, 2);
+        b.alpha = rand(0.3, 0.5);
+        b.max = rand(0.7, 1.4);
+      });
+    }
+    this.sparks(x, y + 0.4, z, s.set(0, 1, 0).clone(), 70);
+    this.splinters(x, y, z, new THREE.Vector3(0, 1.4, 0), 34, ["#7a2a20", "#a8432e", "#2a1a18"]);
   }
 
   splash(x: number, z: number) {

@@ -12,7 +12,7 @@ import { Input, type Action } from "./input";
 import { LapTimer } from "./lap";
 import { CHECKPOINTS, COFFEES, DUNES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
 import { Particles } from "./particles";
-import { Props } from "./props";
+import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
 import { shared } from "./shaders";
 import { Tracks } from "./tracks";
@@ -250,6 +250,48 @@ export async function startGame(ui: UI) {
     }
   }
 
+  /** Legacy crates that are about to go off, and in how many seconds */
+  const fuses = new Map<Prop, number>();
+  const LEGACY_LINES = ["Legacy code. Handle with care", "It worked on my machine", "Should have written tests", "Rolling back to production…"];
+  let blasts = 0;
+
+  function burnFuses() {
+    shared.uFlash.value.z *= 0.86;
+    for (const [prop, left] of fuses) {
+      if (left > 0) {
+        fuses.set(prop, left - STEP);
+        continue;
+      }
+      fuses.delete(prop);
+      const at = new THREE.Vector3().copy(prop.body.translation());
+      world.props.hide(prop);
+      const d = at.distanceTo(carPosition);
+      const near = Math.max(0, 1 - d / 40);
+      particles.blast(at.x, at.y, at.z);
+      sounds.boom(near);
+      rig.bump(near * near * 0.6);
+      shared.uFlash.value.set(at.x, at.z, 1);
+      world.props.blast(at, 9, 13);
+      // One takes the others along
+      for (const other of world.props.list) {
+        if (other.group !== "legacy" || !other.body.isEnabled() || fuses.has(other)) continue;
+        if (at.distanceTo(other.body.translation() as THREE.Vector3) < 5) fuses.set(other, 0.08 + Math.random() * 0.3);
+      }
+      if (d < 8) {
+        const power = 1 - d / 8;
+        push.copy(carPosition).sub(at).setY(0).normalize().multiplyScalar(5.5 * power).setY(5 * power);
+        const v = vehicle.body.linvel();
+        vehicle.body.setLinvel({ x: v.x + push.x, y: v.y + push.y, z: v.z + push.z }, true);
+        const spin = () => (Math.random() - 0.5) * 3.2 * power;
+        vehicle.body.setAngvel({ x: spin(), y: spin(), z: spin() }, true);
+        prevV.copy(vehicle.body.linvel());
+        const side = at.clone().sub(carPosition).setLength(1.1).add(carPosition);
+        smash([{ x: side.x, y: side.y, z: side.z, solid: false }], 3 + power * 6);
+      }
+      if (playing && blasts++ % 3 === 0) ui.toast(LEGACY_LINES[Math.floor(blasts / 3) % LEGACY_LINES.length]);
+    }
+  }
+
   // ---- one physics step
 
   function step() {
@@ -265,7 +307,9 @@ export async function startGame(ui: UI) {
 
     events.drainContactForceEvents((e) => {
       const prop = world.props.byCollider.get(e.collider1()) ?? world.props.byCollider.get(e.collider2());
-      if (prop) sounds.hit(prop.sound, Math.min(1, e.totalForceMagnitude() / (prop.body.mass() * 2500)));
+      if (!prop) return;
+      sounds.hit(prop.sound, Math.min(1, e.totalForceMagnitude() / (prop.body.mass() * 2500)));
+      if (prop.group === "legacy" && !fuses.has(prop) && e.totalForceMagnitude() > prop.body.mass() * 260) fuses.set(prop, 0.05);
     });
     // Sudden change of speed: the car hit something, or landed
     push.set(v.x - prevV.x, v.y - prevV.y, v.z - prevV.z);
@@ -277,6 +321,7 @@ export async function startGame(ui: UI) {
       rig.bump(jolt * 0.018);
     }
     drag(touches, Math.hypot(v.x, v.z));
+    burnFuses();
     prevV.set(v.x, v.y, v.z);
 
     if (vehicle.grounded === 0) airborne += STEP;
@@ -352,7 +397,7 @@ export async function startGame(ui: UI) {
   }
 
   // Letters, walls and barrels build themselves up again behind the player's back
-  setInterval(() => world.props.tidy(carPosition.x, carPosition.z, 62, ["letters", "keys", "bricks", "barrels"]), 1500);
+  setInterval(() => world.props.tidy(carPosition.x, carPosition.z, 62, ["letters", "keys", "bricks", "barrels", "benches", "wood-crates", "legacy"]), 1500);
 
   let dustDue = 0;
   function trail(dt: number, boost: boolean) {
@@ -430,7 +475,7 @@ export async function startGame(ui: UI) {
     fumes(dt);
     weather(dt);
     particles.update(dt);
-    world.update(time, active?.id ?? null);
+    world.update(time, dt, active?.id ?? null);
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
     environment.update(time, dt, rig.focus);

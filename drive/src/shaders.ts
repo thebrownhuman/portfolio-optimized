@@ -38,14 +38,18 @@ export const shared = {
   uNight: { value: 0 },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunColor: { value: new THREE.Color() },
+  /** Light of the small lamps, seen from above */
+  uLamps: { value: null as THREE.Texture | null },
+  /** Flash of an explosion: x, z, strength */
+  uFlash: { value: new THREE.Vector3() },
   /** Light in the shade, for things three does not light */
   uAmbient: { value: new THREE.Color() },
 };
 
 export const HEAD = /* glsl */ `
-uniform sampler2D uNoise, uField, uTracks;
+uniform sampler2D uNoise, uField, uTracks, uLamps;
 uniform float uTime, uClouds, uNight;
-uniform vec3 uCar, uSunDir, uSunColor, uAmbient;
+uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
@@ -66,6 +70,11 @@ vec3 meadow(vec2 p) {
 float cloudShade(vec2 p) {
   float n = texture2D(uNoise, p * .0052 + uTime * vec2(.0016, .0009)).r;
   return 1. - uClouds * smoothstep(.52, .72, n);
+}
+/** Lanterns and street lamps when they are lit, and the flash of an explosion */
+vec3 lampLight(vec2 p) {
+  vec2 d = p - uFlash.xy;
+  return texture2D(uLamps, areaUv(p)).rgb * uNight + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06);
 }
 vec2 windAt(vec2 p) {
   float gust = texture2D(uNoise, p * .013 - uTime * vec2(.035, .012)).r;
@@ -97,7 +106,8 @@ export function patch<T extends THREE.Material>(material: T, key: string, { head
 export const CLOUD_LIGHT: Swap = [
   "#include <lights_fragment_end>",
   `#include <lights_fragment_end>
-  { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; }`,
+  { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade;
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround); }`,
 ];
 
 /** Varyings and lines every lit solid shares: where it is in the world and which way it faces */

@@ -85,6 +85,30 @@ export class Props {
     }
   }
 
+  /** Throws everything within reach away from a spot */
+  blast(at: THREE.Vector3, reach: number, speed: number) {
+    for (const { body } of this.list) {
+      if (!body.isEnabled()) continue;
+      p.copy(body.translation()).sub(at);
+      const d = p.length();
+      if (d > reach) continue;
+      p.setY(Math.abs(p.y) + 0.5).normalize().multiplyScalar(speed * (1 - d / reach));
+      const spin = () => (Math.random() - 0.5) * 10 * (1 - d / reach);
+      const v = body.linvel();
+      body.setLinvel({ x: v.x + p.x, y: v.y + p.y, z: v.z + p.z }, true);
+      body.setAngvel({ x: spin(), y: spin(), z: spin() }, true);
+    }
+  }
+
+  /** Out of sight until its group is put back */
+  hide(prop: Prop) {
+    prop.body.setEnabled(false);
+    prop.body.setTranslation({ x: prop.home.p.x, y: -60, z: prop.home.p.z }, false);
+    p.copy(prop.body.translation());
+    prop.draw(p, prop.home.q);
+    prop.settled = true;
+  }
+
   /** Takes things out of the world for good */
   remove(group: string) {
     for (let i = this.list.length - 1; i >= 0; i--) {
@@ -99,6 +123,7 @@ export class Props {
     for (const prop of this.list) {
       if (group && prop.group !== group) continue;
       const { body, home } = prop;
+      body.setEnabled(true);
       body.setTranslation(home.p, false);
       body.setRotation(home.q, false);
       body.setLinvel({ x: 0, y: 0, z: 0 }, false);
