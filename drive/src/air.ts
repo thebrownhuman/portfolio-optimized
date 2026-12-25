@@ -87,7 +87,7 @@ export function buildShafts(count: number) {
     uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: HEAD + /* glsl */ `
       attribute vec4 seed;
-      varying vec2 vUv; varying vec3 vGlow; varying float vNear, vSeed;
+      varying vec2 vUv, vOff; varying vec3 vGlow; varying float vNear, vSeed;
       void main() {
         vUv = position.xy;
         vSeed = seed.z * 17.;
@@ -98,20 +98,25 @@ export function buildShafts(count: number) {
         vec2 rim = abs(at - uCar.xz) / box;
         float damp = clamp(mix(.30, 1., smoothstep(.8, .45, uSunDir.y)) + uWet * .7, 0., 1.);
         float open = smoothstep(.6, 1., cloudShade(at)) * smoothstep(.5, .38, max(rim.x, rim.y));
-        vGlow = uSunColor * .22 * damp * open * (.5 + seed.w * .5) * (1. - uNight) * (1. - uRain) * (1. - uAbove) * (.75 + .25 * sin(uTime * .4 + seed.z * 30.));
+        vGlow = uSunColor * vec3(1., .84, .58) * .13 * damp * open * (.5 + seed.w * .5) * (1. - uNight) * (1. - uRain) * (1. - uAbove) * (.75 + .25 * sin(uTime * .4 + seed.z * 30.));
         vec3 foot = vec3(at.x, -.5, at.y);
         vec3 side = normalize(cross(uSunDir, cameraPosition - foot));
         vec3 p = foot + uSunDir * position.y * (17. + seed.z * 9.) + side * position.x * (.35 + seed.w * 1.1) * (1. + .35 * (1. - position.y));
         vec4 q = viewMatrix * vec4(p, 1.);
         vNear = -q.z;
+        // How far from the car in the picture, in metres at the car's distance
+        vec4 car = viewMatrix * vec4(uCar.x, uCar.y + .5, uCar.z, 1.);
+        vOff = q.xy * (car.z / q.z) - car.xy;
         gl_Position = projectionMatrix * q;
       }`,
     fragmentShader: HEAD + /* glsl */ `
-      varying vec2 vUv; varying vec3 vGlow; varying float vNear, vSeed;
+      varying vec2 vUv, vOff; varying vec3 vGlow; varying float vNear, vSeed;
       void main() {
         // At the very edge the values can lie just outside, and pow makes nothing of negative numbers
         float a = pow(max(0., 1. - vUv.x * vUv.x), 2.) * smoothstep(0., .3, vUv.y) * pow(max(0., 1. - vUv.y), 1.3);
         a *= .55 + .9 * texture2D(uNoise, vec2(vUv.x * .09 + vSeed, uTime * .008 + vSeed)).r;
+        // The paint of the car stays clear
+        a *= smoothstep(1.5, 5., length(vOff));
         gl_FragColor = vec4(vGlow * a * smoothstep(5., 15., vNear), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
