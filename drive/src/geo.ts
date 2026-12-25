@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { RoundRect } from "./layout";
+import { skinOf, stuffOf } from "./skin";
 
 type Vec3 = [number, number, number];
 
@@ -14,6 +15,8 @@ export const at = (x = 0, y = 0, z = 0, ry = 0, scale: number | Vec3 = 1, rx = 0
   );
 
 const color = new THREE.Color();
+const size = new THREE.Vector3();
+let pieces = 0;
 
 /** Loose triangles with nothing but positions and normals */
 function loose({ index, attributes }: THREE.BufferGeometry) {
@@ -36,7 +39,7 @@ function loose({ index, attributes }: THREE.BufferGeometry) {
   return g;
 }
 
-/** Same geometry with one flat colour per vertex, ready to merge */
+/** Same geometry with one flat colour per vertex, its grain and its edges, ready to merge */
 export function tint(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE.Matrix4, flat = false) {
   const g = loose(geometry);
   if (matrix) g.applyMatrix4(matrix);
@@ -51,6 +54,12 @@ export function tint(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE
     colors[i + 2] = b;
   }
   g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  if (matrix) size.setFromMatrixScale(matrix);
+  else size.set(1, 1, 1);
+  // Steps of the golden ratio: neighbours never look alike
+  const { skin, edge } = skinOf(geometry, g.attributes.position.array, size, stuffOf(hex), (pieces++ * 0.618034) % 1);
+  g.setAttribute("skin", new THREE.BufferAttribute(skin, 4));
+  g.setAttribute("edge", new THREE.BufferAttribute(edge, 4));
   return g;
 }
 

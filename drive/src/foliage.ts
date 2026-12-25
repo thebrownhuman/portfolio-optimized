@@ -2,7 +2,7 @@
 // ball's shape, not from the cards. All puffs of the island are one instanced mesh.
 import * as THREE from "three";
 import { seeded } from "./noise";
-import { CLOUD_LIGHT, patch } from "./shaders";
+import { CLOUD_LIGHT, THIN, patch } from "./shaders";
 import { canvasTexture } from "./text";
 
 /** A twig with leaves, white: colour comes from the instance */
@@ -77,10 +77,13 @@ function puffGeometry(cards: number) {
 }
 
 export class Foliage {
-  private puffs: { matrix: THREE.Matrix4; color: THREE.Color }[] = [];
+  private puffs: { matrix: THREE.Matrix4; color: THREE.Color; out: THREE.Vector3; light: number }[] = [];
 
-  add(x: number, y: number, z: number, size: number, color: string, turn: number, squash = 0.85) {
+  /** out: from the middle of the crown to this puff, so the crown is lit as one body. light: less inside */
+  add(x: number, y: number, z: number, size: number, color: string, turn: number, squash = 0.85, out = new THREE.Vector3(), light = 1) {
     this.puffs.push({
+      out,
+      light,
       matrix: new THREE.Matrix4().compose(
         new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(size, size * squash, size)
       ),
@@ -90,30 +93,31 @@ export class Foliage {
 
   build(cards: number) {
     const material = patch(new THREE.MeshLambertMaterial({ map: twigTexture(), alphaTest: 0.42, side: THREE.DoubleSide }), "foliage", {
-      head: "varying vec2 vGround; varying vec3 vLeaf; varying float vSnow;\n",
+      head: "varying vec2 vGround; varying vec4 vLeaf; varying float vSnow;\n",
       vertex: [
-        ["#include <common>", "#include <common>\nattribute vec2 leaf;"],
+        ["#include <common>", "#include <common>\nattribute vec2 leaf; attribute vec4 crown;"],
+        ["#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(objectNormal + crown.xyz * mat3(instanceMatrix) * 1.2 / length(instanceMatrix[0].xyz));"],
         ["#include <begin_vertex>", `#include <begin_vertex>
           vec3 middle = instanceMatrix[3].xyz;
           vGround = middle.xz + (mat3(instanceMatrix) * position).xz;
           vec2 gust = windAt(middle.xz) * .34 + (texture2D(uNoise, vGround * .16 + leaf.y * 3. - uTime * vec2(.16, .1)).rg - .5) * .34;
           float loose = .35 + .65 * smoothstep(-1., 1., position.y);
           transformed += (vec3(gust.x, -.25 * length(gust), gust.y) * loose) * mat3(instanceMatrix) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
-          vLeaf = vec3(leaf, position.y);
+          vLeaf = vec4(leaf, position.y, crown.w);
           vSnow = snowOn(middle.xz + position.xz * 2.) * smoothstep(-.35, .75, position.y + (fract(leaf.y * 53.) - .5) * .9);`],
       ],
       fragment: [
         ["#include <color_fragment>", `#include <color_fragment>
-          diffuseColor.rgb *= mix(.32, 1.15, smoothstep(.45, 1., vLeaf.x)) * mix(.62, 1.12, smoothstep(-.9, .8, vLeaf.z));
+          diffuseColor.rgb *= mix(.32, 1.15, smoothstep(.45, 1., vLeaf.x)) * mix(.62, 1.12, smoothstep(-.9, .8, vLeaf.z)) * vLeaf.w;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.1, .7), fract(vLeaf.y * 37.) * .5);
           diffuseColor.rgb = mix(diffuseColor.rgb, snowColor(fract(vLeaf.y * 71.)), vSnow * .92);`],
         ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"],
-        ["#include <lights_fragment_end>", `${CLOUD_LIGHT[1]}
-          // Sun shining through the leaves
-          reflectedLight.directDiffuse += diffuseColor.rgb * uSunColor * .09 * pow(max(0., dot(normalize(vViewPosition), -(viewMatrix * vec4(uSunDir, 0.)).xyz)) + .25, 2.);`],
+        THIN(1), CLOUD_LIGHT,
       ],
     });
-    const mesh = new THREE.InstancedMesh(puffGeometry(cards), material, this.puffs.length);
+    const geometry = puffGeometry(cards);
+    geometry.setAttribute("crown", new THREE.InstancedBufferAttribute(new Float32Array(this.puffs.flatMap((p) => [...p.out.toArray(), p.light])), 4));
+    const mesh = new THREE.InstancedMesh(geometry, material, this.puffs.length);
     this.puffs.forEach((p, i) => {
       mesh.setMatrixAt(i, p.matrix);
       mesh.setColorAt(i, p.color);
@@ -180,6 +184,6 @@ export const palmMaterial = () =>
     fragment: [
       ["#include <color_fragment>", "diffuseColor.rgb = mix(vec3(.05, .13, .03), vec3(.24, .36, .07), smoothstep(.1, 1.3, vLeaf.x)) * (.8 + .5 * fract(vLeaf.y * 7.3));\ndiffuseColor.rgb = mix(diffuseColor.rgb, snowColor(.8), vSnow * .8);"],
       ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"],
-      CLOUD_LIGHT,
+      THIN(0.8), CLOUD_LIGHT,
     ],
   });

@@ -2,7 +2,7 @@
 // jumps to the other side when it leaves, always landing on the same spots of the island.
 import * as THREE from "three";
 import { seeded } from "./noise";
-import { CLOUD_LIGHT, patch } from "./shaders";
+import { CLOUD_LIGHT, THIN, patch } from "./shaders";
 
 const SPREAD = new THREE.Vector2(84, 70);
 
@@ -31,7 +31,7 @@ export class Grass {
 
     const material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), "grass", {
       uniforms: { uCenter: this.center, uSpread: { value: SPREAD } },
-      head: "varying vec2 vGround; varying vec3 vBlade;\n",
+      head: "varying vec2 vGround; varying vec3 vBlade, vLie;\n",
       vertex: [
         ["#include <common>", "#include <common>\nuniform vec2 uCenter, uSpread;"],
         ["#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0., 1., 0.);"],
@@ -42,14 +42,15 @@ export class Grass {
           vec2 uvArea = areaUv(root);
           float r1 = random(position.xy), r2 = random(position.yx + 4.7), r3 = random(position.xy * 1.7 + 2.1);
           float density = texture2D(uField, uvArea).r;
-          vec4 marks = texture2D(uTracks, uvArea);
+          vec4 marks = texture2D(uTracks, uvArea), land = landAt(root);
+          vLie = landUp(land);
           float tuft = texture2D(uNoise, root * .11).r;
           float grown = step(r1 * .92 + .04, density * (.55 + tuft * .75));
           vec2 margin = abs(root - uCenter) / uSpread;
           float height = grown * (.24 + .42 * tuft + .22 * r2) * (.55 + .45 * density) * smoothstep(.5, .43, max(margin.x, margin.y));
           vec2 away = root - uCar.xz;
           float near = length(away);
-          float pushed = smoothstep(1.75, .7, near) * step(uCar.y, 1.6);
+          float pushed = smoothstep(1.75, .7, near) * step(uCar.y - land.x, 1.6);
           float flat_ = max(marks.r * .85, pushed * .8);
           float snowy = snowOn(root);
           // Most blades are buried, dry yellow tips of the others look out
@@ -59,13 +60,13 @@ export class Grass {
           float turn = (r3 - .5) * 1.9;
           vec2 side = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vec2(-toEye.y, toEye.x);
           float corner = position.z;
-          vec3 transformed = vec3(root.x, 0., root.y);
+          vec3 transformed = vec3(root.x, land.x, root.y);
           if (corner < 1.5) transformed.xz += side * (corner - .5) * (.045 + .035 * r1) * grown;
           else {
             vec2 lean = (vec2(r1, r3) - .5) * .55 + windAt(root) * .75;
             lean += near > .01 ? away / near * pushed * 1.3 : vec2(0.);
             transformed.xz += lean * height;
-            transformed.y = height * (1.05 - .35 * dot(lean, lean));
+            transformed.y += height * (1.05 - .35 * dot(lean, lean));
           }
           vec3 tint = meadow(root) * (.8 + .5 * r3);
           vBlade = corner < 1.5 ? tint * .42 : tint * 1.55;
@@ -74,8 +75,8 @@ export class Grass {
       ],
       fragment: [
         ["#include <color_fragment>", "diffuseColor.rgb = vBlade;"],
-        ["#include <normal_fragment_begin>", "vec3 normal = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);\nvec3 nonPerturbedNormal = normal;"],
-        CLOUD_LIGHT,
+        ["#include <normal_fragment_begin>", "vec3 normal = normalize((viewMatrix * vec4(vLie, 0.)).xyz);\nvec3 nonPerturbedNormal = normal;"],
+        THIN(0.55), CLOUD_LIGHT,
       ],
     });
     this.mesh = new THREE.Mesh(geometry, material);

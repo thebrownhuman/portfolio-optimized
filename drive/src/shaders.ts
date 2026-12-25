@@ -2,11 +2,12 @@
 // shader functions. `patch` adds code to three's own materials, so they keep its light,
 // shadow and fog.
 import * as THREE from "three";
-import { BAYS, FIRE, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
-import { AREA, FIELD, NOISE, type Land } from "./terrain";
+import { STUFF } from "./skin";
+import { BAYS, FIRE, FLOOR, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
+import { AREA, CELL, FIELD, GRID, NOISE, TURBULENCE, type Land } from "./terrain";
 
-function noiseTexture(pixels: Land["noise"]) {
-  const t = new THREE.DataTexture(pixels, NOISE, NOISE);
+function noiseTexture(pixels: Uint8Array<ArrayBuffer>, side: number) {
+  const t = new THREE.DataTexture(pixels, side, side);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -16,15 +17,8 @@ function noiseTexture(pixels: Land["noise"]) {
   return t;
 }
 
-/** The same numbers in half the space, the way graphics cards read them */
-export function halves(from: Float32Array) {
-  const to = new Uint16Array(from.length);
-  for (let i = 0; i < from.length; i++) to[i] = THREE.DataUtils.toHalfFloat(from[i]);
-  return to;
-}
-
-function fieldTexture(field: Land["field"]) {
-  const t = new THREE.DataTexture(halves(field), FIELD.w, FIELD.h, THREE.RGBAFormat, THREE.HalfFloatType);
+export function halfTexture(data: Uint16Array<ArrayBuffer>, w: number, h: number) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
@@ -33,7 +27,13 @@ function fieldTexture(field: Land["field"]) {
 export const shared = {
   uTime: { value: 0 },
   uNoise: { value: null as THREE.Texture | null },
+  /** Turbulence, noise bent by noise, cracks, pebbles */
+  uTurb: { value: null as THREE.Texture | null },
   uField: { value: null as THREE.Texture | null },
+  /** Height of the ground, its slope to the east and to the south, how loose it is */
+  uLand: { value: null as THREE.Texture | null },
+  /** Piece of ground drawn with real bumps: middle x, middle z, half sizes */
+  uNear: { value: new THREE.Vector4() },
   /** Red: ground pressed down by tyres. Green: rubber on the road */
   uTracks: { value: null as THREE.Texture | null },
   uCar: { value: new THREE.Vector3(0, 1, 0) },
@@ -70,20 +70,27 @@ export const shared = {
 };
 
 /** Must be called before anything is drawn */
-export function shareLand({ field, noise }: Land) {
-  shared.uField.value = fieldTexture(field);
-  shared.uNoise.value = noiseTexture(noise);
+export function shareLand({ field, noise, turbulence, lift }: Land) {
+  shared.uField.value = halfTexture(field, FIELD.w, FIELD.h);
+  shared.uLand.value = halfTexture(lift, GRID.w, GRID.h);
+  shared.uNoise.value = noiseTexture(noise, NOISE);
+  shared.uTurb.value = noiseTexture(turbulence, TURBULENCE);
 }
 
 export const HEAD = /* glsl */ `
-uniform sampler2D uNoise, uField, uTracks, uLamps;
+uniform sampler2D uNoise, uTurb, uField, uLand, uTracks, uLamps;
 uniform float uTime, uClouds, uNight, uAbove, uRain, uWet, uSnow, uCover;
 uniform vec2 uScan;
 uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uWhirl, uLow, uHigh;
+uniform vec4 uNear;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
 vec2 areaUv(vec2 p) { return p / (2. * AREA) + .5; }
+/** Height of the ground, its slope to the east and to the south, how loose it is */
+vec4 landAt(vec2 p) { return texture2D(uLand, ((p + vec2(${FLOOR.hx.toFixed(1)}, ${FLOOR.hz.toFixed(1)})) / ${CELL.toFixed(2)} + .5) / vec2(${GRID.w}., ${GRID.h}.)); }
+/** Direction straight out of the ground */
+vec3 landUp(vec4 land) { return vec3(land.y, sqrt(max(0., 1. - dot(land.yz, land.yz))), land.z); }
 float shore(vec2 p) {
   vec2 q = abs(p) - vec2(${ISLAND.hx.toFixed(1)}, ${ISLAND.hz.toFixed(1)}) + ${ISLAND.r.toFixed(1)};
   float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${ISLAND.r.toFixed(1)}, land, h;
@@ -184,15 +191,36 @@ export const CLOUD_LIGHT: Swap = [
     reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround); }`,
 ];
 
+/** Leaves, petals and cloth are thin: light that falls on the far side comes through, deeper in colour,
+ *  and strongest when you look towards the sun. Shadows still count, so only real sunlight glows */
+export const THIN = (through: number, model: "Lambert" | "Physical" = "Lambert"): Swap => [
+  `#include <lights_${model.toLowerCase()}_pars_fragment>`,
+  `#include <lights_${model.toLowerCase()}_pars_fragment>
+  void RE_Direct_Thin(const in IncidentLight light, const in vec3 at, const in vec3 n, const in vec3 eye, const in vec3 coat, const in ${model}Material material, inout ReflectedLight reflectedLight) {
+    float facing = dot(n, light.direction);
+    vec3 c = material.diffuseColor;
+    vec3 inside = c * c / (max(c.r, max(c.g, c.b)) * .6 + .01) + c * vec3(.25, .18, 0.);
+    float glow = saturate(.35 - facing) * .8 + pow(saturate(dot(eye, -light.direction)), 3.) * 1.6;
+    RE_Direct_${model}(light, at, n, eye, coat, material, reflectedLight);
+    reflectedLight.directDiffuse += light.color * RECIPROCAL_PI * inside * glow * ${through.toFixed(2)};
+  }
+  #undef RE_Direct
+  #define RE_Direct RE_Direct_Thin`,
+];
+
 /** Varyings and lines every lit solid shares: where it is in the world and which way it faces */
-const SOLID_HEAD = "varying vec3 vSpot; varying vec3 vWorld; varying vec2 vGround; varying float vUp;\n";
+const SOLID_HEAD = "varying vec3 vSpot; varying vec3 vWorld; varying vec2 vGround; varying float vUp; varying vec4 vSkin; varying vec4 vEdge;\n";
 const SOLID_VERTEX: Swap[] = [
+  ["#include <common>", "#include <common>\nattribute vec4 skin, edge;"],
   ["#include <begin_vertex>", `#include <begin_vertex>
     vSpot = position;
+    vSkin = skin;
+    vEdge = edge;
     vec4 solid = vec4(position, 1.);
     vec3 up = normal;
     #ifdef USE_INSTANCING
       vSpot += instanceMatrix[3].xyz * .37;
+      vSkin.xy += fract(instanceMatrix[3].xz * vec2(.37, .53)) * 9.;
       solid = instanceMatrix * solid;
       up = mat3(instanceMatrix) * up;
     #endif
@@ -200,6 +228,94 @@ const SOLID_VERTEX: Swap[] = [
     vGround = vWorld.xz;
     vUp = normalize(mat3(modelMatrix) * up).y;`],
 ];
+
+/** Tilts the surface the way a height map would, from how the height changes on the screen */
+export const BUMPED = /* glsl */ `
+vec3 bumped(vec3 at, vec3 n, float h) {
+  vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1);
+  return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
+}`;
+
+/** Wood fibre, stone, brushed steel and chipped paint, with corners that are rounded and worn.
+ *  relief: height in metres. bare: how much naked metal shows */
+const STUFFS = `
+  {
+    float kind = floor(vSkin.w), luck = fract(vSkin.w);
+    vec2 s = vSkin.xy + luck * vec2(13.1, 7.7);
+    // Metres to the nearest sharp corner; round things have none
+    float rim = vEdge.z > 0. ? max(0., min(vEdge.z - abs(vEdge.x), vEdge.w - abs(vEdge.y))) : 9.;
+    vec4 rough1 = texture2D(uTurb, s * .43), rough2 = texture2D(uTurb, s.yx * 1.9 + .3);
+    float bite = rough1.r * .55 + rough2.g * .45;
+    relief -= pow(max(0., 1. - rim / .045), 2.) * .02;
+    if (kind == ${STUFF.wood}.) {
+      float bend = (rough1.g - .5) * .16;
+      vec4 fibre = texture2D(uNoise, vec2(s.x * .045, (s.y + bend) * .9)), thin = texture2D(uNoise, vec2(s.x * .11, (s.y + bend) * 2.3) + .4);
+      float grain = fibre.g * .6 + thin.g * .4;
+      if (vSkin.z > .5) {
+        // Sawn end: rings around a heart that is never in the middle
+        float ring = length(vSkin.xy + (luck - .5) * .12) + bend * .12;
+        grain = .5 + .5 * sin(ring * 190.) * smoothstep(.0, .04, ring);
+        grain = mix(grain, rough2.r, .35);
+      }
+      float crack = smoothstep(.36, .24, grain);
+      diffuseColor.rgb *= mix(vec3(.62, .55, .50), vec3(1.30, 1.27, 1.22), smoothstep(.22, .78, grain)) * (.84 + .32 * luck);
+      diffuseColor.rgb *= 1. - .45 * crack;
+      // Sun and rain turn old wood grey on top
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.36, .42, .22))) * vec3(1.12, 1.06, 1.), .32 * smoothstep(.45, .8, rough1.r) * smoothstep(-.2, .8, vUp));
+      relief += grain * .007 - crack * .004;
+      float worn = smoothstep(.055, .0, rim - (bite - .5) * .05);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + .035, worn * .75);
+      roughnessFactor = .92 - .22 * grain;
+    } else if (kind == ${STUFF.stone}.) {
+      float crack = smoothstep(.045, .0, rough1.b) * smoothstep(.45, .6, rough1.g);
+      diffuseColor.rgb *= .66 + .5 * rough1.g + .28 * rough2.r;
+      diffuseColor.rgb *= 1. - .55 * crack;
+      float lichen = smoothstep(.60, .68, rough1.r * .6 + rough2.g * .4) * smoothstep(-.3, .6, vUp);
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.38, .40, .18), vec3(.62, .47, .14), step(.5, luck)) * (.7 + .6 * rough2.a), lichen * .7);
+      float worn = smoothstep(.09, .0, rim - (bite - .5) * .09);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + .04, worn * .7);
+      relief += rough1.g * .035 + rough2.a * .012 - crack * .02 - worn * bite * .02;
+      roughnessFactor = .9 - .15 * rough2.g;
+    } else if (kind == ${STUFF.bark}.) {
+      // Plates with deep furrows that run up the trunk
+      vec2 q = vec2(s.x * .16, s.y * .62 + (rough1.g - .5) * .12);
+      float furrow = texture2D(uTurb, q).b, plate = smoothstep(.02, .26, furrow);
+      diffuseColor.rgb *= mix(.34, 1.12, plate) * (.75 + .5 * rough2.g);
+      float moss = smoothstep(.52, .7, rough1.g * .6 + rough2.r * .4) * smoothstep(2.2, .3, vWorld.y);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.13, .17, .04) * (.6 + .8 * rough2.a), moss * .75);
+      relief += plate * .035 + rough2.g * .008;
+      roughnessFactor = .95;
+    } else if (kind == ${STUFF.birch}.) {
+      // White paper bark with dark lines across, black and cracked at the foot
+      float line = texture2D(uNoise, vec2(s.x * 1.1, s.y * .16)).g, scar = smoothstep(.66, .74, line);
+      float foot = smoothstep(1.3, .2, vWorld.y + rough1.r * 1.2);
+      diffuseColor.rgb *= (.82 + .3 * rough1.g) * (1. - .8 * scar);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .04, .035) * (.5 + rough2.g), foot * smoothstep(.3, .6, rough1.r + rough2.r * .4));
+      relief -= scar * .006;
+      roughnessFactor = .7;
+    } else if (kind == ${STUFF.metal}.) {
+      float brushed = texture2D(uNoise, vec2(s.x * .05, s.y * 3.1)).g;
+      float rust = smoothstep(.56, .70, bite + smoothstep(.12, .0, rim) * .14);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (.8 + .35 * brushed), vec3(.30, .125, .05) * (.6 + .8 * rough2.r), rust);
+      bare = .85 * (1. - rust);
+      roughnessFactor = mix(.30 + .3 * brushed, .95, rust);
+      relief += rust * rough2.a * .006;
+    } else if (kind == ${STUFF.paint}.) {
+      // Paint wears off corners first, and here and there in the middle of a face
+      float chip = smoothstep(.0, .012, bite * .19 - .066 - rim) + smoothstep(.775, .79, bite) * step(rim, 8.);
+      chip = min(chip, 1.);
+      float near = smoothstep(.05, .0, rim - bite * .19 + .066) * (1. - chip);
+      // Rain leaves stripes under every edge
+      float streak = texture2D(uNoise, vec2((vWorld.x + vWorld.z) * .30, vWorld.y * .03)).g * (1. - abs(vUp));
+      diffuseColor.rgb *= 1. - .20 * smoothstep(.5, .85, streak);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.22 + .03, near * .6);
+      vec3 under = mix(vec3(.36, .30, .27), vec3(.33, .15, .07), smoothstep(.35, .65, rough2.r));
+      diffuseColor.rgb = mix(diffuseColor.rgb, under * (.7 + .6 * rough2.a), chip * .9);
+      relief += rough2.g * .0025 - chip * .004;
+      roughnessFactor = mix(roughnessFactor * (.62 + .3 * rough1.r + .2 * streak), .7, chip);
+    }
+  }`;
 
 /** Darker close to the ground, dusty on top, never quite even: so nothing looks like plastic */
 const WEATHER = (grime: number) => `
@@ -221,10 +337,18 @@ const WEATHER = (grime: number) => `
   }`;
 
 export function solid<T extends THREE.MeshStandardMaterial>(material: T, key: string, grime = 1, extra: Swap[] = [], uniforms = {}) {
+  // Living things and paper have no grain and no corners to wear
+  const worn = grime > 0.15;
   return patch(material, `${key}${grime}`, {
     head: SOLID_HEAD,
     vertex: SOLID_VERTEX,
-    fragment: [["#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>${WEATHER(grime)}`], CLOUD_LIGHT, ...extra],
+    fragment: [
+      ["#include <clipping_planes_pars_fragment>", `#include <clipping_planes_pars_fragment>\n${BUMPED}`],
+      ["#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nfloat relief = 0., bare = 0.;${worn ? STUFFS : ""}${WEATHER(grime)}`],
+      ["#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, bare);"],
+      ...(worn ? [["#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bumped(-vViewPosition, normal, relief);"] as Swap] : []),
+      CLOUD_LIGHT, ...extra,
+    ],
     uniforms,
   });
 }

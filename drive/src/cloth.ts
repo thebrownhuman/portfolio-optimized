@@ -1,6 +1,6 @@
 // Cloth in the wind: flags, bunting and washing. All of it is one mesh that the graphics card moves
 import * as THREE from "three";
-import { CLOUD_LIGHT, patch } from "./shaders";
+import { CLOUD_LIGHT, THIN, patch } from "./shaders";
 
 type Vec3 = [number, number, number];
 
@@ -96,9 +96,7 @@ export class Cloth {
         ["#include <begin_vertex>", "vec3 transformed = clothAt;\nvGround = clothAt.xz;"],
       ],
       fragment: [
-        CLOUD_LIGHT,
-        // Thin enough for the sun to shine through
-        ["#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb * uSunColor * .09 * cloudShade(vGround);\n#include <opaque_fragment>"],
+        THIN(0.8, "Physical"), CLOUD_LIGHT,
       ],
     }));
     mesh.castShadow = mesh.receiveShadow = true;

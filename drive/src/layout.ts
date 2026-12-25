@@ -2,6 +2,7 @@
 // panel and the tests all read it. Units are metres; +x is east, +z is south (towards the
 // camera), y = 0 is the ground.
 import { jobs, links, projects } from "./content";
+import { Noise, smoothstep } from "./noise";
 
 export interface RoundRect { hx: number; hz: number; r: number }
 
@@ -147,9 +148,9 @@ export const SEA_LEVEL = -0.75;
 /** Half size of the piece of sea floor that is modelled */
 export const FLOOR = { hx: 108, hz: 94 };
 
-/** Height of the ground: flat, with dunes on it and a beach around it */
-export function groundHeight(x: number, z: number) {
-  let top = -SHORE_SLOPE * Math.min(Math.max(coast(x, z), 0), SHORE_WIDTH);
+/** Height of the bare island: flat, with dunes on it and a beach around it */
+export function bedHeight(x: number, z: number, d = coast(x, z)) {
+  let top = d > 0 ? -SHORE_SLOPE * Math.min(d, SHORE_WIDTH) : 0;
   for (const [dx, dz, r, h] of DUNES) {
     const d2 = (x - dx) ** 2 + (z - dz) ** 2;
     const ball = duneBall(r, h);
@@ -257,4 +258,93 @@ export function nearestRoad(x: number, z: number): { x: number; z: number; headi
     if (Math.abs(k) < 4) spots.push({ x: -RING.hx, z: k * 6, heading: Math.PI }, { x: RING.hx, z: k * 6, heading: Math.PI });
   }
   return spots.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
+}
+
+// ---- the lie of the land
+
+/** Built-up areas, flat and free of trees: [x, z, half width x, half depth z] */
+export const YARDS: [number, number, number, number][] = [
+  [0, -0.5, 17, 8.5], // the name
+  [25.5, 23, 12.5, 5], // ramp
+  [61.5, 4.5, 9.5, 22.5], // bowling and logs
+  [0, 50, 34, 12], // contact shore
+  [0, -42, 46, 6], // billboards
+  [-24.5, -8.5, 11.5, 6.5], // camp
+  [-20.5, 22.5, 7.5, 6.5], // books
+  [23, -9, 7, 9], // crates
+  [-44, -7, 6, 15], // arches
+];
+
+/** Spots the trees and the hills must leave alone: [x, z, radius] */
+export const KEEP_FREE: [number, number, number][] = [
+  ...LANTERNS.map(([x, z]): [number, number, number] => [x, z, 1]),
+  ...BENCHES.map(([x, z]): [number, number, number] => [x, z, 1.6]),
+  ...[...CRATES, ...LEGACY].map(([x, z]): [number, number, number] => [x, z, 2.4]),
+  // Way into the body scanner
+  [SCANNER.x, SCANNER.z + 8, 2.4], [SCANNER.x, SCANNER.z, 4], [SCANNER.screenX, SCANNER.screenZ, 2],
+  [PIER.x, 56, 3], [PIER.x, 62, 3], [LIGHTHOUSE.x, LIGHTHOUSE.z, 7], [WRECK.x, WRECK.z, 8], [GLOBE.x, GLOBE.z, 2.6],
+];
+
+/** Pond under the waterfall: half sizes, and how high the water stands */
+export const POND = { x: -28.4, z: -21.8, hx: 5.4, hz: 2.7, level: 0.42 };
+/** Brook from the pond to a culvert under the road: [x, z, half width, water level] */
+export const BROOK: [number, number, number, number][] = [
+  [-24.4, -20.6, 1.2, POND.level], [-20.6, -17.6, 0.8, 0.36], [-16.2, -16.2, 0.75, 0.29], [-11.6, -16.4, 0.7, 0.22], [-7.4, -14.8, 0.7, 0.15], [-4.4, -14.2, 0.55, 0.1],
+];
+/** Rock face the water falls from: it looks south */
+export const FALLS = { x: -28.8, z: -25.6, top: 3.3, half: 1.15 };
+
+/** Signed distance to the edge of the pond or the brook (negative in the water), and the water level there */
+export function freshWater(x: number, z: number): [distance: number, level: number] {
+  if (x < -40 || x > 0 || z < -32 || z > -9) return [20, 0];
+  const wobble = 0.3 * Math.sin(x * 1.13 + z * 0.7) + 0.2 * Math.sin(z * 1.71 - x * 0.53 + 1.2);
+  let d = roundRectDistance(x - POND.x, z - POND.z, { hx: POND.hx, hz: POND.hz, r: POND.hz });
+  let level = POND.level;
+  let ragged = 1;
+  for (let i = 1; i < BROOK.length; i++) {
+    const [ax, az, ar, al] = BROOK[i - 1];
+    const [bx, bz, br, bl] = BROOK[i];
+    const [ux, uz] = [bx - ax, bz - az];
+    const t = Math.min(1, Math.max(0, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz)));
+    const e = length(x - ax - ux * t, z - az - uz * t) - ar - (br - ar) * t;
+    if (e < d) {
+      d = e;
+      level = al + (bl - al) * t;
+      ragged = 0.35;
+    }
+  }
+  return [d + wobble * ragged, level];
+}
+
+/** Distance to the closest thing that needs level ground */
+export function levelDistance(x: number, z: number) {
+  let d = Math.min(roadDistance(x, z), pathDistance(x, z));
+  for (const [cx, cz, hx, hz] of YARDS) d = Math.min(d, roundRectDistance(x - cx, z - cz, { hx, hz, r: 0 }));
+  for (const [cx, cz, hx, hz] of BARE) d = Math.min(d, roundRectDistance(x - cx, z - cz, { hx, hz, r: 0 }));
+  for (const [cx, cz, r] of KEEP_FREE) d = Math.min(d, length(x - cx, z - cz) - r);
+  for (const p of places) d = Math.min(d, length(x - p.x, z - p.z) - 4.5);
+  for (const [cx, y, cz] of COFFEES) if (y < 1.5) d = Math.min(d, length(x - cx, z - cz) - 2);
+  return d;
+}
+
+const swell = new Noise(23);
+
+/** Knolls and bumps between the roads, and the banks of the brook. Never below the flat middle of the island */
+export function hills(x: number, z: number, d = coast(x, z)) {
+  if (d > -4) return 0;
+  const [water, level] = freshWater(x, z);
+  const knoll = smoothstep(0.42, 0.8, swell.fbm(x / 19 + 9, z / 19 + 5, 2));
+  const bump = smoothstep(0.35, 0.95, swell.value(x / 5.3 + 70, z / 5.3 + 30));
+  let top = (knoll * 1.6 + bump * 0.4) * smoothstep(1.5, 5, water) * smoothstep(-4, -13, d);
+  const bank = water < 4 ? (level + 0.16) * smoothstep(-0.3 - level * 1.5, 0.4, water) * (1 - smoothstep(0.9, 3.6, water)) : 0;
+  if (!top && !bank) return 0;
+  const near = levelDistance(x, z);
+  top *= smoothstep(0.6, 6, near);
+  return Math.max(top, bank * smoothstep(0, 1.4, near));
+}
+
+/** Height of the ground you see and drive on */
+export function groundHeight(x: number, z: number) {
+  const d = coast(x, z);
+  return d > -4 ? bedHeight(x, z, d) : Math.max(bedHeight(x, z, d), hills(x, z, d));
 }

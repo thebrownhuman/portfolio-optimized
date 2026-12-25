@@ -30,6 +30,8 @@ export class Kit {
 
   add(geometry: THREE.BufferGeometry, hex: string, finish: Finish, matrix?: THREE.Matrix4, smooth = 0.6) {
     const g = tint(toCreasedNormals(geometry, smooth), hex, matrix);
+    // The car has a paint shop of its own
+    g.deleteAttribute("skin").deleteAttribute("edge");
     const n = g.attributes.position.count;
     const data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) data.set(FINISH[finish], i * 3);

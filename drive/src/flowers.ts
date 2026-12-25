@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { pathDistance, roadDistance } from "./layout";
 import { seeded } from "./noise";
-import { CLOUD_LIGHT, patch } from "./shaders";
+import { CLOUD_LIGHT, THIN, patch } from "./shaders";
 import { AREA, grassDensity } from "./terrain";
 
 const KINDS = [
@@ -74,16 +74,17 @@ export function buildFlowers(clusters: number) {
         float tall = clamp(position.y / root.z, 0., 1.);
         vec2 off = root.xy - uCar.xz;
         float near = length(off);
-        float under = smoothstep(1.7, .8, near) * step(uCar.y, 1.6);
+        float land = landAt(root.xy).x;
+        float under = smoothstep(1.7, .8, near) * step(uCar.y - land, 1.6);
         float pressed = max(under * .85, texture2D(uTracks, areaUv(root.xy)).r * .8);
         transformed.xz += (windAt(root.xy) * .38 + off / max(near, .01) * under * .7) * tall * tall * root.z;
         float snowy = snowOn(root.xy);
-        transformed.y *= (1. - pressed) * (1. - snowy * .55);
+        transformed.y = transformed.y * (1. - pressed) * (1. - snowy * .55) + land;
         vColor.rgb = mix(vColor.rgb, snowColor(1.), snowy * .6);`],
     ],
     fragment: [
       ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"],
-      CLOUD_LIGHT,
+      THIN(0.8), CLOUD_LIGHT,
     ],
   });
   const mesh = new THREE.Mesh(g, material);

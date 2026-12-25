@@ -8,7 +8,7 @@ import { checkup } from "./checkup";
 import { links, projectUrl, projects } from "./content";
 import { Environment } from "./environment";
 import { Grass } from "./grass";
-import { buildGround } from "./ground";
+import { Ground } from "./ground";
 import { Input, type Action } from "./input";
 import { GhostCar, LapTape } from "./ghost";
 import { land } from "./land";
@@ -669,6 +669,7 @@ export async function startGame(ui: UI) {
     world.setNight(environment.night);
     car.paint.reflect(scene.environment, scene.environmentIntensity * 1.9);
     grass.update(photo.focus, photo.camera.position);
+    ground.update(photo.focus, photo.camera.position, 0);
     draw();
   }
 
@@ -739,6 +740,7 @@ export async function startGame(ui: UI) {
     world.setNight(environment.night);
     shared.uCar.value.copy(carPosition);
     grass.update(rig.focus, rig.camera.position);
+    ground.update(rig.focus, rig.camera.position, map.above);
     grass.mesh.visible = map.above < 0.8;
     for (let i = 0; i < 4; i++) {
       const c = vehicle.contact(i);
@@ -777,7 +779,9 @@ export async function startGame(ui: UI) {
 
   const terrain = await land;
   shareLand(terrain);
-  scene.add(buildGround(terrain.shape));
+  world.addHills(terrain.shape);
+  const ground = new Ground(terrain.shape);
+  scene.add(ground.group);
 
   // Compile shaders and upload everything before the start button lights up
   await post.compile(scene, rig.camera);
