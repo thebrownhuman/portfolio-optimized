@@ -13,8 +13,11 @@ own world, models and code.
   (SIL OFL). Social icon shapes: Font Awesome Free brands (CC BY 4.0).
 
 ## World
-An island at golden hour with roads, dunes and logs. The vehicle is a small, chunky off-road 4x4
-(the first idea, an auto-rickshaw, was dropped).
+An island at golden hour with roads, dunes and logs. A river splits it into a north and a south
+half, a creek cuts off the north-west corner, and bridges, a lake with an islet and a shallow ford
+lead across. Dirt tracks go round the outside and up to a lookout. The vehicle is a small, chunky
+off-road 4x4 with a roll cage, an open bed and suspension arms that move (the first idea, an
+auto-rickshaw, was dropped).
 
 | Place | Where | What |
 |---|---|---|

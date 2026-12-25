@@ -3,7 +3,7 @@
 // shadow and fog.
 import * as THREE from "three";
 import { STUFF } from "./skin";
-import { BAYS, FIRE, FLOOR, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
+import { FIRE, FLOOR, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
 import { AREA, CELL, FIELD, GRID, NOISE, TURBULENCE, type Land } from "./terrain";
 
 function noiseTexture(pixels: Uint8Array<ArrayBuffer>, side: number) {
@@ -32,6 +32,8 @@ export const shared = {
   uField: { value: null as THREE.Texture | null },
   /** Height of the ground, its slope to the east and to the south, how loose it is */
   uLand: { value: null as THREE.Texture | null },
+  /** Distance to the water's edge, distance to the middle of a dirt track, which way a river runs */
+  uShore: { value: null as THREE.Texture | null },
   /** Piece of ground drawn with real bumps: middle x, middle z, half sizes */
   uNear: { value: new THREE.Vector4() },
   /** Red: ground pressed down by tyres. Green: rubber on the road */
@@ -72,15 +74,16 @@ export const shared = {
 };
 
 /** Must be called before anything is drawn */
-export function shareLand({ field, noise, turbulence, lift }: Land) {
+export function shareLand({ field, shore, noise, turbulence, lift }: Land) {
   shared.uField.value = halfTexture(field, FIELD.w, FIELD.h);
   shared.uLand.value = halfTexture(lift, GRID.w, GRID.h);
+  shared.uShore.value = halfTexture(shore, GRID.w, GRID.h);
   shared.uNoise.value = noiseTexture(noise, NOISE);
   shared.uTurb.value = noiseTexture(turbulence, TURBULENCE);
 }
 
 export const HEAD = /* glsl */ `
-uniform sampler2D uNoise, uTurb, uField, uLand, uTracks, uLamps, uBounce;
+uniform sampler2D uNoise, uTurb, uField, uLand, uShore, uTracks, uLamps, uBounce;
 uniform float uTime, uClouds, uNight, uAbove, uRain, uWet, uSnow, uCover;
 uniform vec2 uScan;
 uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uWhirl, uLow, uHigh;
@@ -90,18 +93,17 @@ const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
 vec2 areaUv(vec2 p) { return p / (2. * AREA) + .5; }
 /** Height of the ground, its slope to the east and to the south, how loose it is */
-vec4 landAt(vec2 p) { return texture2D(uLand, ((p + vec2(${FLOOR.hx.toFixed(1)}, ${FLOOR.hz.toFixed(1)})) / ${CELL.toFixed(2)} + .5) / vec2(${GRID.w}., ${GRID.h}.)); }
+const vec2 FLOOR = vec2(${FLOOR.hx.toFixed(1)}, ${FLOOR.hz.toFixed(1)});
+vec2 netUv(vec2 p) { return ((p + FLOOR) / ${CELL.toFixed(2)} + .5) / vec2(${GRID.w}., ${GRID.h}.); }
+vec4 landAt(vec2 p) { return texture2D(uLand, netUv(p)); }
+/** Distance to the water's edge (negative on land), to the middle of a dirt track, and which way a river runs */
+vec4 shoreAt(vec2 p) {
+  vec4 s = texture2D(uShore, netUv(p));
+  s.x += length(max(abs(p) - FLOOR, 0.));
+  return s;
+}
 /** Direction straight out of the ground */
 vec3 landUp(vec4 land) { return vec3(land.y, sqrt(max(0., 1. - dot(land.yz, land.yz))), land.z); }
-float shore(vec2 p) {
-  vec2 q = abs(p) - vec2(${ISLAND.hx.toFixed(1)}, ${ISLAND.hz.toFixed(1)}) + ${ISLAND.r.toFixed(1)};
-  float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${ISLAND.r.toFixed(1)}, land, h;
-  ${BAYS.map(([a, x, z, shift]) => `d -= ${a.toFixed(3)} * sin(dot(p, vec2(${x.toFixed(4)}, ${z.toFixed(4)})) + ${shift.toFixed(3)});`).join("\n  ")}
-  ${LANDS.map(([x, z, r, k]) => `land = distance(p, vec2(${x.toFixed(1)}, ${z.toFixed(1)})) - ${r.toFixed(1)};
-  h = max(${k.toFixed(1)} - abs(d - land), 0.) / ${k.toFixed(1)};
-  d = min(d, land) - h * h * ${(k / 4).toFixed(3)};`).join("\n  ")}
-  return d;
-}
 float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 skyColor(vec3 n) { return mix(uLow, uHigh, smoothstep(.0, .5, n.y)); }
 /** Slope of the rings that raindrops leave on water */
@@ -152,7 +154,7 @@ vec3 groundBounce(vec3 at, vec3 n) {
   float high = max(.25, at.y);
   vec2 uv = areaUv(at.xz + n.xz * (high * .8 + .3));
   // Higher up more of the ground is in sight, so its colours mix
-  vec3 c = textureLod(uBounce, vec2(uv.x, 1. - uv.y), clamp(log2(high * ${(256 / 80).toFixed(1)}), 0., 6.)).rgb;
+  vec3 c = textureLod(uBounce, vec2(uv.x, 1. - uv.y), clamp(log2(high * ${(256 / AREA.hz).toFixed(1)}), 0., 6.)).rgb;
   c = mix(c, vec3(.7), uCover * .8);
   return c * uSunColor * max(0., uSunDir.y) * cloudShade(at.xz) * (.5 - .5 * n.y) * (1. - uAbove);
 }

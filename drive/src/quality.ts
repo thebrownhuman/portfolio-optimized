@@ -42,6 +42,8 @@ const SLOW = 21;
 /** Longer than this many ms is a pause: a hidden tab, loading. Several in a row are a slow machine */
 const PAUSE = 100;
 const PAUSES = 3;
+/** Browsers let a covered window draw once a second. That says nothing about the machine */
+const ASLEEP = 900;
 
 /** Watches frame times and says when to step down */
 export class Pace {
@@ -55,6 +57,10 @@ export class Pace {
 
   /** Returns true when the level has changed */
   tick(ms: number) {
+    if (ms > ASLEEP) {
+      this.sum = this.frames = this.pauses = 0;
+      return false;
+    }
     this.pauses = ms > PAUSE ? this.pauses + 1 : 0;
     if (this.settled || (this.pauses && this.pauses < PAUSES)) return false;
     this.sum += ms;

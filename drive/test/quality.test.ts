@@ -51,6 +51,13 @@ describe("quality", () => {
     expect(pace.level).toBe(0);
   });
 
+  it("knows a covered window from a slow machine", () => {
+    const pace = new Pace(0);
+    feed(pace, 1000, 200);
+    feed(pace, 10, 90);
+    expect(pace.level).toBe(0);
+  });
+
   it("does not take a very slow machine for a paused one", () => {
     const pace = new Pace(0);
     feed(pace, 180, 100);

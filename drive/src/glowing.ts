@@ -17,7 +17,7 @@ const PAPER = "#ffb45c";
 export const MUSHROOMS: [number, number, string, number][] = [
   [-34.6, -20.9, TEAL, 9], [-23.2, -22.6, TEAL, 8], [-15.4, -19.1, VIOLET, 7], [-8.6, -12.2, TEAL, 8], [-6.2, -9, VIOLET, 6],
   [26.6, -20.8, VIOLET, 9], [23, -17.6, TEAL, 7], [34, -8.4, TEAL, 8], [34.8, -4.2, VIOLET, 7], [54.4, -22.6, TEAL, 9], [58.6, -24.4, VIOLET, 8],
-  [-52, -21, TEAL, 8], [-50, 27, VIOLET, 8], [62, 31, TEAL, 8],
+  [-52, -21, TEAL, 8], [-22, -60, VIOLET, 8], [-6.5, -69, TEAL, 9], [47.5, -57, TEAL, 8], [-61, -52, VIOLET, 8],
 ];
 /** [x, height above the ground, z, size] */
 export const CRYSTALS: [number, number, number, number][] = [[-26.2, 0.15, -24.55, 0.62], [-31.6, 0.1, -24.6, 0.52], [-24.1, 0.05, -24.4, 0.42], [28.4, 0, -21.6, 0.5]];

@@ -63,7 +63,8 @@ const COLOR = /* glsl */ `
   vec4 n1 = texture2D(uNoise, p * .019), n2 = texture2D(uNoise, p * .093), n3 = texture2D(uNoise, p * .41), n4 = texture2D(uNoise, p * 1.7);
   vec4 t1 = texture2D(uTurb, p * .113), t2 = texture2D(uTurb, p * .47);
   vec4 marks = texture2D(uTracks, areaUv(p));
-  float coast = shore(p);
+  vec4 sea = shoreAt(p);
+  float coast = sea.x, river = min(1., length(sea.zw));
   float steep = 1. - sqrt(max(0., 1. - dot(land.yz, land.yz)));
   // Signed distance to the edge of the pond and the brook
   float bank = field.a + (n3.g - .5) * .3;
@@ -111,6 +112,7 @@ const COLOR = /* glsl */ `
   // Loose gravel along the roads and in the bed of the brook
   float verge = smoothstep(1.7, .1, field.g + (n2.r - .5) * 2.2) * .8 * (1. - sandy * .6);
   verge = max(verge, smoothstep(.75, -.1, bank));
+  verge = max(verge, river * smoothstep(-3., .5, coast + (n2.g - .5) * 4.) * .9);
   if (verge > 0.) {
     float k = splat(verge, high, t2.a) * smoothstep(.02, .2, t2.a + verge * .1);
     vec3 pebble = mix(vec3(.27, .20, .17), vec3(.58, .47, .39), texture2D(uNoise, p * .9).a) * (.45 + .75 * t2.a);
@@ -118,6 +120,17 @@ const COLOR = /* glsl */ `
     rough = mix(rough, .8, k);
     relief = mix(relief, relief * .4 + t2.a * .034, k);
     high = mix(high, t2.a, k);
+  }
+
+  // Dirt tracks: two ruts that wheels have packed hard, a strip of what grew there between them
+  float way = smoothstep(2.2, 1.35, sea.y + (n2.g - .5) * .7 + (n3.r - .5) * .4) * smoothstep(1.5, -1., coast);
+  if (way > 0.) {
+    float rut = exp(-pow((sea.y - 1. + (n2.b - .5) * .3) * 2.7, 2.));
+    float k = splat(way, high * .6, .35 + .3 * n3.r);
+    vec3 dirt = mix(vec3(.42, .215, .10), vec3(.72, .455, .26), n2.r * .45 + n3.r * .25 + rut * .35) * (.78 + .28 * n4.a);
+    base = mix(base, dirt * (1. - .35 * smoothstep(.55, .8, t2.a) * (1. - rut)), k * .9);
+    rough = mix(rough, .9, k);
+    relief = mix(relief, relief * (1. - .7 * rut) - rut * .045, k);
   }
 
   // Meadow soil under the blades, and moss by the water

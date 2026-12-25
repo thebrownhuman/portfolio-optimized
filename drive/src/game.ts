@@ -15,7 +15,7 @@ import { GhostCar, LapTape } from "./ghost";
 import { land } from "./land";
 import { LapTimer } from "./lap";
 import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
-import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SCANNER, SEA_LEVEL, SPAWN, coast, freshWater, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SCANNER, SEA_LEVEL, SPAWN, deckHeight, floorHeight, freshWater, groundHeight, inlandWater, nearestRoad, onHard, outerCoast, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { PhotoMode } from "./photo";
@@ -195,7 +195,7 @@ export async function startGame(ui: UI) {
 
   function travel(x: number, z: number, heading: number, fix = true) {
     if (fix) repair();
-    vehicle.place(x, z, heading);
+    vehicle.place(x, z, heading, floorHeight(x, z) + RIDE_HEIGHT + 0.25);
     prevP.copy(vehicle.body.translation());
     prevQ.copy(vehicle.body.rotation());
     prevV.set(0, 0, 0);
@@ -418,7 +418,7 @@ export async function startGame(ui: UI) {
     prevQ.copy(vehicle.body.rotation());
     const wish = input.read(vehicle.heading(), vehicle.speed);
     // Dirt and a wet road hold a little less than dry asphalt, snow a lot less
-    vehicle.slick = Math.max(shared.uCover.value, onRoad(prevP.x, prevP.z) ? 0 : 0.25, shared.uWet.value * 0.3);
+    vehicle.slick = Math.max(shared.uCover.value, onHard(prevP.x, prevP.z) ? 0 : 0.25, shared.uWet.value * 0.3);
     vehicle.update(wish);
     if (playing && whirl.carry(vehicle.body, 3.4, STEP) > 0.3) note("whirl");
     // Nobody sees what it throws about far away
@@ -464,7 +464,7 @@ export async function startGame(ui: UI) {
 
     if (vehicle.grounded === 0) airborne += STEP;
     else {
-      if (airborne > 0.35 && p.y > 0) for (let i = 0; i < 9; i++) particles.dust(p.x + (Math.random() - 0.5) * 2, 0.15, p.z + (Math.random() - 0.5) * 2, undefined, 1.3);
+      if (airborne > 0.35 && p.y > 0) for (let i = 0; i < 9; i++) particles.dust(p.x + (Math.random() - 0.5) * 2, p.y - RIDE_HEIGHT + 0.15, p.z + (Math.random() - 0.5) * 2, undefined, 1.3);
       if (airborne > 1.1 && playing) {
         ui.toast(`${airborne.toFixed(1)} s in the air`);
         note("jump");
@@ -608,10 +608,10 @@ export async function startGame(ui: UI) {
   let dustDue = 0;
   function trail(dt: number, boost: boolean) {
     // Nothing dusty about a pond
-    if (vehicle.grounded < 2 || world.brook.at(carPosition.x, carPosition.z)) return;
+    if (vehicle.grounded < 2 || carPosition.y - RIDE_HEIGHT < SEA_LEVEL + 0.1 || world.brook.at(carPosition.x, carPosition.z)) return;
     const v = Math.abs(vehicle.speed);
     const white = shared.uCover.value > 0.5;
-    const offRoad = white || !onRoad(carPosition.x, carPosition.z);
+    const offRoad = white || !onHard(carPosition.x, carPosition.z);
     const rate = (vehicle.sliding ? 30 + vehicle.skid * 70 : 0) + (offRoad && v > 3 ? v * 1.5 : 0) + (boost && v > 4 ? 16 : 0);
     dustDue += rate * dt;
     const h = vehicle.heading();
@@ -655,7 +655,7 @@ export async function startGame(ui: UI) {
       wading = true;
       if (Math.random() < speed * dt * 9) particles.spray(c.x, -0.7, c.z, v.x, v.z, 0.4 + speed * 0.07);
     }
-    car.paint.drive(vehicle.grounded && !onRoad(carPosition.x, carPosition.z) ? speed * dt * (1 - shared.uCover.value) : 0, wading, dt);
+    car.paint.drive(vehicle.grounded && !onHard(carPosition.x, carPosition.z) ? speed * dt * (1 - shared.uCover.value) : 0, wading, dt);
     car.paint.snow(environment.snow, speed, dt);
     car.paint.reflect(scene.environment, scene.environmentIntensity * 1.9);
   }
@@ -743,10 +743,10 @@ export async function startGame(ui: UI) {
     sounds.rain(environment.rain);
     sounds.fresh(
       Math.max(0, 1 - Math.hypot(FOOT.x - carPosition.x, FOOT.z - carPosition.z) / 24),
-      Math.max(0, 1 - freshWater(carPosition.x, carPosition.z)[0] / 9),
+      Math.max(0, 1 - freshWater(carPosition.x, carPosition.z)[0] / 9, 0.8 - Math.max(0, inlandWater(carPosition.x, carPosition.z)[0] * -0.08)),
     );
     sounds.around(
-      THREE.MathUtils.smoothstep(coast(carPosition.x, carPosition.z), -26, -2),
+      THREE.MathUtils.smoothstep(outerCoast(carPosition.x, carPosition.z), -26, -2),
       Math.max(0, 1 - Math.hypot(FIRE.x - carPosition.x, FIRE.z - carPosition.z) / 13),
       environment.night, Math.max(environment.rain, environment.snow, shared.uCover.value), dt,
     );
@@ -759,7 +759,7 @@ export async function startGame(ui: UI) {
     grass.mesh.visible = map.above < 0.8;
     for (let i = 0; i < 4; i++) {
       const c = vehicle.contact(i);
-      if (c && c.y > -0.7) tracks.wheel(i, c.x, c.z, 1, shared.uCover.value < 0.5 && (vehicle.sliding || (wish.brake && Math.abs(vehicle.speed) > 3)) ? 1 : 0);
+      if (c && c.y > -0.7 && deckHeight(c.x, c.z) === null) tracks.wheel(i, c.x, c.z, 1, shared.uCover.value < 0.5 && (vehicle.sliding || (wish.brake && Math.abs(vehicle.speed) > 3)) ? 1 : 0);
       else tracks.lift(i);
     }
     tracks.render(dt);
@@ -799,7 +799,7 @@ export async function startGame(ui: UI) {
 
   const terrain = await land;
   shareLand(terrain);
-  world.addHills(terrain.shape);
+  world.addGround(terrain.shape);
   const ground = new Ground(terrain.shape);
   scene.add(ground.group);
   // The pond is too small to show these

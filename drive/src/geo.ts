@@ -230,13 +230,17 @@ export function roundRectShape({ hx, hz, r }: RoundRect) {
   return s;
 }
 
-export const grow = (s: RoundRect, by: number): RoundRect => ({ hx: s.hx + by, hz: s.hz + by, r: s.r + by });
+export const grow = <T extends RoundRect>(s: T, by: number): T => ({ ...s, hx: s.hx + by, hz: s.hz + by, r: s.r + by });
 
 /** Shape laid flat on the ground, facing up */
 export const flat = (shape: THREE.Shape, segments = 14) => new THREE.ShapeGeometry(shape, segments).rotateX(-Math.PI / 2);
 
 /** Point and direction on a rounded rectangle's outline; distance in metres from (hx, 0) */
-export function alongRoundRect(s: RoundRect, distance: number) {
+export function alongRoundRect(s: RoundRect & { x?: number; z?: number }, distance: number) {
+  const p = outline(s, distance);
+  return { ...p, x: p.x + (s.x ?? 0), z: p.z + (s.z ?? 0) };
+}
+function outline(s: RoundRect, distance: number) {
   const { hx, hz, r } = s;
   const sideZ = 2 * (hz - r);
   const sideX = 2 * (hx - r);

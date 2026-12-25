@@ -31,7 +31,8 @@ varying vec3 w;
 uniform vec3 uShallow, uDeep, uFoam;
 void main() {
   vec2 p = w.xz;
-  float d = shore(p);
+  vec4 sea = shoreAt(p);
+  float d = sea.x, river = min(1., length(sea.zw));
   float depth = max(0., SLOPE * min(d, 24.) + w.y);
   vec3 view = normalize(cameraPosition - w);
   float away = distance(cameraPosition, w) * (1. - .72 * uAbove);
@@ -39,6 +40,16 @@ void main() {
   vec2 slope = (texture2D(uNoise, p * .031 + uTime * vec2(.010, .006)).rg - .5) * 1.1
              + (texture2D(uNoise, p * .083 - uTime * vec2(.013, .017)).gr - .5) * .8
              + (texture2D(uNoise, p * .27 + uTime * vec2(.03, -.021)).rg - .5) * .35;
+  float churn = 0.;
+  if (river > .01) {
+    // Two copies of the ripples drift downstream in turn, each fading out before it has stretched too far
+    float t = uTime * .2, k = abs(fract(t) * 2. - 1.);
+    vec2 a = p - sea.zw * fract(t) * 6.5, b = p - sea.zw * fract(t + .5) * 6.5 + 17.3;
+    vec4 low = mix(texture2D(uNoise, a * .13), texture2D(uNoise, b * .13), k), high = mix(texture2D(uNoise, a * .37), texture2D(uNoise, b * .37), k);
+    slope = mix(slope, (low.rg - .5) * 1.7 + (high.gr - .5) * 1.1, river);
+    // White water where it runs over the ford and along the banks
+    churn = river * smoothstep(.82, .22, depth) * smoothstep(.53, .68, high.g * .6 + low.b * .4);
+  }
   float calm = 1. - smoothstep(60., 220., away) * .7;
   vec2 rings = away < 70. && uRain > .01 ? rainRings(p) * smoothstep(70., 30., away) * .5 : vec2(0.);
   vec3 n = normalize(vec3(slope.x * .34 * calm + rings.x, 1., slope.y * .34 * calm + rings.y));
@@ -67,9 +78,9 @@ void main() {
   float roll = d + (rag - .5) * 7.;
   float wave = fract(roll * .115 + uTime * .075);
   float line = smoothstep(.0, .025, wave) * smoothstep(.12, .05, wave) * smoothstep(.42, .60, fine + rag * .35)
-             * smoothstep(22., 8., d);
+             * smoothstep(22., 8., d) * (1. - river);
   float lace = smoothstep(.10, .02, abs(texture2D(uNoise, p * .12 + uTime * .008).b - .42)) * smoothstep(1.1, .15, depth) * .35;
-  float foam = clamp(fringe + line * .85 + lace * fine, 0., 1.);
+  float foam = clamp(fringe + line * .85 + lace * fine + churn * .7, 0., 1.);
   col = mix(col, uFoam, foam);
 
   // Sun sparkle

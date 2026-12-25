@@ -6,7 +6,7 @@ import type { Crown } from "./air";
 import type { Site } from "./details";
 import { type Foliage, palmGeometry, palmMaterial } from "./foliage";
 import { at, cyl, rock } from "./geo";
-import { COFFEES, DUNES, FALLS, ISLAND, ISLET_PALMS, KEEP_FREE, POND, YARDS, coast, freshWater, groundHeight, onRoad, places } from "./layout";
+import { BRIDGES, COFFEES, DUNES, FALLS, ISLAND, ISLET_PALMS, KEEP_FREE, POND, YARDS, coast, freshWater, groundHeight, onRoad, outerCoast, places, trailDistance } from "./layout";
 import { Noise } from "./noise";
 import { poissonDisk } from "./poisson";
 import { STUFF } from "./skin";
@@ -28,7 +28,8 @@ export function plantGreenery({ statics, group, fixed, random: r }: Site, foliag
 
   /** Free spot: off the roads and out of the water, away from places, and nothing tall right in front of them */
   const free = (x: number, z: number, size: number, tall: number) => {
-    if (onRoad(x, z, size + 1.2) || freshWater(x, z)[0] < size * 0.4) return false;
+    if (onRoad(x, z, size + 1.2) || freshWater(x, z)[0] < size * 0.4 || trailDistance(x, z) < size + 1.6) return false;
+    if (BRIDGES.some((b) => Math.hypot(b.x - x, b.z - z) < b.length / 2 + b.half * 0.5 + size)) return false;
     if (YARDS.some(([cx, cz, hx, hz]) => Math.abs(x - cx) < hx && Math.abs(z - cz) < hz)) return false;
     // The rock, and the view of the waterfall
     if (Math.abs(x - FALLS.x) < 7 + size && z > FALLS.z - 4.5 && z < POND.z + (tall ? 9 : 3)) return false;
@@ -37,13 +38,13 @@ export function plantGreenery({ statics, group, fixed, random: r }: Site, foliag
     if (COFFEES.some(([cx, , cz]) => Math.hypot(cx - x, cz - z) < 2.5 + size)) return false;
     if (KEEP_FREE.some(([kx, kz, kr]) => Math.hypot(kx - x, kz - z) < kr + size)) return false;
     if (taken.some(([tx, tz, ts]) => Math.hypot(tx - x, tz - z) < ts + size)) return false;
-    for (let d = 1; d < tall; d++) if (onRoad(x, z - d, 0) || KEEP_FREE.some(([kx, kz]) => Math.hypot(kx - x, kz - z + d) < 1.5) || places.some((p) => Math.hypot(p.x - x, p.z - z + d) < 3)) return false;
+    for (let d = 1; d < tall; d++) if (onRoad(x, z - d, 0) || trailDistance(x, z - d) < 1.5 || KEEP_FREE.some(([kx, kz]) => Math.hypot(kx - x, kz - z + d) < 1.5) || places.some((p) => Math.hypot(p.x - x, p.z - z + d) < 3)) return false;
     return true;
   };
-  const scatter = (gap: number, size: number, tall: number, [from, to]: [number, number], plant: (x: number, z: number) => void) => {
+  const scatter = (gap: number, size: number, tall: number, [from, to]: [number, number], plant: (x: number, z: number) => void, river = to) => {
     for (const [x, z] of poissonDisk(...reach, gap, r)) {
-      const d = coast(x, z);
-      if (d < from || d > to || !free(x, z, size, tall)) continue;
+      const d = outerCoast(x, z);
+      if (d < from || d > to || coast(x, z) > river || !free(x, z, size, tall)) continue;
       taken.push([x, z, size]);
       plant(x, z);
     }
@@ -97,7 +98,7 @@ export function plantGreenery({ statics, group, fixed, random: r }: Site, foliag
     if (woods.fbm(x * 0.06 + 9, z * 0.06, 2) < 0.32) return;
     const k = woods.fbm(x * 0.05, z * 0.05 + 4, 2) + (r() - 0.5) * 0.35;
     tree(x, z, k < 0.4 ? KINDS.cherry : k < 0.52 ? KINDS.oak : k < 0.64 ? KINDS.lime : KINDS.birch, 1 + r() * 0.35);
-  });
+  }, -4);
 
   // ---- palms on the beach
 

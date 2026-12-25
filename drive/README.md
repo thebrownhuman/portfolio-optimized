@@ -1,7 +1,7 @@
 # Drive
 
-A small 3D driving game that is also my résumé. Take the 4x4 around an island, knock things
-over, and stop on a ring to read about a job, a project or a way to reach me.
+A small 3D driving game that is also my résumé. Take the 4x4 around an island and over the
+bridges of its river, knock things over, and stop on a ring to read about a job, a project or a way to reach me.
 
 It stands on its own: nothing in the main site imports it, and the main build does not include it.
 
@@ -32,8 +32,10 @@ On a phone there is a stick and buttons. A gamepad works too.
 ## Where things are
 
 - `src/content.ts`: every fact shown in the game and in the text résumé. Edit this one first.
-- `src/layout.ts`: where roads, places and coffees sit.
-- `src/world.ts`, `src/props.ts`, `src/carModel.ts`: the island, the things that fall over, the car.
+- `src/layout.ts`: where roads, tracks, the river, bridges, places and coffees sit.
+- `src/world.ts`, `src/props.ts`: the island and the things that fall over.
+- `src/bridges.ts`: the bridges: planks, beams, rails, piles and the stones they rest on.
+- `src/carBody.ts`, `src/carModel.ts`: the shape of the car, and its moving parts: arms, springs, wheels, bonnet, lamps.
 - `src/mapView.ts`: the map, which is the live island seen from above.
 - `src/ground.ts`, `src/grass.ts`, `src/foliage.ts`, `src/flowers.ts`, `src/details.ts`: what grows and lies on the island. Close to the car the ground has real bumps, moved by noise.
 - `src/tree.ts`, `src/greenery.ts`, `src/poisson.ts`: trees that branch by rule, and Poisson disk sampling, which says where they stand.

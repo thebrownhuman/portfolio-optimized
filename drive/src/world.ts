@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { jobs, links, person, projects, skills } from "./content";
 import { buildButterflies, buildGusts, buildLeaves, buildMotes, buildShafts, type Crown } from "./air";
+import { buildBridges } from "./bridges";
 import { Brook } from "./brook";
 import { Coast } from "./coast";
 import { Crabs } from "./crabs";
@@ -19,11 +20,11 @@ import { Foliage } from "./foliage";
 import { Batch, alongRoundRect, at, blob, box, cyl, grow, rod, tint } from "./geo";
 import { bakeLamps, type Lamp } from "./lamps";
 import {
-  CHEST, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
-  FIRE, FLOOR, SKILL_CRATES, bedHeight, duneBall, places, roundRectDistance,
+  CHEST, ARCH_Z, BILLBOARD_Z, BOOKS, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, LINK_X, LINK_Z, LOGS, NORTH, PROJECT_X, RAMP, RING, ROAD_W,
+  FIRE, SKILL_CRATES, SOUTH, coast, deckHeight, duneBall, places,
 } from "./layout";
 import { seeded } from "./noise";
-import { GRID, type Land } from "./terrain";
+import { flatParts, type Land, meshParts } from "./terrain";
 import { C } from "./palette";
 import { Props } from "./props";
 import { surface, wornPaint } from "./shaders";
@@ -86,7 +87,6 @@ export class World {
     this.padIdle = padMaterial(C.cream);
     this.padActive = padMaterial("#ffd23f");
 
-    this.island();
     this.roads();
     this.dunesAndLogs();
     this.plaza();
@@ -108,6 +108,7 @@ export class World {
       fixed: this.fixed.bind(this), instanced: this.instanced.bind(this),
     };
     plantGreenery(site, this.foliage, this.crowns);
+    buildBridges(site);
     buildWaterfall(site, this.foliage);
     this.brook = new Brook(site);
     this.glowing = new Glowing(site);
@@ -162,52 +163,11 @@ export class World {
 
   // ---- ground
 
-  private island() {
-    // Solid middle for the physics, a little smaller than the land: two boxes and four corner cylinders
-    const [hx, hz, r] = [ISLAND.hx - 6, ISLAND.hz - 6, ISLAND.r - 6];
-    this.fixed(RAPIER.ColliderDesc.cuboid(hx - r, 2, hz), 0, -2, 0);
-    this.fixed(RAPIER.ColliderDesc.cuboid(hx, 2, hz - r), 0, -2, 0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fixed(RAPIER.ColliderDesc.cylinder(2, r), sx * (hx - r), -2, sz * (hz - r));
-
-    // Around it the real coast, down to the sea floor, as a net with two metre holes
-    const cell = 2;
-    const [nx, nz] = [(2 * FLOOR.hx) / cell + 1, (2 * FLOOR.hz) / cell + 1];
-    const points = new Float32Array(nx * nz * 3);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const [x, z] = [i * cell - FLOOR.hx, j * cell - FLOOR.hz];
-      points.set([x, bedHeight(x, z), z], (j * nx + i) * 3);
-    }
-    const index: number[] = [];
-    for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
-      const [x, z] = [(i + 0.5) * cell - FLOOR.hx, (j + 0.5) * cell - FLOOR.hz];
-      if (roundRectDistance(x, z, { hx, hz, r }) < -cell) continue;
-      const k = j * nx + i;
-      index.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1);
-    }
-    this.physics.createCollider(RAPIER.ColliderDesc.trimesh(points, new Uint32Array(index), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8));
-  }
-
-  /** The knolls on the flat middle, as fine as they are drawn */
-  addHills({ position }: Land["shape"]) {
-    const corner = new Map<number, number>();
-    const points: number[] = [];
-    const index: number[] = [];
-    const add = (k: number) => {
-      let id = corner.get(k);
-      if (id === undefined) {
-        corner.set(k, (id = points.length / 3));
-        points.push(position[k * 3], position[k * 3 + 1], position[k * 3 + 2]);
-      }
-      index.push(id);
-    };
-    const { w, h } = GRID;
-    for (let j = 0; j + 1 < h; j++) for (let i = 0; i + 1 < w; i++) {
-      const a = j * w + i;
-      const b = a + w;
-      if (Math.max(position[a * 3 + 1], position[a * 3 + 4], position[b * 3 + 1], position[b * 3 + 4]) < 0.004) continue;
-      for (const k of [a, b, a + 1, b, b + 1, a + 1]) add(k);
-    }
-    this.physics.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(points), new Uint32Array(index), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8));
+  /** The ground as the physics feels it: wide boxes where it is flat, a net of triangles for the rest */
+  addGround(shape: Land["shape"]) {
+    for (const [x, z, hx, hz] of flatParts(shape)) this.fixed(RAPIER.ColliderDesc.cuboid(hx, 2, hz), x, -2, z);
+    const { points, index } = meshParts(shape);
+    this.physics.createCollider(RAPIER.ColliderDesc.trimesh(points, index, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8));
   }
 
   private roads() {
@@ -217,11 +177,11 @@ export class World {
     const count = Math.round(total / 4.2);
     for (let i = 0; i < count; i++) {
       const p = alongRoundRect(RING, (i / count) * total);
-      dash(p.x, p.z, p.angle);
+      if (deckHeight(p.x, p.z) === null) dash(p.x, p.z, p.angle);
     }
     for (let x = -36; x <= 36; x += 4.2) if (Math.abs(x) > CROSS_W / 2 + 1) dash(x, CROSS_Z, 0);
-    for (let z = 16; z < 29; z += 4.2) dash(0, z, Math.PI / 2);
-    for (let z = -13; z > -29; z -= 4.2) dash(0, z, Math.PI / 2);
+    for (let z = 16; z < SOUTH - 5; z += 4.2) if (deckHeight(0, z) === null) dash(0, z, Math.PI / 2);
+    for (let z = -13; z > NORTH + 5; z -= 4.2) dash(0, z, Math.PI / 2);
   }
 
   private dunesAndLogs() {
@@ -388,11 +348,11 @@ export class World {
       while (from < 33) {
         const to = Math.min(33, from + 4 + this.random() * 3);
         const a = Math.max(-33, from);
-        this.ground.add(box(to - a - 0.05, 0.1, 0.5), woods[Math.floor(this.random() * 4)], at((a + to) / 2, (this.random() - 0.5) * 0.02, 38.8 + row * 0.55, (this.random() - 0.5) * 0.004));
+        this.ground.add(box(to - a - 0.05, 0.1, 0.5), woods[Math.floor(this.random() * 4)], at((a + to) / 2, (this.random() - 0.5) * 0.02, LINK_Z - 3.2 + row * 0.55, (this.random() - 0.5) * 0.004));
         from = to;
       }
     }
-    for (const x of [-32.6, -16.3, 0, 16.3, 32.6]) for (const z of [38.6, 50.6]) this.statics.add(cyl(0.2, 0.24, 1.1, 9), C.wood, at(x, 0.3, z));
+    for (const x of [-32.6, -16.3, 0, 16.3, 32.6]) for (const z of [LINK_Z - 3.4, LINK_Z + 8.6]) this.statics.add(cyl(0.2, 0.24, 1.1, 9), C.wood, at(x, 0.3, z));
     links.forEach((link, i) => {
       const x = LINK_X[i];
       const color = LINK_COLORS[link.id];
@@ -436,8 +396,7 @@ export class World {
   }
 
   private education() {
-    const x = -23;
-    const z = 21;
+    const { x, z } = BOOKS;
     // Mortarboard on a pile of books
     const books: [number, number, string, number][] = [[5, 3.6, C.teal, 0.08], [4.5, 3.3, C.pink, -0.1], [4.1, 3.0, C.yellow, 0.05]];
     books.forEach(([w, d, color, turn], i) => {
@@ -583,7 +542,7 @@ export class World {
     cone.add(cyl(0.135, 0.19, 0.2, 12), C.cream, at(0, 0.08, 0));
     const spots: [number, number][] = [
       [39.6, 5], [39.6, 8.5], [48.4, 5], [48.4, 8.5], [39.6, -5], [48.4, -5],
-      [-39.5, 9], [-48.6, 8], [14.5, 20], [14.5, 26], [-3.8, 27], [3.8, 27], [-4, -27], [4, -27],
+      [-39.5, 9], [-48.6, 8], [14.5, RAMP.z - 3], [14.5, RAMP.z + 3], [-3.8, SOUTH - 7], [3.8, SOUTH - 7], [-4, -27], [4, -27],
     ];
     const cones = this.instanced(cone.merged()[0], spots.length);
     spots.forEach(([cx, cz], i) =>
@@ -616,7 +575,7 @@ export class World {
     const count = 18;
     for (let i = 0; i < count; i++) {
       const p = alongRoundRect(track, ((i + 0.5) / count) * total);
-      if (places.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 4.2)) continue;
+      if (coast(p.x, p.z) > -2.5 || places.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 4.2)) continue;
       const inward = p.angle + Math.PI / 2;
       const [ix, iz] = [Math.cos(inward), Math.sin(inward)];
       this.statics.add(cyl(0.09, 0.13, 5, 7), C.ink, at(p.x, 2.5, p.z));

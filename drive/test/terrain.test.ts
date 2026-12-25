@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  BENCHES, BROOK, CHECKPOINTS, COFFEES, CRATES, FALLS, FIRE, freshWater, GLOBE, groundHeight, hills, LANTERNS, LEGACY, levelDistance, LOGS, POND, RING, roadDistance, roundRectDistance, SCANNER, SPAWN,
+  BENCHES, BROOK, CHECKPOINTS, COFFEES, CRATES, FALLS, FIRE, freshWater, GLOBE, groundHeight, hills, LANTERNS, LEGACY, levelDistance, LOGS, LOOKOUT, POND, ringDistance, roadDistance, SCANNER, SPAWN,
   bedHeight, places,
 } from "../src/layout";
-import { AREA, buildField, buildShape, CELL, grassDensity, GRID } from "../src/terrain";
+import { AREA, buildField, buildShape, CELL, flatParts, grassDensity, GRID, meshParts } from "../src/terrain";
 
 const { position, normal, index } = buildShape();
 
@@ -32,14 +32,15 @@ describe("the surface of the island", () => {
 
 describe("the hills", () => {
   const heights: number[] = [];
-  for (let z = -60; z <= 60; z += 1) for (let x = -74; x <= 74; x += 1) heights.push(hills(x, z));
+  const lookout = (x: number, z: number) => Math.hypot(x - LOOKOUT.x, z - LOOKOUT.z) < LOOKOUT.r + 1;
+  for (let z = -76; z <= 76; z += 1) for (let x = -80; x <= 80; x += 1) if (!lookout(x, z)) heights.push(hills(x, z));
 
   it("give the land between the roads a shape, but no walls", () => {
     expect(Math.max(...heights)).toBeGreaterThan(1);
     expect(Math.max(...heights)).toBeLessThan(2.2);
     expect(heights.filter((h) => h > 0.15).length / heights.length).toBeGreaterThan(0.12);
     let steep = 0;
-    for (let z = -60; z <= 60; z += 0.7) for (let x = -74; x <= 74; x += 0.7) steep = Math.max(steep, Math.abs(hills(x + 0.5, z) - hills(x, z)) * 2, Math.abs(hills(x, z + 0.5) - hills(x, z)) * 2);
+    for (let z = -76; z <= 76; z += 0.7) for (let x = -80; x <= 80; x += 0.7) steep = Math.max(steep, Math.abs(hills(x + 0.5, z) - hills(x, z)) * 2, Math.abs(hills(x, z + 0.5) - hills(x, z)) * 2);
     expect(steep).toBeLessThan(1);
   });
 
@@ -74,7 +75,7 @@ describe("the pond and the brook", () => {
   it("flow downhill, off the roads", () => {
     for (let i = 1; i < BROOK.length; i++) expect(BROOK[i][3]).toBeLessThan(BROOK[i - 1][3]);
     for (const [x, z, half] of BROOK) expect(roadDistance(x, z)).toBeGreaterThan(half);
-    expect(roundRectDistance(FALLS.x, FALLS.z, RING)).toBeLessThan(-6);
+    expect(ringDistance(FALLS.x, FALLS.z)).toBeLessThan(-6);
   });
 
   it("have no grass in them", () => {
@@ -95,6 +96,28 @@ describe("the net of the ground", () => {
   });
 });
 
+describe("the ground the physics feels", () => {
+  const flat = flatParts({ position, normal, index });
+  const { points, index: corners } = meshParts({ position, normal, index });
+
+  it("is a few wide boxes where the land is flat, and none of them over water", () => {
+    expect(flat.length).toBeLessThan(200);
+    for (const [x, z, hx, hz] of flat) for (let a = -1; a <= 1; a += 0.25) for (let b = -1; b <= 1; b += 0.25)
+      expect(groundHeight(x + a * hx, z + b * hz), `${x + a * hx}, ${z + b * hz}`).toBeGreaterThan(-0.05);
+  });
+
+  it("has no holes: every spot lies on a box or in the net", () => {
+    const covered = new Set<string>();
+    const mark = (x: number, z: number) => covered.add(`${Math.floor(x / 2)},${Math.floor(z / 2)}`);
+    for (const [x, z, hx, hz] of flat) for (let i = x - hx + 1; i < x + hx; i += 2) for (let j = z - hz + 1; j < z + hz; j += 2) mark(i, j);
+    for (let k = 0; k < corners.length; k += 3) {
+      const middle = (o: number) => (points[corners[k] * 3 + o] + points[corners[k + 1] * 3 + o] + points[corners[k + 2] * 3 + o]) / 3;
+      mark(middle(0), middle(2));
+    }
+    expect(covered.size).toBe(((GRID.w - 1) * (GRID.h - 1)) / 16);
+  });
+});
+
 describe("the grid the shaders read", () => {
   it("holds the same numbers as asking spot by spot", () => {
     const [w, h] = [24, 20];
@@ -103,7 +126,8 @@ describe("the grid the shaders read", () => {
       for (let i = 0; i < w; i++) {
         const x = ((i + 0.5) / w) * 2 * AREA.hx - AREA.hx;
         const z = ((j + 0.5) / h) * 2 * AREA.hz - AREA.hz;
-        expect(field[(j * w + i) * 4]).toBeCloseTo(grassDensity(x, z), 5);
+        // The shore is read from the net, so in between its corners the two differ a little
+        expect(Math.abs(field[(j * w + i) * 4] - grassDensity(x, z)), `${x}, ${z}`).toBeLessThan(0.05);
       }
     }
   });

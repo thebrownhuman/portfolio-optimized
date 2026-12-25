@@ -7,7 +7,7 @@ import { HEAD } from "./shaders";
 
 /** Where the air is thick enough to see it, under trees and over water: [x, z, radius, how thick] */
 export const GLADES: [number, number, number, number][] = [
-  [-27, -21.5, 8, 0.32], [-9.5, -13, 7, 0.75], [25, -19.5, 8, 0.95], [34.5, -6, 8.5, 0.95], [56, -23, 10, 0.95], [61, 32, 10, 0.95], [-52, 27, 10, 0.95], [-50, -22, 10, 0.95],
+  [-27, -21.5, 8, 0.32], [-9.5, -13, 7, 0.75], [25, -19.5, 8, 0.95], [34.5, -6, 8.5, 0.95], [56, -23, 10, 0.95], [62, 17, 10, 0.95], [-21, -58, 10, 0.95], [-50, -22, 10, 0.95],
 ];
 
 /** The way the camera looks while you drive */
