@@ -36,6 +36,8 @@ export const shared = {
   /** 0 to 1, how dark cloud shadows are */
   uClouds: { value: 0.5 },
   uNight: { value: 0 },
+  /** 0 = camera near the ground, 1 = map seen from high above */
+  uAbove: { value: 0 },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunColor: { value: new THREE.Color() },
   /** Light of the small lamps, seen from above */
@@ -48,7 +50,7 @@ export const shared = {
 
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;
-uniform float uTime, uClouds, uNight;
+uniform float uTime, uClouds, uNight, uAbove;
 uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};

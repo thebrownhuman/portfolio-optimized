@@ -1,7 +1,8 @@
 // Everything drawn with HTML: start screen, HUD, place card, map, résumé, touch controls
 import { jobs, links, person, projectUrl, projects, skills } from "./content";
 import type { Input } from "./input";
-import { CROSS_W, CROSS_Z, DUNES, ISLAND, RING, ROAD_W, STREETS, places, type Place } from "./layout";
+import { places, type Place } from "./layout";
+import type { MapLayer } from "./mapView";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -21,8 +22,7 @@ interface Hooks {
   travel: (p: Place) => void;
   actionFor: (p: Place) => PlaceAction | null;
   bestLap: () => number | null;
-  dialog: (open: boolean) => void;
-  carAt: () => { x: number; z: number };
+  dialog: (open: "map" | "resume" | null) => void;
 }
 
 const placeName = (p: Place) => {
@@ -36,10 +36,10 @@ export class UI {
   readonly touch = matchMedia("(pointer: coarse)").matches;
   private toastTimer = 0;
   private action: HTMLElement | null = null;
-  private carDot: SVGElement | null = null;
+  map!: MapLayer;
 
   /** Filled in by the game once it has loaded */
-  hooks: Hooks = { travel() {}, actionFor: () => null, bestLap: () => null, dialog() {}, carAt: () => ({ x: 0, z: 0 }) };
+  hooks: Hooks = { travel() {}, actionFor: () => null, bestLap: () => null, dialog() {} };
 
   constructor() {
     this.buildResume();
@@ -51,22 +51,22 @@ export class UI {
     document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => b.addEventListener("click", () => this.open(b.dataset.open as "map" | "resume")));
     for (const id of ["map", "resume"]) {
       const dialog = $<HTMLDialogElement>(id);
-      dialog.addEventListener("close", () => this.hooks.dialog(false));
+      dialog.addEventListener("close", () => {
+        document.body.classList.remove("mapping");
+        this.hooks.dialog(null);
+      });
       // Click on the backdrop closes
-      dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
+      if (id !== "map") dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
     }
   }
 
   open(id: "map" | "resume") {
     const dialog = $<HTMLDialogElement>(id);
     if (dialog.open) return;
-    if (id === "map" && this.carDot) {
-      const { x, z } = this.hooks.carAt();
-      this.carDot.setAttribute("transform", `translate(${x} ${z})`);
-    }
     dialog.showModal();
     dialog.scrollTop = 0;
-    this.hooks.dialog(true);
+    document.body.classList.toggle("mapping", id === "map");
+    this.hooks.dialog(id);
   }
 
   get dialogOpen() {
@@ -243,65 +243,25 @@ export class UI {
     return el("div", { class: "dialog-head" }, el("h2", { id: `${id}-title` }, title), el("div", { class: "head-actions" }, ...actions, close));
   }
 
+  /** Buttons that float over the island; the game keeps them in place (mapView.ts) */
   private buildMap() {
-    const go = (p: Place) => {
-      $<HTMLDialogElement>("map").close();
-      this.hooks.travel(p);
-    };
-    const groups: [string, Place["kind"][]][] = [
-      ["Career", ["career"]], ["Projects", ["project"]], ["About", ["about", "education", "skills"]],
-      ["Contact", ["contact"]], ["Play", ["bowling", "ramp", "lap"]],
-    ];
-    const list = el("div", { class: "map-list" });
-    for (const [title, kinds] of groups) {
-      const ul = el("ul");
-      for (const p of places.filter((q) => kinds.includes(q.kind))) {
-        const b = el("button", { type: "button" }, placeName(p));
-        b.addEventListener("click", () => go(p));
-        ul.append(el("li", {}, b));
-      }
-      list.append(el("h3", {}, title), ul);
-    }
-    list.append(el("p", { class: "map-foot" }, "Pick a place to jump there."));
-
-    const NS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(NS, "svg");
-    const add = (tag: string, attrs: Record<string, string | number>) => {
-      const node = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-      svg.append(node);
-      return node;
-    };
-    svg.setAttribute("viewBox", `${-ISLAND.hx - 6} ${-ISLAND.hz - 6} ${2 * ISLAND.hx + 12} ${2 * ISLAND.hz + 12}`);
-    // The buttons next to it do the same job for keyboards and screen readers
-    svg.setAttribute("aria-hidden", "true");
-    const rr = (s: typeof ISLAND, attrs: Record<string, string | number>) =>
-      add("rect", { x: -s.hx, y: -s.hz, width: 2 * s.hx, height: 2 * s.hz, rx: s.r, ...attrs });
-    rr(ISLAND, { fill: "#e2915c", stroke: "#f7cf94", "stroke-width": 5 });
-    for (const [x, z, r] of DUNES) add("circle", { cx: x, cy: z, r: r * 0.8, fill: "#eba571" });
-    rr(RING, { fill: "none", stroke: "#574560", "stroke-width": ROAD_W });
-    for (const [x, z, hx, hz] of STREETS) add("rect", { x: x - hx, y: z - hz, width: 2 * hx, height: 2 * hz, fill: "#574560" });
-    const name = add("text", { x: 0, y: -1, "text-anchor": "middle", "font-size": 7.5, "font-weight": 800, fill: "#fff4df" });
-    name.textContent = "SHIVANSH";
-    add("circle", { cx: 0, cy: CROSS_Z, r: CROSS_W / 2, fill: "#574560" });
-    const colors: Partial<Record<Place["kind"], string>> = { career: "#17808a", project: "#ffbe1a", contact: "#ee5a3a" };
-    for (const p of places) {
-      const c = add("circle", { cx: p.x, cy: p.z, r: 2.8, class: "spot", fill: colors[p.kind] ?? "#f4709c", stroke: "#fff4df", "stroke-width": 0.9 });
-      c.addEventListener("click", () => go(p));
-      const title = document.createElementNS(NS, "title");
-      title.textContent = placeName(p);
-      c.append(title);
-    }
-    const labels: [string, number, number, string][] = [["Projects", 0, -48, "middle"], ["Career", -50, -8, "end"], ["Contact", 0, 55, "middle"], ["Play", 57, 31, "middle"]];
-    for (const [label, x, y, anchor] of labels)
-      add("text", { x, y, "text-anchor": anchor, "font-size": 7, "font-weight": 700, fill: "#2d1b33", class: "zone" }).textContent = label;
-    const car = document.createElementNS(NS, "g");
-    car.innerHTML = '<circle r="5" fill="#2d1b33" opacity=".25"/><circle r="2.6" fill="#2d1b33" stroke="#fff4df" stroke-width="1.1"/>';
-    car.style.pointerEvents = "none";
-    svg.append(car);
-    this.carDot = car;
-
-    $("map").append(this.head("map", "Map"), el("div", { class: "dialog-body map-grid" }, svg as unknown as HTMLElement, list));
+    const dialog = $<HTMLDialogElement>("map");
+    const spots = places.map((place) => {
+      const button = el("button", { type: "button", class: `spot ${place.kind}` }, el("span", { class: "gem", "aria-hidden": "true" }), el("span", { class: "name" }, placeName(place)));
+      button.addEventListener("click", () => {
+        this.hooks.travel(place);
+        dialog.close();
+      });
+      return { place, button };
+    });
+    const car = el("div", { class: "you", "aria-hidden": "true" });
+    const back = el("button", { type: "button", class: "chip", autofocus: "" }, "Back to the car");
+    back.addEventListener("click", () => dialog.close());
+    dialog.append(
+      el("h2", { id: "map-title", class: "sr" }, "Map"),
+      ...spots.map((s) => s.button), car,
+      el("div", { class: "map-bar" }, el("p", {}, "Pick a place to go there"), back));
+    this.map = { root: dialog, spots, car };
   }
 
   private buildResume() {

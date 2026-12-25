@@ -1,0 +1,250 @@
+// What happens to the picture after the scene is drawn: shade in the corners (ambient
+// occlusion), glow around lamps, soft edges like a photo of a model, then the final colours.
+import * as THREE from "three";
+import type { Mood } from "./palette";
+
+const LEVELS = 6;
+
+const VERTEX = "varying vec2 vUv; void main() { vUv = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }";
+
+const triangle = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+
+class Pass {
+  private scene = new THREE.Scene();
+  private static camera = new THREE.Camera();
+  readonly uniforms: Record<string, THREE.IUniform>;
+
+  constructor(fragmentShader: string, uniforms: Record<string, THREE.IUniform>, extra: THREE.ShaderMaterialParameters = {}) {
+    this.uniforms = uniforms;
+    const mesh = new THREE.Mesh(triangle, new THREE.ShaderMaterial({
+      vertexShader: VERTEX, fragmentShader: `varying vec2 vUv;\n${fragmentShader}`, uniforms, depthTest: false, depthWrite: false, ...extra,
+    }));
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+  }
+
+  draw(renderer: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) {
+    renderer.setRenderTarget(to);
+    renderer.render(this.scene, Pass.camera);
+  }
+}
+
+const target = (type: THREE.TextureDataType, format: THREE.PixelFormat = THREE.RGBAFormat) =>
+  new THREE.WebGLRenderTarget(1, 1, { type, format, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+
+/** Corners, seams and the ground under things get less light from the sky */
+const SHADE = /* glsl */ `
+uniform sampler2D tDepth;
+uniform vec2 uTan, uSize, uRange;
+uniform float uReach;
+vec3 spot(vec2 uv) {
+  float d = texture2D(tDepth, uv).r;
+  float z = uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x));
+  return vec3((uv * 2. - 1.) * uTan * z, -z);
+}
+void main() {
+  vec3 p = spot(vUv);
+  float z = -p.z;
+  gl_FragColor = vec4(1., z / uRange.y, 0., 1.);
+  float wide = uReach / (z * uTan.y) * .5;
+  if (z > uRange.y * .95 || wide * uSize.y < 1.2) return;
+  // Of the two neighbours on each side, the nearer one belongs to the same surface
+  vec2 px = 1. / uSize;
+  vec3 r = spot(vUv + vec2(px.x, 0.)) - p, l = p - spot(vUv - vec2(px.x, 0.));
+  vec3 u = spot(vUv + vec2(0., px.y)) - p, b = p - spot(vUv - vec2(0., px.y));
+  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
+  float spin = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  float sum = 0.;
+  const float COUNT = 12.;
+  for (float i = 0.; i < COUNT; i++) {
+    float t = (i + .5) / COUNT;
+    float a = spin + t * 6.2832 * 5.;
+    vec3 v = spot(vUv + vec2(cos(a) * uTan.y / uTan.x, sin(a)) * wide * t) - p;
+    float vv = dot(v, v);
+    float f = max(0., uReach * uReach - vv);
+    sum += f * f * f * max(0., (dot(v, n) - .02 - z * .0012) / (vv + .02));
+  }
+  gl_FragColor.r = clamp(1. - sum * 4.2 / (pow(uReach, 5.) * COUNT), 0., 1.);
+}`;
+
+const SMOOTH = /* glsl */ `
+uniform sampler2D tMap;
+uniform vec2 uStep;
+void main() {
+  vec2 c = texture2D(tMap, vUv).rg;
+  float sum = c.r * .2, w = .2;
+  for (float i = -3.; i <= 3.; i++) {
+    if (i == 0.) continue;
+    vec2 s = texture2D(tMap, vUv + uStep * i).rg;
+    float k = (.17 - abs(i) * .025) * max(0., 1. - abs(s.g - c.g) / c.g * 28.);
+    sum += s.r * k;
+    w += k;
+  }
+  gl_FragColor = vec4(sum / w, c.g, 0., 1.);
+}`;
+
+const SHRINK = /* glsl */ `
+uniform sampler2D tMap;
+uniform vec2 uTexel;
+uniform float uThreshold;
+vec3 take(vec2 o) {
+  vec3 c = min(texture2D(tMap, vUv + o * uTexel).rgb, 24.);
+  #ifdef FIRST
+    float l = max(c.r, max(c.g, c.b));
+    c *= max(0., l - uThreshold) / max(l, 1e-4);
+    c /= 1. + l * .12;
+  #endif
+  return c;
+}
+void main() {
+  vec3 c = take(vec2(0.)) * .125;
+  c += (take(vec2(-1., -1.)) + take(vec2(1., -1.)) + take(vec2(-1., 1.)) + take(vec2(1., 1.))) * .125;
+  c += (take(vec2(-2., 0.)) + take(vec2(2., 0.)) + take(vec2(0., -2.)) + take(vec2(0., 2.))) * .0625;
+  c += (take(vec2(-2., -2.)) + take(vec2(2., -2.)) + take(vec2(-2., 2.)) + take(vec2(2., 2.))) * .03125;
+  gl_FragColor = vec4(c, 1.);
+}`;
+
+const GROW = /* glsl */ `
+uniform sampler2D tMap;
+uniform vec2 uTexel;
+void main() {
+  vec3 c = texture2D(tMap, vUv).rgb * 4.;
+  c += (texture2D(tMap, vUv + uTexel * vec2(1., 0.)).rgb + texture2D(tMap, vUv - uTexel * vec2(1., 0.)).rgb
+     + texture2D(tMap, vUv + uTexel * vec2(0., 1.)).rgb + texture2D(tMap, vUv - uTexel * vec2(0., 1.)).rgb) * 2.;
+  c += texture2D(tMap, vUv + uTexel).rgb + texture2D(tMap, vUv - uTexel).rgb
+     + texture2D(tMap, vUv + uTexel * vec2(1., -1.)).rgb + texture2D(tMap, vUv + uTexel * vec2(-1., 1.)).rgb;
+  gl_FragColor = vec4(c / 16., 1.);
+}`;
+
+const FINAL = /* glsl */ `
+uniform sampler2D tScene, tShade, tGlow;
+uniform vec2 uSize;
+uniform float uGlow, uShade, uSoft, uTime;
+uniform vec3 uShadeColor;
+void main() {
+  vec3 c = texture2D(tScene, vUv).rgb;
+  // Blur grows towards the upper and lower edge
+  float y = vUv.y * 2. - 1.;
+  float blur = uSoft * (smoothstep(.42, 1., y) + smoothstep(-.55, -1.05, y)) * uSize.y * .0062;
+  if (blur > .6) {
+    vec3 sum = min(c, 6.);
+    float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+    for (float i = 1.; i < 20.; i++) {
+      float a = i * 2.39996 + turn * .25;
+      sum += min(texture2D(tScene, vUv + vec2(cos(a), sin(a)) * sqrt(i / 19.) * blur / uSize).rgb, 6.);
+    }
+    c = sum / 20.;
+  }
+  float shade = mix(1., texture2D(tShade, vUv).r, uShade);
+  c *= mix(uShadeColor, vec3(1.), shade);
+  c += texture2D(tGlow, vUv).rgb * uGlow;
+  vec2 q = vUv - .5;
+  c *= 1. - smoothstep(.12, .62, dot(q, q)) * .55;
+  gl_FragColor = vec4(c, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  // A last touch of contrast, and noise finer than one step of colour against bands in the sky
+  vec3 o = gl_FragColor.rgb;
+  float l = dot(o, vec3(.299, .587, .114));
+  o = mix(vec3(l), o, 1.06);
+  o = mix(o, o * o * (3. - 2. * o), .16);
+  gl_FragColor.rgb = o + (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+}`;
+
+export class Post {
+  /** Shade in the corners costs the most, so it can be left out */
+  shade = true;
+  private picture: THREE.WebGLRenderTarget;
+  private depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+  private shadeA = target(THREE.HalfFloatType, THREE.RGFormat);
+  private shadeB = target(THREE.HalfFloatType, THREE.RGFormat);
+  private glow = Array.from({ length: LEVELS }, () => target(THREE.HalfFloatType));
+  private white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  private shading: Pass;
+  private smooth: Pass;
+  private first: Pass;
+  private shrink: Pass;
+  private grow: Pass;
+  private final: Pass;
+  private size = new THREE.Vector2();
+
+  constructor(private renderer: THREE.WebGLRenderer, samples: number) {
+    this.white.needsUpdate = true;
+    this.picture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthTexture: this.depth });
+    const v = () => ({ value: new THREE.Vector2() });
+    this.shading = new Pass(SHADE, { tDepth: { value: this.depth }, uTan: v(), uSize: v(), uRange: v(), uReach: { value: 1 } });
+    this.smooth = new Pass(SMOOTH, { tMap: { value: null }, uStep: v() });
+    this.first = new Pass(SHRINK, { tMap: { value: this.picture.texture }, uTexel: v(), uThreshold: { value: 1 } }, { defines: { FIRST: "" } });
+    this.shrink = new Pass(SHRINK, { tMap: { value: null }, uTexel: v(), uThreshold: { value: 0 } });
+    this.grow = new Pass(GROW, { tMap: { value: null }, uTexel: v() }, { blending: THREE.AdditiveBlending });
+    this.final = new Pass(FINAL, {
+      tScene: { value: this.picture.texture }, tShade: { value: this.white }, tGlow: { value: this.glow[0].texture }, uSize: v(),
+      uGlow: { value: 0 }, uShade: { value: 1 }, uSoft: { value: 1 }, uTime: { value: 0 }, uShadeColor: { value: new THREE.Color() },
+    });
+  }
+
+  private fit() {
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (size.equals(this.size)) return;
+    this.size.copy(size);
+    const [w, h] = [size.x, size.y];
+    this.picture.setSize(w, h);
+    const [hw, hh] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+    this.shadeA.setSize(hw, hh);
+    this.shadeB.setSize(hw, hh);
+    this.glow.forEach((t, i) => t.setSize(Math.max(2, Math.ceil(hw / 2 ** i)), Math.max(2, Math.ceil(hh / 2 ** i))));
+    this.shading.uniforms.uSize.value.set(hw, hh);
+    this.final.uniforms.uSize.value.set(w, h);
+  }
+
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, mood: Mood, soft: number, above: number, time: number) {
+    const { renderer } = this;
+    this.fit();
+    renderer.setRenderTarget(this.picture);
+    renderer.render(scene, camera);
+
+    if (this.shade) {
+      const u = this.shading.uniforms;
+      const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      u.uTan.value.set(t * camera.aspect, t);
+      u.uRange.value.set(camera.near, camera.far);
+      u.uReach.value = 1.15 + above * 2.5;
+      this.shading.draw(renderer, this.shadeA);
+      for (const [from, to, x, y] of [[this.shadeA, this.shadeB, 1, 0], [this.shadeB, this.shadeA, 0, 1]] as const) {
+        this.smooth.uniforms.tMap.value = from.texture;
+        this.smooth.uniforms.uStep.value.set(x / from.width, y / from.height);
+        this.smooth.draw(renderer, to);
+      }
+    }
+
+    this.first.uniforms.uTexel.value.set(1 / this.size.x, 1 / this.size.y);
+    this.first.uniforms.uThreshold.value = mood.threshold;
+    this.first.draw(renderer, this.glow[0]);
+    for (let i = 1; i < LEVELS; i++) {
+      const from = this.glow[i - 1];
+      this.shrink.uniforms.tMap.value = from.texture;
+      this.shrink.uniforms.uTexel.value.set(1 / from.width, 1 / from.height);
+      this.shrink.draw(renderer, this.glow[i]);
+    }
+    const clear = renderer.autoClear;
+    renderer.autoClear = false;
+    for (let i = LEVELS - 1; i > 0; i--) {
+      const from = this.glow[i];
+      this.grow.uniforms.tMap.value = from.texture;
+      this.grow.uniforms.uTexel.value.set(1 / from.width, 1 / from.height);
+      this.grow.draw(renderer, this.glow[i - 1]);
+    }
+    renderer.autoClear = clear;
+
+    const f = this.final.uniforms;
+    f.tShade.value = this.shade ? this.shadeA.texture : this.white;
+    f.uGlow.value = mood.glow;
+    f.uSoft.value = soft;
+    f.uTime.value = time % 1;
+    // The shade keeps a little of the sky's colour
+    f.uShadeColor.value.copy(mood.ambient).lerp(BLACK, 0.72);
+    this.final.draw(renderer, null);
+  }
+}
+
+const BLACK = new THREE.Color(0);

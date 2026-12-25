@@ -11,7 +11,9 @@ import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
 import { LapTimer } from "./lap";
 import { CHECKPOINTS, COFFEES, DUNES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
+import { MapView } from "./mapView";
 import { Particles } from "./particles";
+import { Post } from "./post";
 import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
 import { shared } from "./shaders";
@@ -42,10 +44,10 @@ export async function startGame(ui: UI) {
     bestLap: () => lap.best,
     dialog: (open) => {
       input.enabled = playing && !open;
+      map.toggle(open === "map");
       input.held.clear();
       input.aim = null;
     },
-    carAt: () => carPosition,
   };
   ui.pressed("sound", !sounds.muted);
 
@@ -56,6 +58,8 @@ export async function startGame(ui: UI) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  const quality = { post: !ui.touch };
+  renderer.info.autoReset = false;
   let ratio = Math.min(devicePixelRatio, ui.touch ? 1.75 : 1.5);
   renderer.setPixelRatio(ratio);
 
@@ -74,6 +78,8 @@ export async function startGame(ui: UI) {
   scene.add(car.group);
   const particles = new Particles(scene, calm);
   const rig = new CameraRig(canvas, calm);
+  const map = new MapView(ui.map, calm);
+  const post = new Post(renderer, 4);
 
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -478,18 +484,22 @@ export async function startGame(ui: UI) {
     world.update(time, dt, active?.id ?? null);
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
-    environment.update(time, dt, rig.focus);
+    map.update(rig.camera, carPosition, vehicle.heading(), dt);
+    environment.update(time, dt, rig.focus, map.above);
     car.setNight(environment.night);
     world.setNight(environment.night);
     shared.uCar.value.copy(carPosition);
     grass.update(rig.focus, rig.camera.position);
+    grass.mesh.visible = map.above < 0.8;
     for (let i = 0; i < 4; i++) {
       const c = vehicle.contact(i);
       if (c && c.y > -0.7) tracks.wheel(i, c.x, c.z, 1, vehicle.sliding || (wish.brake && Math.abs(vehicle.speed) > 3) ? 1 : 0);
       else tracks.lift(i);
     }
     tracks.render(dt);
-    renderer.render(scene, rig.camera);
+    renderer.info.reset();
+    if (quality.post) post.render(scene, rig.camera, environment.mood, 1, map.above, time);
+    else renderer.render(scene, rig.camera);
   }
 
   /** Weak graphics chip: draw fewer pixels rather than fewer frames */
@@ -538,7 +548,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, quality, map, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
     });
   }
 }

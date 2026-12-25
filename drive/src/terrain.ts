@@ -13,7 +13,7 @@ export function grassDensity(x: number, z: number) {
   const inland = -roundRectDistance(x, z, ISLAND);
   if (inland < 5) return 0;
   const patches = noise.fbm(x / 17 + 40, z / 17 + 40, 4);
-  let d = smoothstep(0.38, 0.56, patches);
+  let d = smoothstep(0.33, 0.49, patches);
   const ragged = (noise.value(x / 1.7, z / 1.7) - 0.5) * 1.6;
   d *= smoothstep(6, 13, inland + ragged * 2);
   d *= smoothstep(0.5, 1.9, roadDistance(x, z) + ragged * 0.6);

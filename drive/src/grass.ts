@@ -51,7 +51,7 @@ export class Grass {
           float near = length(away);
           float pushed = smoothstep(1.75, .7, near) * step(uCar.y, 1.6);
           float flat_ = max(marks.r * .85, pushed * .8);
-          height *= 1. - flat_ * .75;
+          height *= (1. - flat_ * .75) * (1. - smoothstep(.2, .8, uAbove));
           // Broad side roughly to the camera, or half the meadow would be too thin to see
           vec2 toEye = normalize(cameraPosition.xz - root);
           float turn = (r3 - .5) * 1.9;

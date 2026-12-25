@@ -45,7 +45,7 @@ const COLOR = /* glsl */ `
 
   // Meadow soil under the blades
   float green = smoothstep(.12, .55, field.r + (n3.g - .5) * .35);
-  base = mix(base, meadow(p) * (.45 + .35 * n3.r), green * .92);
+  base = mix(base, meadow(p) * mix(.45 + .35 * n3.r, .8 + .45 * n3.r, uAbove), green * .92);
 
   // Wet sand where the waves run up
   float reach = sin(uTime * .55 + n1.r * 9.) * .6;

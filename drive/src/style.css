@@ -91,15 +91,30 @@ dialog::backdrop { background: rgb(45 27 51 / .55); }
 .head-actions { display: flex; gap: 8px; }
 .head-actions .button { min-height: 42px; padding-inline: 16px; font-size: 1rem; }
 
-.map-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-.map-grid svg { width: 100%; height: auto; border-radius: 18px; background: #1d8790; display: block; }
-.map-grid svg .spot { cursor: pointer; transition: r .15s; }
-.map-grid svg .spot:hover { r: 3.6; }
-.map-list h3 { font-size: 1rem; font-weight: 800; color: var(--teal); margin: 0 0 4px; }
-.map-list ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.map-list button { min-height: 38px; padding: 4px 13px 1px; border-radius: 11px; background: var(--sand); font-weight: 600; text-align: left; }
-.map-list button:hover { background: var(--yellow); }
-.map-foot { color: #674c62; }
+/* The map lies over the real island, see mapView.ts */
+#map { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; background: none; box-shadow: none; overflow: hidden; touch-action: none; cursor: grab; }
+#map:active { cursor: grabbing; }
+#map::backdrop { background: none; }
+#map[open] { animation: map-in .5s .75s backwards; }
+@keyframes map-in { from { opacity: 0; } }
+#hud, .hud-left { transition: opacity .3s; }
+.mapping #hud { opacity: 0; }
+.spot, .you { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.spot .gem, .you::before { content: ""; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; }
+.spot .gem { rotate: 45deg; border-radius: 4px; background: #fff; box-shadow: 0 0 0 3px rgb(45 27 51 / .35), 0 5px 12px rgb(20 5 30 / .45); transition: scale .18s, background .18s; }
+.spot .gem::after { content: ""; position: absolute; inset: 5px; border-radius: 2px; background: var(--gem, #f4709c); }
+.spot.career { --gem: #17808a; } .spot.project { --gem: #e39a00; } .spot.contact { --gem: #ee5a3a; }
+.spot::before { content: ""; position: absolute; inset: -22px; border-radius: 50%; }
+.spot .name { position: absolute; left: 0; top: 17px; translate: -50% 0; padding: 3px 10px 0; border-radius: 9px; font-size: .86rem; font-weight: 700; line-height: 1.5; white-space: nowrap; color: #fff; background: rgb(45 27 51 / .62); transition: background .18s, color .18s; }
+.spot:hover, .spot:focus-visible { z-index: 2; outline: 0; }
+.spot:hover .gem, .spot:focus-visible .gem { scale: 1.35; }
+.spot:hover .name, .spot:focus-visible .name { background: var(--yellow); color: var(--ink); }
+.you { pointer-events: none; z-index: 1; }
+.you::before { left: -13px; top: -15px; width: 26px; height: 30px; background: var(--yellow); clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); rotate: var(--turn, 0rad); transform-origin: 50% 55%; }
+.you::after { content: ""; position: absolute; inset: -24px; border-radius: 50%; border: 3px solid var(--yellow); animation: you 1.8s ease-out infinite; }
+@keyframes you { from { scale: .4; opacity: 1; } to { scale: 1.3; opacity: 0; } }
+.map-bar { position: absolute; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 12px; }
+.map-bar p { padding: 7px 16px 4px; border-radius: 13px; background: rgb(45 27 51 / .62); color: #fff; font-weight: 600; }
 
 .cv { max-width: 68ch; }
 .cv h3 { font-size: 1.25rem; font-weight: 800; color: var(--coral); margin: 24px 0 8px; }
@@ -112,7 +127,7 @@ dialog::backdrop { background: rgb(45 27 51 / .55); }
 .cv .projects { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 24px; list-style: none; }
 
 @media (max-width: 720px) {
-  .map-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .spot:not(:hover, :focus-visible) .name { font-size: .68rem; padding-inline: 6px; }
   .dialog-head { padding: 14px 18px 8px; }
   .dialog-body { padding: 0 18px 20px; }
   .dialog-head h2 { font-size: 1.35rem; }

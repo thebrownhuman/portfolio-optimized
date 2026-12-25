@@ -1,6 +1,6 @@
 // Sky, sea, sun and the hours of the day. Every colour that changes with the hour lives in MOODS.
 import * as THREE from "three";
-import { SEA_LEVEL } from "./layout";
+import { ISLAND, SEA_LEVEL } from "./layout";
 import { HOURS, MOODS, type Mood } from "./palette";
 import { HEAD, shared } from "./shaders";
 
@@ -23,7 +23,7 @@ void main() {
   float d = shore(p);
   float depth = max(0., SLOPE * min(d, 24.) + w.y);
   vec3 view = normalize(cameraPosition - w);
-  float away = distance(cameraPosition, w);
+  float away = distance(cameraPosition, w) * (1. - .72 * uAbove);
 
   vec2 slope = (texture2D(uNoise, p * .031 + uTime * vec2(.010, .006)).rg - .5) * 1.1
              + (texture2D(uNoise, p * .083 - uTime * vec2(.013, .017)).gr - .5) * .8
@@ -101,6 +101,7 @@ export class Environment {
   private goal: number | null = null;
   private wasNight = false;
   private fog = new THREE.Fog(0, 80, 260);
+  private half = SHADOW_HALF;
   private direction = new THREE.Vector3();
   private water: THREE.Mesh;
   private light = {
@@ -160,6 +161,22 @@ export class Environment {
     shadow.map = null;
   }
 
+  /** Seen from high above, light and haze must cover the whole island */
+  private reach(above: number) {
+    const half = SHADOW_HALF + (ISLAND.hx + 10 - SHADOW_HALF) * above;
+    if (half === this.half) return;
+    this.half = half;
+    shared.uAbove.value = above;
+    this.fog.near = 80 + above * 400;
+    this.fog.far = 260 + above * 900;
+    const cam = this.sun.shadow.camera;
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.far = 130 + above * 150;
+    cam.updateProjectionMatrix();
+    this.apply();
+  }
+
   /** Mirror image of a real sky, for car paint and glass */
   setReflection(kind: "day" | "night", texture: THREE.Texture) {
     this.reflections[kind] = texture;
@@ -204,7 +221,7 @@ export class Environment {
     this.hemi.color.copy(m.ambient);
     this.hemi.groundColor.copy(m.bounce);
     this.hemi.intensity = m.ambientI;
-    this.direction.copy(m.from).multiplyScalar(62);
+    this.direction.copy(m.from).multiplyScalar(62 + (this.half - SHADOW_HALF) * 1.3);
     shared.uSunDir.value.copy(m.from);
     shared.uSunColor.value.copy(m.sun).multiplyScalar(m.sunI);
     shared.uAmbient.value.copy(m.ambient).lerp(m.bounce, 0.25).multiplyScalar(m.ambientI);
@@ -215,14 +232,15 @@ export class Environment {
   }
 
   /** Returns true while the light is changing */
-  update(time: number, dt: number, focus: THREE.Vector3) {
+  update(time: number, dt: number, focus: THREE.Vector3, above = 0) {
     shared.uTime.value = time;
     this.water.position.y = SEA_LEVEL + Math.sin(time * 0.55) * 0.05;
 
     // Move the shadow area in whole texels, or its edges shimmer while driving
-    const step = (2 * SHADOW_HALF) / this.sun.shadow.mapSize.x;
-    const x = Math.round(focus.x / step) * step;
-    const z = Math.round((focus.z - 7) / step) * step;
+    this.reach(above);
+    const step = (2 * this.half) / this.sun.shadow.mapSize.x;
+    const x = Math.round((focus.x * (1 - above)) / step) * step;
+    const z = Math.round(((focus.z - 7) * (1 - above)) / step) * step;
     this.sun.target.position.set(x, 0, z);
     this.sun.position.set(x, 0, z).add(this.direction);
 
