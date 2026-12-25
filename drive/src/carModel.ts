@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { CarPaint, Kit } from "./carPaint";
 import { Batch, arch, at, blob, box, cyl, loft, rod } from "./geo";
 import { C } from "./palette";
+import { shared } from "./shaders";
 import { SheetMetal } from "./sheetMetal";
 import { canvasTexture, panel, write } from "./text";
 import { WHEELS, WHEEL_RADIUS as R, WHEEL_WIDTH, type Vehicle } from "./vehicle";
@@ -340,7 +341,8 @@ export class CarModel {
   setNight(n: number) {
     this.night = n;
     const working = this.lamps.filter((l) => !l.tail && !l.broken && l.at.y < 1).length / 2;
-    this.spot.intensity = n * 260 * working;
+    // White ground throws most of it back
+    this.spot.intensity = n * 260 * working * (1 - 0.6 * shared.uCover.value);
     (this.beam.material as THREE.MeshBasicMaterial).opacity = n * 0.22 * working;
     this.beam.visible = n > 0.01 && working > 0;
     this.lampMaterial.color.set("#fff1cf").multiplyScalar(0.85 + n * 7);

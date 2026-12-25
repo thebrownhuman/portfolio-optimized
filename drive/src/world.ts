@@ -7,6 +7,7 @@ import { buildButterflies, buildGusts, buildLeaves, buildMotes, buildShafts, typ
 import { Coast } from "./coast";
 import { Crabs } from "./crabs";
 import { Details } from "./details";
+import { SnowGlobe } from "./globe";
 import { buildFire } from "./fire";
 import { buildFlowers } from "./flowers";
 import { Foliage, palmGeometry, palmMaterial } from "./foliage";
@@ -53,6 +54,7 @@ export class World {
   private details: Details;
   private coast: Coast;
   private crabs: Crabs;
+  readonly globe: SnowGlobe;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
   private random = seeded(2026);
@@ -103,6 +105,7 @@ export class World {
     this.details = new Details(site);
     this.coast = new Coast(site);
     this.crabs = new Crabs(site);
+    this.globe = new SnowGlobe(site);
     bakeLamps(this.lights);
 
     this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54), buildGusts(14));
@@ -713,6 +716,7 @@ export class World {
     this.details.update(time, dt, activePad);
     this.coast.update(time, dt, car, camera, splash);
     this.crabs.update(dt, car, carSpeed, dig);
+    this.globe.update(dt);
     for (const c of this.coffees) {
       if (c.taken) continue;
       c.mesh.position.y = c.y + Math.sin(time * 2 + c.x) * 0.14;

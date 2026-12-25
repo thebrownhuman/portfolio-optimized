@@ -4,14 +4,14 @@ import * as THREE from "three";
 import { seeded } from "./noise";
 import { HEAD, shared } from "./shaders";
 
-/** When it rains, as shares of the day: starts, full, still full, over */
+/** When it rains, as shares of the day: starts, full, still full, over. The one at night comes every other night, see snow.ts */
 const SHOWERS = [[0.2, 0.225, 0.3, 0.33], [0.725, 0.745, 0.83, 0.86]];
 
 /** 0 = dry, 1 = pouring */
 export function rainAt(hour: number) {
   const t = hour % 1;
   let most = 0;
-  for (const [a, b, c, d] of SHOWERS) most = Math.max(most, Math.min(THREE.MathUtils.smoothstep(t, a, b), 1 - THREE.MathUtils.smoothstep(t, c, d)));
+  for (const [a, b, c, d] of Math.floor(hour) % 2 ? SHOWERS : SHOWERS.slice(0, 1)) most = Math.max(most, Math.min(THREE.MathUtils.smoothstep(t, a, b), 1 - THREE.MathUtils.smoothstep(t, c, d)));
   return most;
 }
 
@@ -45,7 +45,7 @@ void main() {
   vec3 axis = normalize(fall);
   vec3 side = normalize(cross(axis, cameraPosition - p));
   p += side * position.x * (.013 + .009 * seed.w) - axis * position.y * (.7 + .8 * seed.w);
-  vLight = (uLow * .75 + uAmbient * .35 + lampLight(at) * .35 * smoothstep(7., 1., y)) * step(seed.x * .98 + .01, uRain);
+  vLight = (uLow * .75 + uAmbient * .35 + lampLight(at) * .35 * smoothstep(7., 1., y)) * step(fract(seed.x * 17.3) * .98 + .01, uRain);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
 
@@ -103,11 +103,12 @@ export class Rain {
     for (const { geometry, count } of this.parts) geometry.instanceCount = Math.floor(count * share);
   }
 
-  /** The ground gets wet within seconds and takes its time to dry */
-  update(rain: number, dt: number) {
+  /** The ground gets wet within seconds and takes its time to dry. thaw: water from melting snow */
+  update(rain: number, thaw: number, dt: number) {
     shared.uRain.value = rain;
     const wet = shared.uWet;
-    wet.value = rain > wet.value ? Math.min(rain, wet.value + dt / 7) : Math.max(rain, wet.value - dt / 45);
+    const soak = Math.max(rain, thaw);
+    wet.value = soak > wet.value ? Math.min(soak, wet.value + dt / 7) : Math.max(soak, wet.value - dt / 45);
     this.group.visible = rain > 0.01 && shared.uAbove.value < 0.5;
   }
 }

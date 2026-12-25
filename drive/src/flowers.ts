@@ -77,7 +77,9 @@ export function buildFlowers(clusters: number) {
         float under = smoothstep(1.7, .8, near) * step(uCar.y, 1.6);
         float pressed = max(under * .85, texture2D(uTracks, areaUv(root.xy)).r * .8);
         transformed.xz += (windAt(root.xy) * .38 + off / max(near, .01) * under * .7) * tall * tall * root.z;
-        transformed.y *= 1. - pressed;`],
+        float snowy = snowOn(root.xy);
+        transformed.y *= (1. - pressed) * (1. - snowy * .55);
+        vColor.rgb = mix(vColor.rgb, snowColor(1.), snowy * .6);`],
     ],
     fragment: [
       ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"],

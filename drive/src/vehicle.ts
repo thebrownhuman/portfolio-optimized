@@ -29,6 +29,8 @@ const TOP_SPEED = 14;
 const BOOST_SPEED = 24;
 const REVERSE_SPEED = 7;
 const DT = 1 / 60;
+/** Fresh snow: how much of its hold each end loses, how wide the tail may swing (radians), and how firmly it is caught */
+const SNOW = { front: 0.55, rear: 0.68, power: 0.04, side: 0.7, wide: 0.24, back: 18000, calm: 2700 };
 
 export class Vehicle {
   readonly body: RAPIER.RigidBody;
@@ -37,6 +39,8 @@ export class Vehicle {
   steering = 0;
   grounded = 0;
   sliding = false;
+  /** 0 = dry ground, 1 = fresh snow */
+  slick = 0;
   private controller: RAPIER.DynamicRayCastVehicleController;
   private shell: RAPIER.Collider[];
 
@@ -104,10 +108,11 @@ export class Vehicle {
       const rear = i > 1;
       c.setWheelSteering(i, rear ? 0 : this.steering);
       c.setWheelEngineForce(i, force / 4);
-      c.setWheelBrake(i, input.brake ? (rear ? 18 : 5) : brake);
-      // Hand brake lets the tail slide out
-      c.setWheelFrictionSlip(i, input.brake && rear ? 1.0 : 2.6);
-      c.setWheelSideFrictionStiffness(i, input.brake && rear ? 0.35 : 0.9);
+      c.setWheelBrake(i, (input.brake ? (rear ? 18 : 5) : brake) * (1 - 0.5 * this.slick));
+      // Hand brake lets the tail slide out. In snow it wanders by itself, and more so under power
+      const loose = this.slick * (rear ? SNOW.rear + SNOW.power * Math.abs(input.throttle) : SNOW.front);
+      c.setWheelFrictionSlip(i, (input.brake && rear ? 1.0 : 2.6) * (1 - loose));
+      c.setWheelSideFrictionStiffness(i, (input.brake && rear ? 0.35 : 0.9) * (1 - SNOW.side * loose));
     }
     c.updateVehicle(DT, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, undefined, (col) => col.parent()?.handle !== this.body.handle);
 
@@ -122,6 +127,13 @@ export class Vehicle {
     this.speed = lv.x * fx + lv.y * fy + lv.z * fz;
     const side = Math.hypot(lv.x, lv.z) ** 2 - (lv.x * fx + lv.z * fz) ** 2;
     this.sliding = this.grounded > 1 && side > 6;
+
+    // A good driver steers against a slide before it becomes a spin
+    if (this.slick > 0 && this.grounded > 1 && this.speed > 3) {
+      const drift = Math.asin(Math.max(-1, Math.min(1, (lv.x * fz - lv.z * fx) / Math.hypot(lv.x, lv.z))));
+      const over = drift - Math.max(-SNOW.wide, Math.min(SNOW.wide, drift));
+      if (over) this.body.applyTorqueImpulse({ x: 0, y: this.slick * (over * SNOW.back - this.body.angvel().y * SNOW.calm) * DT, z: 0 }, true);
+    }
   }
 
   /** Heading in radians: 0 = south (+z), PI / 2 = east (+x) */

@@ -35,6 +35,7 @@ On a phone there is a stick and buttons. A gamepad works too.
 - `src/mapView.ts`: the map, which is the live island seen from above.
 - `src/ground.ts`, `src/grass.ts`, `src/foliage.ts`, `src/flowers.ts`, `src/details.ts`: what grows and lies on the island.
 - `src/environment.ts`, `src/rain.ts`, `src/lamps.ts`, `src/palette.ts`: sun, sky, sea, showers, lamps and the colours for each hour.
+- `src/snow.ts`, `src/globe.ts`: snowfall, how it settles and melts, and the snow globe that starts it. What snow looks like on things is `snowOn` in `src/shaders.ts`.
 - `src/storm.ts`, `src/whirl.ts`, `src/air.ts`, `src/fire.ts`: thunder, the whirlwind, wind and sun rays, the camp fire.
 - `src/coast.ts`: lighthouse, wreck, treasure islet, boats and dolphins. `src/crabs.ts`: the crabs on the beach.
 - `src/lap.ts`, `src/ghost.ts`: the lap timer, and your best lap driven again as a ghost.

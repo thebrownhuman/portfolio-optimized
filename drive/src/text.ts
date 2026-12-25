@@ -3,6 +3,7 @@ import * as THREE from "three";
 import data from "./glyphs.json";
 import { icons, type IconName } from "./icons";
 import { C } from "./palette";
+import { CLOUD_LIGHT, patch } from "./shaders";
 
 const glyphs = data.glyphs as Record<string, { advance: number; commands: (string | number)[][] }>;
 const CAP = 0.617; // Baloo 2 capital height in em
@@ -89,7 +90,11 @@ export function setSignGlow(night: number) {
 export function decal(width: number, depth: number, texture: THREE.Texture, y = 0.045) {
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 })
+    patch(new THREE.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }), "decal", {
+      head: "varying vec2 vGround;\n",
+      vertex: [["#include <begin_vertex>", "#include <begin_vertex>\nvGround = (modelMatrix * vec4(position, 1.)).xz;"]],
+      fragment: [["#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.a *= 1. - snowOn(vGround) * (1. - texture2D(uTracks, areaUv(vGround)).r * .7);"], CLOUD_LIGHT],
+    })
   );
   mesh.position.y = y;
   mesh.renderOrder = 1;

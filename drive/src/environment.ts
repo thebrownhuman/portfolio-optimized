@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { ISLAND, SEA_LEVEL } from "./layout";
 import { HOURS, MOODS, type Mood } from "./palette";
 import { rainAt, rainbowAt } from "./rain";
+import { snowAt } from "./snow";
 import { HEAD, shared } from "./shaders";
 
 /** Seconds for one whole day */
@@ -13,6 +14,10 @@ const SHADOW_HALF = 38;
 
 const GREY = new THREE.Color();
 const NIGHT_GREY = new THREE.Color("#45467c");
+const SNOW_GREY = new THREE.Color("#c3c8dd");
+const SNOW_NIGHT = new THREE.Color("#4b5299");
+/** What a white island throws back at the sky */
+const SNOW_BOUNCE = new THREE.Color("#c9d3ff");
 const FLASH = new THREE.Color("#c3d2ff");
 
 const SKY_LIGHT = /* glsl */ `
@@ -93,7 +98,7 @@ void main() {
     // Flat cloud layer seen from below, with a lit edge
     vec2 q = n.xz / (n.y + .12);
     float a = texture2D(uNoise, q * .055 + uTime * .0006).r * .7 + texture2D(uNoise, q * .17 + uTime * .0011).r * .3;
-    float cover = smoothstep(.50 - .3 * uRain, .72 - .1 * uRain, a) * smoothstep(.015, .14, n.y) * (.75 - .5 * uNight);
+    float cover = smoothstep(.50 - .3 * max(uRain, uSnow), .72 - .1 * max(uRain, uSnow), a) * smoothstep(.015, .14, n.y) * (.75 - .5 * uNight);
     col = mix(col, mix(uLow * 1.12, vec3(1., .97, .93) * (1. - uNight * .85) * 1.1, smoothstep(.5, .85, a)), cover);
   }
   if (uBow > .0) {
@@ -103,7 +108,7 @@ void main() {
   }
   vec2 g = vec2(atan(n.x, n.z) * 70., n.y * 110.);
   float star = step(.988, random(floor(g))) * smoothstep(.5, .1, length(fract(g) - .5));
-  col += star * uNight * (1. - uRain) * smoothstep(.03, .25, n.y) * 1.6 * (.6 + .4 * sin(uTime * 2. + g.x));
+  col += star * uNight * (1. - max(uRain, uSnow)) * smoothstep(.03, .25, n.y) * 1.6 * (.6 + .4 * sin(uTime * 2. + g.x));
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -120,6 +125,10 @@ export class Environment {
   night = 0;
   /** 0 = dry, 1 = pouring */
   rain = 0;
+  /** 0 = clear, 1 = thick flakes */
+  snow = 0;
+  /** Snow on top of what the hour brings, 0 to 1. Rain turns into snow then */
+  extraSnow = 0;
   /** Lightning lights up everything, 0 to 1 */
   flash = 0;
   /** Called when day turns into night or back */
@@ -237,7 +246,8 @@ export class Environment {
       else (m[key as "sunI"] as number) = THREE.MathUtils.lerp(p as number, q as number, k);
     }
     // A shower: grey sky, little sun, haze close by
-    const rain = (this.rain = rainAt(t));
+    const rain = (this.rain = rainAt(this.hour) * (1 - this.extraSnow));
+    const snow = (this.snow = Math.max(snowAt(this.hour), this.extraSnow));
     if (rain > 0) {
       GREY.set("#8f93ad").lerp(NIGHT_GREY, m.lamps);
       m.low.lerp(GREY, 0.62 * rain);
@@ -248,7 +258,18 @@ export class Environment {
       m.reflect *= 1 + 0.35 * rain;
       m.clouds *= 1 - 0.6 * rain;
     }
-    this.light.uBow.value = rainbowAt(t) * (1 - m.lamps);
+    if (snow > 0) {
+      GREY.copy(SNOW_GREY).lerp(SNOW_NIGHT, m.lamps);
+      m.low.lerp(GREY, 0.7 * snow);
+      m.high.lerp(GREY.multiplyScalar(0.72), 0.6 * snow);
+      m.deep.lerp(GREY.multiplyScalar(0.5), 0.25 * snow);
+      m.sunI *= 1 - (0.45 - 0.25 * m.lamps) * snow;
+      m.clouds *= 1 - 0.7 * snow;
+    }
+    const cover = shared.uCover.value;
+    m.bounce.lerp(SNOW_BOUNCE, 0.7 * cover);
+    m.ambientI *= 1 + 0.12 * cover;
+    this.light.uBow.value = rainbowAt(t) * (1 - m.lamps) * (1 - snow);
     // Lightning: for a moment everything is pale blue
     if (this.flash > 0) {
       m.low.lerp(FLASH, 0.5 * this.flash);
@@ -257,8 +278,8 @@ export class Environment {
       m.ambientI += 2.4 * this.flash;
       m.reflect += 0.6 * this.flash;
     }
-    this.fog.near = (80 - 40 * rain) * (1 - this.above) + 480 * this.above;
-    this.fog.far = (260 - 80 * rain) * (1 - this.above) + 1160 * this.above;
+    this.fog.near = (80 - 40 * Math.max(rain, snow)) * (1 - this.above) + 480 * this.above;
+    this.fog.far = (260 - 80 * rain - 120 * snow) * (1 - this.above) + 1160 * this.above;
     this.fog.color.copy(m.low);
     shared.uLow.value.copy(m.low);
     shared.uHigh.value.copy(m.high);

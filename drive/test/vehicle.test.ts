@@ -106,6 +106,35 @@ describe("off-roader", () => {
     expect(car.body.translation().z).toBeGreaterThan(40);
   });
 
+  it("swings its tail in snow without spinning, and needs more room to stop", () => {
+    const drift = () => {
+      const { x, z } = car.body.linvel();
+      const a = Math.atan2(x, z) - car.heading();
+      return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    };
+    const [dry, snow] = [0, 1].map((slick) => {
+      car.slick = slick;
+      car.place(0, 0, 0);
+      run(1);
+      run(2, { throttle: 1 });
+      let widest = 0;
+      run(4, { throttle: 0.7, steer: 1 }, () => (widest = Math.max(widest, drift())));
+      run(1.5, { throttle: 0.7 });
+      expect(drift()).toBeLessThan(0.05);
+      car.place(0, 0, 0);
+      run(1);
+      run(2, { throttle: 1 });
+      const from = car.body.translation().z;
+      run(4, { brake: true });
+      expect(Math.abs(car.speed)).toBeLessThan(0.3);
+      return { widest, stop: car.body.translation().z - from };
+    });
+    expect(dry.widest).toBeLessThan(0.12);
+    expect(snow.widest).toBeGreaterThan(0.2);
+    expect(snow.widest).toBeLessThan(0.45);
+    expect(snow.stop).toBeGreaterThan(dry.stop * 1.1);
+  });
+
   it("crosses logs", () => {
     for (let i = 0; i < 4; i++) {
       const log = RAPIER.ColliderDesc.capsule(3, 0.32).setTranslation(0, 0, 10 + i * 3.5);

@@ -12,12 +12,13 @@ import { Input, type Action } from "./input";
 import { GhostCar, LapTape } from "./ghost";
 import { LapTimer } from "./lap";
 import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
-import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, LIGHTHOUSE, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { Post } from "./post";
 import { LEVELS, Pace, startLevel } from "./quality";
 import { Rain } from "./rain";
+import { Snow } from "./snow";
 import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
 import { shared } from "./shaders";
@@ -89,10 +90,11 @@ export async function startGame(ui: UI) {
   const world = new World(physics, 90);
   const grass = new Grass(ui.touch ? 40_000 : 190_000);
   const rain = new Rain(6500, 1600);
+  const snow = new Snow(9000);
   const storm = new Storm(sounds, calm);
   const whirl = new Whirl();
   const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
-  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh, whirl.group, ghost.group);
+  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, snow.mesh, storm.mesh, whirl.group, ghost.group);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   car.paint.spray(paint.hex, paint.metal);
@@ -115,6 +117,7 @@ export async function startGame(ui: UI) {
     environment.setShadowSize(shadow);
     grass.setShare(share);
     rain.setShare(share);
+    snow.setShare(share);
     post.shade = shade;
     resize();
   }
@@ -374,6 +377,7 @@ export async function startGame(ui: UI) {
     prevP.copy(vehicle.body.translation());
     prevQ.copy(vehicle.body.rotation());
     const wish = input.read(vehicle.heading(), vehicle.speed);
+    vehicle.slick = shared.uCover.value;
     vehicle.update(wish);
     if (playing && whirl.carry(vehicle.body, 3.4, STEP) > 0.3) note("whirl");
     // Nobody sees what it throws about far away
@@ -393,6 +397,12 @@ export async function startGame(ui: UI) {
     push.set(v.x - prevV.x, v.y - prevV.y, v.z - prevV.z);
     const jolt = push.length();
     const touches = vehicle.touches();
+    if (playing && touches.some((t) => Math.hypot(t.x - GLOBE.x, t.z - GLOBE.z) < 1.9) && world.globe.bump()) {
+      snow.start();
+      sounds.bells();
+      ui.toast("Let it snow!", 3000);
+      note("snow");
+    }
     if (touches.length && jolt > 2.4) smash(touches, jolt);
     else if (jolt > 2.6) {
       sounds.hit("thud", Math.min(1, jolt / 12));
@@ -504,7 +514,8 @@ export async function startGame(ui: UI) {
   function trail(dt: number, boost: boolean) {
     if (vehicle.grounded < 2) return;
     const v = Math.abs(vehicle.speed);
-    const offRoad = !onRoad(carPosition.x, carPosition.z);
+    const white = shared.uCover.value > 0.5;
+    const offRoad = white || !onRoad(carPosition.x, carPosition.z);
     const rate = (vehicle.sliding ? 40 : 0) + (offRoad && v > 3 ? v * 1.5 : 0) + (boost && v > 4 ? 16 : 0);
     dustDue += rate * dt;
     const h = vehicle.heading();
@@ -513,7 +524,7 @@ export async function startGame(ui: UI) {
       const side = Math.random() < 0.5 ? 0.78 : -0.78;
       particles.dust(
         carPosition.x + Math.cos(h) * side - Math.sin(h) * 1.2, carPosition.y - RIDE_HEIGHT + 0.12, carPosition.z - Math.sin(h) * side - Math.cos(h) * 1.2,
-        offRoad ? "#d9a47a" : "#a79bab"
+        white ? "#e6ecff" : offRoad ? "#d9a47a" : "#a79bab"
       );
     }
   }
@@ -543,7 +554,8 @@ export async function startGame(ui: UI) {
       wading = true;
       if (Math.random() < speed * dt * 9) particles.spray(c.x, -0.7, c.z, v.x, v.z, 0.4 + speed * 0.07);
     }
-    car.paint.drive(vehicle.grounded && !onRoad(carPosition.x, carPosition.z) ? speed * dt : 0, wading, dt);
+    car.paint.drive(vehicle.grounded && !onRoad(carPosition.x, carPosition.z) ? speed * dt * (1 - shared.uCover.value) : 0, wading, dt);
+    car.paint.snow(environment.snow, speed, dt);
     car.paint.reflect(scene.environment, scene.environmentIntensity * 1.9);
   }
 
@@ -578,7 +590,7 @@ export async function startGame(ui: UI) {
     weather(dt);
     particles.update(dt);
     world.update(time, dt, active?.id ?? null, carPosition, Math.hypot(v.x, v.z), rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power), dig);
-    sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
+    sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding && shared.uCover.value < 0.5, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
     map.update(rig.camera, carPosition, vehicle.heading(), dt);
     const bolt = storm.update(dt, playing ? environment.rain : 0, carPosition, rig.yaw);
@@ -588,13 +600,15 @@ export async function startGame(ui: UI) {
     const off = Math.hypot(wx - carPosition.x, wz - carPosition.z);
     if (whirl.update(dt, environment.rain) && off < 50) particles.splash(wx + (Math.random() - 0.5) * 3, wz + (Math.random() - 0.5) * 3, 0.5);
     sounds.gale(whirl.power * Math.max(0, 1 - off / 32));
+    environment.extraSnow = snow.extra;
     environment.update(time, dt, rig.focus, map.above);
-    rain.update(environment.rain, dt);
+    const thaw = snow.update(environment.snow, environment.night, dt);
+    rain.update(environment.rain, thaw, dt);
     sounds.rain(environment.rain);
     sounds.around(
       THREE.MathUtils.smoothstep(coast(carPosition.x, carPosition.z), -26, -2),
       Math.max(0, 1 - Math.hypot(FIRE.x - carPosition.x, FIRE.z - carPosition.z) / 13),
-      environment.night, environment.rain, dt,
+      environment.night, Math.max(environment.rain, environment.snow, shared.uCover.value), dt,
     );
     car.setNight(environment.night);
     world.setNight(environment.night);
@@ -603,7 +617,7 @@ export async function startGame(ui: UI) {
     grass.mesh.visible = map.above < 0.8;
     for (let i = 0; i < 4; i++) {
       const c = vehicle.contact(i);
-      if (c && c.y > -0.7) tracks.wheel(i, c.x, c.z, 1, vehicle.sliding || (wish.brake && Math.abs(vehicle.speed) > 3) ? 1 : 0);
+      if (c && c.y > -0.7) tracks.wheel(i, c.x, c.z, 1, shared.uCover.value < 0.5 && (vehicle.sliding || (wish.brake && Math.abs(vehicle.speed) > 3)) ? 1 : 0);
       else tracks.lift(i);
     }
     tracks.render(dt);
@@ -658,7 +672,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, storm, whirl, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, snow, storm, whirl, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

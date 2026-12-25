@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { jobs, links, projects } from "../src/content";
-import { CHECKPOINTS, COFFEES, DUNES, LANDS, PIER, SPAWN, STREETS, coast, groundHeight, nearestRoad, onRing, onRoad, places } from "../src/layout";
+import { CHECKPOINTS, COFFEES, DUNES, GLOBE, LANDS, PIER, SPAWN, STREETS, coast, groundHeight, nearestRoad, onRing, onRoad, places } from "../src/layout";
 
 describe("layout", () => {
   it("has one place for every job, project and link", () => {
@@ -28,6 +28,12 @@ describe("layout", () => {
 });
 
 describe("dunes and logs", () => {
+  it("keeps the snow globe clear of roads and places", () => {
+    expect(onRoad(GLOBE.x, GLOBE.z)).toBe(false);
+    expect(nearestRoad(GLOBE.x, GLOBE.z)).toSatisfy((r: { x: number; z: number }) => Math.hypot(r.x - GLOBE.x, r.z - GLOBE.z) > 2.5);
+    for (const p of places) expect(Math.hypot(p.x - GLOBE.x, p.z - GLOBE.z)).toBeGreaterThan(6);
+  });
+
   it("never bury a place or block a road", () => {
     for (const [x, z, r] of DUNES) {
       expect(coast(x, z), `${x},${z}`).toBeLessThan(-r * 0.5);

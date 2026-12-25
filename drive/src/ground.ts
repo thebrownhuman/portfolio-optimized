@@ -112,6 +112,22 @@ const COLOR = /* glsl */ `
     relief = mix(relief, 0., pool);
     if (pool > .01 && uRain > .01) rings = rainRings(p) * pool;
   }
+
+  // Snow lies in soft heaps. Wheels press it down to a grey crust, and push up a rim beside them
+  float snow = snowOn(p) * smoothstep(.4, -1.6, coast + (n2.r - .5) * 1.6 + reach * .5);
+  if (snow > .0) {
+    float cut = smoothstep(.25, .75, groove);
+    float rim = smoothstep(.03, .22, groove) * (1. - cut);
+    snow *= 1. - cut * mix(.55, .8, n3.g);
+    // Ploughed once this morning: a thin, streaky layer on the road and a bank along its edges
+    float ploughed = smoothstep(.12, -.35, road);
+    float bank = smoothstep(.75, .3, abs(road - .35)) * (1. - cut);
+    snow *= 1. - ploughed * mix(.12, .85, smoothstep(.34, .72, n2.r * .7 + n3.g * .3));
+    base = mix(base, mix(snowColor(n3.r * .6 + n4.a * .4) * (1. - .22 * ploughed), vec3(.40, .45, .54), cut), smoothstep(.05, .6, snow));
+    rough = mix(rough, .72, snow);
+    relief = mix(relief, .1 - ploughed * .06 + bank * .13 + n2.r * .16 + n3.r * .022 + n4.a * .004 - cut * .09 + rim * .05, snow);
+    pool *= 1. - snow;
+  }
   diffuseColor.rgb = base;
 `;
 
@@ -131,6 +147,13 @@ export function buildGround(cell: number) {
       ["#include <normal_fragment_maps>", "normal = bumped(-vViewPosition, normal, relief);"],
       CLOUD_LIGHT,
       ["#include <opaque_fragment>", `
+        if (snow > .2) {
+          // Single crystals catch the sun, others when you move on
+          vec2 g = p * 17.;
+          float spark = random(floor(g));
+          float turned = fract(spark * 57. + dot(normalize(cameraPosition - vec3(p.x, vHigh, p.y)), vec3(9., 5., 7.)));
+          outgoingLight += reflectedLight.directDiffuse * step(.965, spark) * smoothstep(.86, 1., turned) * smoothstep(.5, .15, length(fract(g) - .5)) * 9. * snow * (1. - uAbove);
+        }
         if (pool > .0) {
           // The sky and nearby lamps in a puddle
           vec3 eye = normalize(cameraPosition - vec3(p.x, vHigh, p.y));

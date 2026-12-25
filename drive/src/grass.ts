@@ -51,7 +51,9 @@ export class Grass {
           float near = length(away);
           float pushed = smoothstep(1.75, .7, near) * step(uCar.y, 1.6);
           float flat_ = max(marks.r * .85, pushed * .8);
-          height *= (1. - flat_ * .75) * (1. - smoothstep(.2, .8, uAbove));
+          float snowy = snowOn(root);
+          // Most blades are buried, dry yellow tips of the others look out
+          height *= (1. - snowy * mix(.35, 1., step(.4, fract(r1 * 7.7)))) * (1. - flat_ * .75) * (1. - smoothstep(.2, .8, uAbove));
           // Broad side roughly to the camera, or half the meadow would be too thin to see
           vec2 toEye = normalize(cameraPosition.xz - root);
           float turn = (r3 - .5) * 1.9;
@@ -67,6 +69,7 @@ export class Grass {
           }
           vec3 tint = meadow(root) * (.8 + .5 * r3);
           vBlade = corner < 1.5 ? tint * .42 : tint * 1.55;
+          vBlade = mix(vBlade, mix(vec3(.66, .55, .33), snowColor(1.), corner < 1.5 ? .8 : r2 * .7), snowy * .92);
           vBlade *= 1. - .3 * marks.r;`],
       ],
       fragment: [

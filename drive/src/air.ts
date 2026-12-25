@@ -98,7 +98,7 @@ export function buildShafts(count: number) {
         vec2 rim = abs(at - uCar.xz) / box;
         float damp = clamp(mix(.30, 1., smoothstep(.8, .45, uSunDir.y)) + uWet * .7, 0., 1.);
         float open = smoothstep(.6, 1., cloudShade(at)) * smoothstep(.5, .38, max(rim.x, rim.y));
-        vGlow = uSunColor * vec3(1., .84, .58) * .13 * damp * open * (.5 + seed.w * .5) * (1. - uNight) * (1. - uRain) * (1. - uAbove) * (.75 + .25 * sin(uTime * .4 + seed.z * 30.));
+        vGlow = uSunColor * vec3(1., .84, .58) * .13 * damp * open * (.5 + seed.w * .5) * (1. - uNight) * (1. - max(uRain, uSnow)) * (1. - uAbove) * (.75 + .25 * sin(uTime * .4 + seed.z * 30.));
         vec3 foot = vec3(at.x, -.5, at.y);
         vec3 side = normalize(cross(uSunDir, cameraPosition - foot));
         vec3 p = foot + uSunDir * position.y * (17. + seed.z * 9.) + side * position.x * (.35 + seed.w * 1.1) * (1. + .35 * (1. - position.y));
@@ -163,7 +163,7 @@ export function buildGusts(count: number) {
         vAlong = position.x; vAcross = position.y;
         vec3 p = along(position.x, loop, k) + vec3(at.x, 0., at.y);
         vec3 ahead = along(position.x + .01, loop, k) + vec3(at.x, 0., at.y) - p;
-        vShow = smoothstep(.5, .4, max(rim.x, rim.y)) * (1. - uRain) * (1. - uAbove) * mix(.75, .15, uNight);
+        vShow = smoothstep(.5, .4, max(rim.x, rim.y)) * (1. - max(uRain, uSnow)) * (1. - uAbove) * mix(.75, .15, uNight);
         p += normalize(cross(ahead, cameraPosition - p)) * position.y * .085 * (.35 + .65 * sin(3.1416 * position.x));
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
@@ -206,7 +206,7 @@ export function buildMotes(count: number) {
         vec2 rim = abs(at - middle) / box;
         float show = smoothstep(.5, .4, max(rim.x, rim.y));
         float blink = pow(.5 + .5 * sin(uTime * (1.1 + seed.w * 1.4) + seed.x * 60.), 3.);
-        vGlow = mix(vec3(1., .82, .5) * .07 * cloudShade(at), vec3(3.4, 3.1, .55) * (1. - uRain * .85) * blink * (.25 + green), uNight) * show;
+        vGlow = mix(vec3(1., .82, .5) * .07 * cloudShade(at), vec3(3.4, 3.1, .55) * (1. - max(max(uRain, uSnow), uCover) * .9) * blink * (.25 + green), uNight) * show;
         vec4 p = viewMatrix * vec4(at.x, y, at.y, 1.);
         p.xy += position.xy * mix(.022, .085, uNight) * (.7 + seed.w * .6);
         gl_Position = projectionMatrix * p;
@@ -248,7 +248,7 @@ export function buildButterflies(count: number) {
         home += box * floor((uCar.xz - home) / box + .5);
         vec2 at = home + path(seed.xy, t), next = home + path(seed.xy, t + .1);
         vec2 rim = abs(home - uCar.xz) / box;
-        float show = smoothstep(.5, .4, max(rim.x, rim.y)) * smoothstep(.25, .6, texture2D(uField, areaUv(home)).r) * (1. - smoothstep(.1, .4, uNight)) * (1. - smoothstep(.1, .4, uRain));
+        float show = smoothstep(.5, .4, max(rim.x, rim.y)) * smoothstep(.25, .6, texture2D(uField, areaUv(home)).r) * (1. - smoothstep(.1, .4, uNight)) * (1. - smoothstep(.1, .4, max(uRain, max(uSnow, uCover))));
         // They flap in bursts and glide in between
         float flap = sin(uTime * 21. + seed.z * 60.) * mix(.25, 1., smoothstep(-.3, .3, sin(t * 1.7))) * 1.05 + .35;
         vec2 way = normalize(next - at + 1e-4), side = vec2(way.y, -way.x);

@@ -112,7 +112,7 @@ export function pathDistance(x: number, z: number) {
 /** Places kept free of grass: [x, z, half width x, half depth z] */
 export const BARE: [number, number, number, number][] = [
   [23, 23, 16, 3.4], [57, 2, 4.4, 24], [66, 1, 3.6, 8], [0, 44.5, 34, 7], [-16, -7.8, 2.2, 2.2], [23, -12, 6, 2.6], [-31, -10, 2.4, 2.6],
-  [-13, 3.4, 3.4, 2.4],
+  [-13, 3.4, 3.4, 2.4], [-7, 18.5, 2.4, 2.4],
 ];
 
 export const SPAWN = { x: -1.5, z: CROSS_Z, heading: Math.PI / 2 };
@@ -184,6 +184,9 @@ export const LIGHTHOUSE = { x: LANDS[0][0] + 1, z: LANDS[0][1] - 1 };
 
 /** Camp fire next to the tent */
 export const FIRE = { x: -16, z: -7.8 };
+
+/** Snow globe, in sight of where the car starts */
+export const GLOBE = { x: -7, z: 18.5 };
 
 /** Old ship on the south-east beach */
 export const WRECK = { x: 73, z: 47, turn: 0.9 };

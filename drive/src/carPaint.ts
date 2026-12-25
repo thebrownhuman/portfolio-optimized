@@ -52,21 +52,24 @@ export class CarPaint {
   /** 0 = washed, 1 = after a day in the dunes */
   private mud = { value: 0 };
   private wet = { value: 0 };
+  /** How much snow lies on it */
+  private white = { value: 0 };
   private body = { value: new THREE.Color(C.yellow) };
   private metal = { value: FINISH.paint[1] as number };
 
   constructor() {
     this.material = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04, roughness: 1, metalness: 1 }), "car", {
-      uniforms: { uMud: this.mud, uDamp: this.wet, uBody: this.body, uBodyMetal: this.metal },
-      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear; varying vec2 vGround;\n",
+      uniforms: { uMud: this.mud, uDamp: this.wet, uWhite: this.white, uBody: this.body, uBodyMetal: this.metal },
+      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear, vTop; varying vec2 vGround;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec3 finish; attribute float wear;"],
         ["#include <begin_vertex>", `#include <begin_vertex>
           vSpot = position; vFinish = finish; vWear = wear;
-          vGround = (modelMatrix * vec4(position, 1.)).xz;`],
+          vGround = (modelMatrix * vec4(position, 1.)).xz;
+          vTop = normalize(mat3(modelMatrix) * normal).y;`],
       ],
       fragment: [
-        ["#include <common>", "#include <common>\nuniform float uMud, uDamp, uBodyMetal;\nuniform vec3 uBody;\nvec3 finishNow;"],
+        ["#include <common>", "#include <common>\nuniform float uMud, uDamp, uBodyMetal, uWhite;\nuniform vec3 uBody;\nvec3 finishNow;"],
         ["#include <roughnessmap_fragment>", `
           finishNow = vFinish;
           {
@@ -94,6 +97,11 @@ export class CarPaint {
             finishNow = mix(mix(finishNow, vec3(.8, 0., .1), film), vec3(.95, 0., 0.), mud);
             finishNow.x = mix(finishNow.x, finishNow.x * .35, uDamp);
             diffuseColor.rgb *= 1. - uDamp * .25 * finishNow.x;
+            vec2 above = vSpot.xz;
+            float flakes = texture2D(uNoise, above * .55).r * .6 + texture2D(uNoise, above * 2.3).g * .4;
+            float lies = smoothstep(.9 - uWhite * .75, 1.02 - uWhite * .75, flakes) * smoothstep(.55, .85, vTop + (flakes - .5) * .3) * step(.01, uWhite);
+            diffuseColor.rgb = mix(diffuseColor.rgb, snowColor(flakes), lies);
+            finishNow = mix(finishNow, vec3(.85, 0., 0.), lies);
           }
           float roughnessFactor = finishNow.x;`],
         ["#include <metalnessmap_fragment>", "float metalnessFactor = finishNow.y;"],
@@ -104,6 +112,12 @@ export class CarPaint {
             reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround); }`],
       ],
     });
+  }
+
+  /** Snow settles on a parked car and blows off at speed */
+  snow(falling: number, speed: number, dt: number) {
+    const w = this.white;
+    w.value = THREE.MathUtils.clamp(w.value + dt * (falling * 0.035 - w.value * Math.max(0, speed - 5) * 0.012 - (falling > 0.05 ? 0 : 0.02)), 0, 1);
   }
 
   /** metal: 0 = plain, 1 = solid metal under the lacquer */

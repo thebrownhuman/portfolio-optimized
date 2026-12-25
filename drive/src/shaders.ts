@@ -41,6 +41,9 @@ export const shared = {
   /** How hard it rains, and how wet that has made the ground */
   uRain: { value: 0 },
   uWet: { value: 0 },
+  /** How hard it snows, and how much of the island is white */
+  uSnow: { value: 0 },
+  uCover: { value: 0 },
   /** Sky at the horizon and overhead */
   uLow: { value: new THREE.Color() },
   uHigh: { value: new THREE.Color() },
@@ -62,7 +65,7 @@ export const shared = {
 
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;
-uniform float uTime, uClouds, uNight, uAbove, uRain, uWet;
+uniform float uTime, uClouds, uNight, uAbove, uRain, uWet, uSnow, uCover;
 uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uWhirl, uLow, uHigh;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
@@ -122,6 +125,15 @@ vec3 lampLight(vec2 p) {
   l *= 1. + .17 * sin(uTime * 9. + sin(uTime * 6.1) * 2.4) * smoothstep(11., 2., distance(p, vec2(${FIRE.x.toFixed(1)}, ${FIRE.z.toFixed(1)})));
   return l + beamLight(p) + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06) + vec3(3.2, 4.1, 7.) * uBolt.z / (1. + dot(b, b) * .016);
 }
+/** How much snow lies at a spot. It comes and goes in patches, and never stays by the camp fire */
+float snowOn(vec2 p) {
+  if (uCover < .004) return 0.;
+  float patchy = texture2D(uNoise, p * .043).r * .74 + texture2D(uNoise, p * .27 + .2).g * .26;
+  float from = mix(.86, .02, uCover);
+  return smoothstep(from, from + .16, patchy) * smoothstep(2.2, 4.6, distance(p, vec2(${FIRE.x.toFixed(1)}, ${FIRE.z.toFixed(1)})) + patchy);
+}
+/** Colour of fresh snow; grain: 0 to 1 */
+vec3 snowColor(float grain) { return vec3(.72, .74, .78) * (.88 + .2 * grain); }
 vec2 windAt(vec2 p) {
   float gust = texture2D(uNoise, p * .013 - uTime * vec2(.035, .012)).r;
   float flutter = texture2D(uNoise, p * .09 - uTime * vec2(.11, .05)).r - .5;
@@ -186,6 +198,13 @@ const WEATHER = (grime: number) => `
     diffuseColor.rgb *= mix(1., mix(.5, 1., smoothstep(-.1, .85, vWorld.y)), min(1., g));
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .40, .22), g * .30 * smoothstep(.75, 1., vUp) * smoothstep(.35, .75, b));
     roughnessFactor = clamp(roughnessFactor + (a - .5) * .35, .05, 1.);
+    if (uCover > .004 && vUp > .3) {
+      // Snow on everything that faces up, except where wheels went
+      float swept = texture2D(uTracks, areaUv(vGround)).r * step(vWorld.y, .5);
+      float lies = snowOn(vGround) * (1. - swept * .8) * smoothstep(.5, .72, vUp + (b - .5) * .3);
+      diffuseColor.rgb = mix(diffuseColor.rgb, snowColor(b), lies);
+      roughnessFactor = mix(roughnessFactor, .8, lies);
+    }
   }`;
 
 export function solid<T extends THREE.MeshStandardMaterial>(material: T, key: string, grime = 1, extra: Swap[] = [], uniforms = {}) {

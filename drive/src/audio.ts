@@ -128,6 +128,14 @@ export class Sounds {
     } else for (let i = 0; i < 4; i++) this.tone("sine", high * (1.25 - i * 0.12), high * (1.02 - i * 0.12), 0.13 + i * 0.02, volume * (1 - i * 0.15), i * 0.17, pan);
   }
 
+  /** Little bells: the snow globe was shaken */
+  bells() {
+    [1568, 2093, 1760, 2637, 2349, 3136].forEach((f, i) => {
+      this.tone("sine", f, f, 0.9, 0.05, i * 0.11);
+      this.tone("sine", f * 2.76, f * 2.76, 0.3, 0.012, i * 0.11);
+    });
+  }
+
   /** Howl of the whirlwind, 0 to 1 */
   gale(level: number) {
     if (this.ctx) this.engine?.gale.gain.setTargetAtTime(level * level * 0.5, this.ctx.currentTime, 0.25);

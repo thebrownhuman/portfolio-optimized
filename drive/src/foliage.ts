@@ -90,7 +90,7 @@ export class Foliage {
 
   build(cards: number) {
     const material = patch(new THREE.MeshLambertMaterial({ map: twigTexture(), alphaTest: 0.42, side: THREE.DoubleSide }), "foliage", {
-      head: "varying vec2 vGround; varying vec3 vLeaf;\n",
+      head: "varying vec2 vGround; varying vec3 vLeaf; varying float vSnow;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec2 leaf;"],
         ["#include <begin_vertex>", `#include <begin_vertex>
@@ -99,12 +99,14 @@ export class Foliage {
           vec2 gust = windAt(middle.xz) * .34 + (texture2D(uNoise, vGround * .16 + leaf.y * 3. - uTime * vec2(.16, .1)).rg - .5) * .34;
           float loose = .35 + .65 * smoothstep(-1., 1., position.y);
           transformed += (vec3(gust.x, -.25 * length(gust), gust.y) * loose) * mat3(instanceMatrix) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
-          vLeaf = vec3(leaf, position.y);`],
+          vLeaf = vec3(leaf, position.y);
+          vSnow = snowOn(middle.xz + position.xz * 2.) * smoothstep(-.35, .75, position.y + (fract(leaf.y * 53.) - .5) * .9);`],
       ],
       fragment: [
         ["#include <color_fragment>", `#include <color_fragment>
           diffuseColor.rgb *= mix(.32, 1.15, smoothstep(.45, 1., vLeaf.x)) * mix(.62, 1.12, smoothstep(-.9, .8, vLeaf.z));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.1, .7), fract(vLeaf.y * 37.) * .5);`],
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.1, .7), fract(vLeaf.y * 37.) * .5);
+          diffuseColor.rgb = mix(diffuseColor.rgb, snowColor(fract(vLeaf.y * 71.)), vSnow * .92);`],
         ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"],
         ["#include <lights_fragment_end>", `${CLOUD_LIGHT[1]}
           // Sun shining through the leaves
@@ -165,17 +167,18 @@ export function palmGeometry() {
 
 export const palmMaterial = () =>
   patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), "palm", {
-    head: "varying vec2 vGround; varying vec2 vLeaf;\n",
+    head: "varying vec2 vGround; varying vec2 vLeaf; varying float vSnow;\n",
     vertex: [
       ["#include <common>", "#include <common>\nattribute vec2 leaf;"],
       ["#include <begin_vertex>", `#include <begin_vertex>
         vGround = instanceMatrix[3].xz;
         vec2 gust = windAt(vGround + position.xz * 2.) * .5 * leaf.x * leaf.x;
         transformed += vec3(gust.x, -.3 * length(gust), gust.y) * mat3(instanceMatrix);
-        vLeaf = leaf;`],
+        vLeaf = leaf;
+        vSnow = snowOn(vGround + position.xz) * smoothstep(1.25, .5, leaf.x);`],
     ],
     fragment: [
-      ["#include <color_fragment>", "diffuseColor.rgb = mix(vec3(.05, .13, .03), vec3(.24, .36, .07), smoothstep(.1, 1.3, vLeaf.x)) * (.8 + .5 * fract(vLeaf.y * 7.3));"],
+      ["#include <color_fragment>", "diffuseColor.rgb = mix(vec3(.05, .13, .03), vec3(.24, .36, .07), smoothstep(.1, 1.3, vLeaf.x)) * (.8 + .5 * fract(vLeaf.y * 7.3));\ndiffuseColor.rgb = mix(diffuseColor.rgb, snowColor(.8), vSnow * .8);"],
       ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;"],
       CLOUD_LIGHT,
     ],
