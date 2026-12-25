@@ -21,7 +21,7 @@ changes. The main site has its own project and workflow.
 | WASD or arrows | drive |
 | Shift, Space | boost, brake |
 | Enter | open the place you are parked at |
-| H, R | horn, back on the road |
+| H, R | horn, repair the car and put it back on the road |
 | M, N, L | map, night, sound |
 | Mouse wheel, drag | zoom, look around |
 
@@ -32,9 +32,16 @@ On a phone there is a stick and buttons. A gamepad works too.
 - `src/content.ts`: every fact shown in the game and in the text résumé. Edit this one first.
 - `src/layout.ts`: where roads, places and coffees sit.
 - `src/world.ts`, `src/props.ts`, `src/carModel.ts`: the island, the things that fall over, the car.
+- `src/mapView.ts`: the map, which is the live island seen from above.
+- `src/ground.ts`, `src/grass.ts`, `src/foliage.ts`, `src/flowers.ts`, `src/details.ts`: what grows and lies on the island.
+- `src/environment.ts`, `src/rain.ts`, `src/lamps.ts`, `src/palette.ts`: sun, sky, sea, showers, lamps and the colours for each hour.
+- `src/shaders.ts`, `src/post.ts`: shared light code, and the glow, corner shade, soft edges and colour pass.
+- `src/carPaint.ts`, `src/sheetMetal.ts`: paint, mud and wet, and how panels dent.
+- `src/quality.ts`: picks a starting level for the graphics chip and moves down or up when frames are slow or fast.
 - `src/vehicle.ts`: driving physics (Rapier). `src/game.ts`: the loop that ties it together.
 - `src/main.ts`, `src/ui.ts`: the page, menus and the text résumé, which work before the game loads.
 - `src/glyphs.json`: letter shapes for the 3D name, made by `npm run font`.
 
-Built with Three.js, Rapier and Vite. Models, textures and sounds are made in code. The font is
+Built with Three.js, Rapier and Vite. Models, textures and sounds are made in code. The two
+skies used for reflections come from `@pmndrs/assets` (CC0). The font is
 Baloo 2 (SIL OFL) and the social icons are from Font Awesome Free (CC BY 4.0).
