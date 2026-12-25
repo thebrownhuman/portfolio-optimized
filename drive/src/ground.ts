@@ -1,11 +1,11 @@
 // The ground: one mesh for earth, meadow, sand, asphalt and stone slabs. The shader decides
 // what each spot looks like from the field texture, so edges are ragged and never repeat.
 import * as THREE from "three";
-import { groundHeight, ISLAND, SHORE_WIDTH } from "./layout";
+import { FLOOR, groundHeight } from "./layout";
 import { CLOUD_LIGHT, patch } from "./shaders";
 
 function groundGeometry(cell: number) {
-  const [w, d] = [2 * (ISLAND.hx + SHORE_WIDTH), 2 * (ISLAND.hz + SHORE_WIDTH)];
+  const [w, d] = [2 * FLOOR.hx, 2 * FLOOR.hz];
   const g = new THREE.PlaneGeometry(w, d, Math.round(w / cell), Math.round(d / cell)).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   const n = g.attributes.normal;

@@ -15,6 +15,12 @@ export function rainAt(hour: number) {
   return most;
 }
 
+/** The rainbow that stands in the east when the shower at noon is over, 0 to 1 */
+export function rainbowAt(hour: number) {
+  const t = hour % 1;
+  return THREE.MathUtils.smoothstep(t, 0.29, 0.325) * (1 - THREE.MathUtils.smoothstep(t, 0.37, 0.41));
+}
+
 const quad = (count: number, seed: number) => {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));

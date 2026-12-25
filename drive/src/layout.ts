@@ -19,6 +19,28 @@ export function roundRectDistance(x: number, z: number, s: RoundRect): number {
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - s.r;
 }
 
+/** Bays and headlands: [height in metres, x per metre, z per metre, shift] of waves added to the coast */
+export const BAYS: [number, number, number, number][] = [[2.6, 0.075, 0.031, 0.8], [2.2, -0.027, 0.083, 2.1], [0.9, 0.19, 0.17, 0]];
+
+/** Land beside the main island: [x, z, radius, how softly it joins] */
+export const LANDS: [number, number, number, number][] = [
+  [80, -60, 11, 9], // the lighthouse cape
+  [-88, 63, 7, 2], // the palm islet, a wade away from the beach
+];
+
+/** Signed distance to the waterline's upper edge: negative on land, positive on the beach and at sea.
+ *  shaders.ts builds shore() from the same numbers */
+export function coast(x: number, z: number) {
+  let d = roundRectDistance(x, z, ISLAND);
+  for (const [a, fx, fz, shift] of BAYS) d -= a * Math.sin(x * fx + z * fz + shift);
+  for (const [cx, cz, r, k] of LANDS) {
+    const land = Math.hypot(x - cx, z - cz) - r;
+    const h = Math.max(k - Math.abs(d - land), 0) / k;
+    d = Math.min(d, land) - (h * h * k) / 4;
+  }
+  return d;
+}
+
 export const onRing = (x: number, z: number, margin = 0) =>
   Math.abs(roundRectDistance(x, z, RING)) < ROAD_W / 2 + margin;
 
@@ -114,17 +136,16 @@ export const SHORE_SLOPE = 0.2;
 export const SHORE_WIDTH = 24;
 export const SEA_LEVEL = -0.75;
 
+/** Half size of the piece of sea floor that is modelled */
+export const FLOOR = { hx: 108, hz: 94 };
+
 /** Height of the ground: flat, with dunes on it and a beach around it */
 export function groundHeight(x: number, z: number) {
-  const out = roundRectDistance(x, z, ISLAND);
-  if (out > 0) return -SHORE_SLOPE * Math.min(out, SHORE_WIDTH);
-  let top = 0;
+  let top = -SHORE_SLOPE * Math.min(Math.max(coast(x, z), 0), SHORE_WIDTH);
   for (const [dx, dz, r, h] of DUNES) {
     const d2 = (x - dx) ** 2 + (z - dz) ** 2;
-    if (d2 < r * r) {
-      const ball = duneBall(r, h);
-      top = Math.max(top, Math.sqrt(ball * ball - d2) - ball + h);
-    }
+    const ball = duneBall(r, h);
+    if (d2 < ball * ball) top = Math.max(top, Math.sqrt(ball * ball - d2) - ball + h);
   }
   return top;
 }
@@ -157,6 +178,16 @@ export const CRATES: [number, number][] = [[35, 54], [-36, 45], [51.5, 28.5], [3
 
 /** Crates of legacy code. Do not touch */
 export const LEGACY: [number, number][] = [[-57, -33], [8.5, -27.5], [-58, 6], [35, -16], [50, -26]];
+
+/** On its cape, sweeping the island with its beam at night */
+export const LIGHTHOUSE = { x: LANDS[0][0] + 1, z: LANDS[0][1] - 1 };
+
+/** Old ship on the south-east beach */
+export const WRECK = { x: 73, z: 47, turn: 0.9 };
+
+/** Treasure on the islet, and the palms that show the way there: [x, z] */
+export const CHEST = { x: LANDS[1][0] - 0.6, z: LANDS[1][1] - 1.4, turn: 0.35 };
+export const ISLET_PALMS: [number, number][] = [[LANDS[1][0] - 4, LANDS[1][1] - 2.6], [LANDS[1][0] + 1.6, LANDS[1][1] - 4.6], [LANDS[1][0] - 3.6, LANDS[1][1] + 2.6]];
 
 /** Buoys at sea: [x, z] */
 export const BUOYS: [number, number][] = [[52, 74], [-24, 76], [90, 14], [-90, -6], [12, 80]];

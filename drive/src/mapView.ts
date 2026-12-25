@@ -70,7 +70,7 @@ export class MapView {
 
   private distance(aspect: number) {
     const t = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    return Math.max((ISLAND.hz * Math.sin(PITCH) + 9) / t, (ISLAND.hx + 9) / (t * aspect)) / this.zoom;
+    return Math.max((ISLAND.hz * Math.sin(PITCH) + 24) / t, (ISLAND.hx + 20) / (t * aspect)) / this.zoom;
   }
 
   /** Runs after the driving camera has been placed, and pulls it up from there */
@@ -91,8 +91,8 @@ export class MapView {
     const k = this.above;
     const { pose } = this;
     const far = this.distance(camera.aspect);
-    pose.position.set(this.pan.x, Math.sin(PITCH) * far, this.pan.y + 2 + Math.cos(PITCH) * far);
-    pose.lookAt(this.pan.x, 0, this.pan.y + 2);
+    pose.position.set(this.pan.x, Math.sin(PITCH) * far, this.pan.y + 4 + Math.cos(PITCH) * far);
+    pose.lookAt(this.pan.x, 0, this.pan.y + 4);
     camera.position.lerp(pose.position, k);
     camera.quaternion.slerp(pose.quaternion, k);
     camera.fov = THREE.MathUtils.lerp(this.groundFov, FOV, k);

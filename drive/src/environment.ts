@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { ISLAND, SEA_LEVEL } from "./layout";
 import { HOURS, MOODS, type Mood } from "./palette";
-import { rainAt } from "./rain";
+import { rainAt, rainbowAt } from "./rain";
 import { HEAD, shared } from "./shaders";
 
 /** Seconds for one whole day */
@@ -13,6 +13,7 @@ const SHADOW_HALF = 38;
 
 const GREY = new THREE.Color();
 const NIGHT_GREY = new THREE.Color("#45467c");
+const FLASH = new THREE.Color("#c3d2ff");
 
 const SKY_LIGHT = /* glsl */ `
 const vec3 LOW_SUN = vec3(-.4167, .1687, -.8930);
@@ -79,6 +80,10 @@ void main() {
 
 const SKY = /* glsl */ `
 varying vec3 p;
+uniform float uBow;
+/** Opposite the sun that lights the island */
+const vec3 AGAINST = vec3(.8418, -.2525, -.4770);
+vec3 spectrum(float t) { return clamp(abs(mod(mix(4.7, 0., t) + vec3(0., 4., 2.), 6.) - 3.) - 1., 0., 1.) * smoothstep(0., .18, t) * smoothstep(1., .82, t); }
 void main() {
   vec3 n = normalize(p);
   vec3 col = skyColor(n);
@@ -90,6 +95,11 @@ void main() {
     float a = texture2D(uNoise, q * .055 + uTime * .0006).r * .7 + texture2D(uNoise, q * .17 + uTime * .0011).r * .3;
     float cover = smoothstep(.50 - .3 * uRain, .72 - .1 * uRain, a) * smoothstep(.015, .14, n.y) * (.75 - .5 * uNight);
     col = mix(col, mix(uLow * 1.12, vec3(1., .97, .93) * (1. - uNight * .85) * 1.1, smoothstep(.5, .85, a)), cover);
+  }
+  if (uBow > .0) {
+    float ring = degrees(acos(clamp(dot(n, AGAINST), -1., 1.)));
+    vec3 bow = spectrum(clamp((ring - 38.) / 5., 0., 1.)) + spectrum(clamp((56. - ring) / 5., 0., 1.)) * .28 + smoothstep(41., 34., ring) * .10;
+    col += bow * uBow * .42 * smoothstep(-.02, .06, n.y);
   }
   vec2 g = vec2(atan(n.x, n.z) * 70., n.y * 110.);
   float star = step(.988, random(floor(g))) * smoothstep(.5, .1, length(fract(g) - .5));
@@ -110,6 +120,8 @@ export class Environment {
   night = 0;
   /** 0 = dry, 1 = pouring */
   rain = 0;
+  /** Lightning lights up everything, 0 to 1 */
+  flash = 0;
   /** Called when day turns into night or back */
   onNight: (night: boolean) => void = () => {};
   private hour = 0.02;
@@ -122,6 +134,7 @@ export class Environment {
   private water: THREE.Mesh;
   private light = {
     uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
+    uBow: { value: 0 },
   };
   private reflections: Partial<Record<"day" | "night", THREE.Texture>> = {};
 
@@ -178,7 +191,7 @@ export class Environment {
 
   /** Seen from high above, light and haze must cover the whole island */
   private reach(above: number) {
-    const half = SHADOW_HALF + (ISLAND.hx + 10 - SHADOW_HALF) * above;
+    const half = SHADOW_HALF + (ISLAND.hx + 20 - SHADOW_HALF) * above;
     if (half === this.half) return;
     this.half = half;
     shared.uAbove.value = this.above = above;
@@ -234,6 +247,15 @@ export class Environment {
       m.ambientI *= 1 + 0.18 * rain;
       m.reflect *= 1 + 0.35 * rain;
       m.clouds *= 1 - 0.6 * rain;
+    }
+    this.light.uBow.value = rainbowAt(t) * (1 - m.lamps);
+    // Lightning: for a moment everything is pale blue
+    if (this.flash > 0) {
+      m.low.lerp(FLASH, 0.5 * this.flash);
+      m.high.lerp(FLASH, 0.6 * this.flash);
+      m.ambient.lerp(FLASH, 0.7 * this.flash);
+      m.ambientI += 2.4 * this.flash;
+      m.reflect += 0.6 * this.flash;
     }
     this.fog.near = (80 - 40 * rain) * (1 - this.above) + 480 * this.above;
     this.fog.far = (260 - 80 * rain) * (1 - this.above) + 1160 * this.above;

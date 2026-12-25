@@ -133,8 +133,8 @@ void main() {
   vUv = position.xy; vTone = tone;
   vec4 head = viewMatrix * vec4(place.xyz, 1.);
   vec4 tail = viewMatrix * vec4(place.xyz - motion.xyz * .035, 1.);
-  vec2 along = tail.xy - head.xy;
-  vec2 side = normalize(vec2(-along.y, along.x) + 1e-5) * place.w;
+  vec2 reach = tail.xy - head.xy;
+  vec2 side = normalize(vec2(-reach.y, reach.x) + 1e-5) * place.w;
   vec4 at = mix(head, tail, position.y * .5 + .5);
   at.xy += side * position.x;
   gl_Position = projectionMatrix * at;
@@ -283,10 +283,10 @@ export class Particles {
     this.splinters(x, y, z, new THREE.Vector3(0, 1.4, 0), 34, ["#7a2a20", "#a8432e", "#2a1a18"]);
   }
 
-  splash(x: number, z: number) {
-    for (let i = 0; i < 46; i++) {
+  splash(x: number, z: number, power = 1) {
+    for (let i = 0; i < 46 * power; i++) {
       const a = Math.random() * Math.PI * 2;
-      this.spray(x + Math.cos(a), -0.6, z + Math.sin(a), Math.cos(a) * 12, Math.sin(a) * 12, rand(0.8, 2.2));
+      this.spray(x + Math.cos(a) * power, -0.6, z + Math.sin(a) * power, Math.cos(a) * 12 * power, Math.sin(a) * 12 * power, rand(0.8, 2.2) * power);
     }
   }
 

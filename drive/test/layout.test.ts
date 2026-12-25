@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { jobs, links, projects } from "../src/content";
-import { CHECKPOINTS, COFFEES, DUNES, ISLAND, SPAWN, nearestRoad, onRing, onRoad, places, roundRectDistance } from "../src/layout";
+import { CHECKPOINTS, COFFEES, DUNES, LANDS, PIER, SPAWN, STREETS, coast, groundHeight, nearestRoad, onRing, onRoad, places } from "../src/layout";
 
 describe("layout", () => {
   it("has one place for every job, project and link", () => {
@@ -12,8 +12,8 @@ describe("layout", () => {
   });
 
   it("keeps every place and coffee on the island", () => {
-    for (const p of places) expect(roundRectDistance(p.x, p.z, ISLAND)).toBeLessThan(-5);
-    for (const [x, , z] of COFFEES) expect(roundRectDistance(x, z, ISLAND)).toBeLessThan(-2);
+    for (const p of places) expect(coast(p.x, p.z)).toBeLessThan(-5);
+    for (const [x, , z] of COFFEES) expect(coast(x, z)).toBeLessThan(-2);
   });
 
   it("keeps places far enough apart to stop at one at a time", () => {
@@ -30,7 +30,7 @@ describe("layout", () => {
 describe("dunes and logs", () => {
   it("never bury a place or block a road", () => {
     for (const [x, z, r] of DUNES) {
-      expect(roundRectDistance(x, z, ISLAND), `${x},${z}`).toBeLessThan(-r * 0.5);
+      expect(coast(x, z), `${x},${z}`).toBeLessThan(-r * 0.5);
       for (const p of places) expect(Math.hypot(p.x - x, p.z - z) - r, `${p.id} / ${x},${z}`).toBeGreaterThan(2.5);
       for (let a = 0; a < 6.28; a += 0.2) expect(onRoad(x + Math.cos(a) * r, z + Math.sin(a) * r), `${x},${z}`).toBe(false);
     }
@@ -42,4 +42,33 @@ it("nearestRoad always answers with a spot on a road", () => {
     const spot = nearestRoad(x, z);
     expect(onRoad(spot.x, spot.z), `${x},${z}`).toBe(true);
   }
+});
+
+describe("coast", () => {
+  it("leaves the solid middle of the island dry", () => {
+    for (let a = 0; a < 6.28; a += 0.02) {
+      // The physics expects land up to six metres inside the plain outline
+      const [x, z] = [Math.max(-70, Math.min(70, Math.cos(a) * 99)), Math.max(-56, Math.min(56, Math.sin(a) * 99))];
+      const inCorner = Math.abs(x) > 48 && Math.abs(z) > 34;
+      if (!inCorner) expect(coast(x, z), `${x},${z}`).toBeLessThan(0.1);
+    }
+  });
+
+  it("keeps the roads well away from the water", () => {
+    for (const [cx, cz, hx, hz] of STREETS) for (const sx of [-1, 1]) for (const sz of [-1, 1]) expect(coast(cx + sx * hx, cz + sz * hz)).toBeLessThan(-8);
+    for (const [x, z] of CHECKPOINTS) expect(coast(x, z)).toBeLessThan(-10);
+  });
+
+  it("starts the pier on land and ends it at sea", () => {
+    expect(groundHeight(PIER.x, PIER.from)).toBeCloseTo(0);
+    expect(groundHeight(PIER.x, PIER.to)).toBeLessThan(-3);
+  });
+
+  it("lets a car wade to the palm islet", () => {
+    const [x, z] = LANDS[1];
+    let deepest = 0;
+    for (let t = 0; t <= 1; t += 0.01) deepest = Math.min(deepest, groundHeight(-48 + (x + 48) * t, 34 + (z - 34) * t));
+    expect(deepest).toBeLessThan(-0.75);
+    expect(deepest).toBeGreaterThan(-1.35);
+  });
 });

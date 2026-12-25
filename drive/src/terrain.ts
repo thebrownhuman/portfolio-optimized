@@ -1,16 +1,16 @@
 // What the ground is made of at every spot, as a grid of numbers the shaders read:
 // grass density, distance to the road, distance to the stone paths, wear.
-import { BARE, DUNES, ISLAND, pathDistance, places, roadDistance, roundRectDistance } from "./layout";
+import { BARE, coast, DUNES, pathDistance, places, roadDistance, roundRectDistance } from "./layout";
 import { Noise, smoothstep } from "./noise";
 
 /** Half size of the area covered by the grid and by the tyre tracks */
-export const AREA = { hx: 88, hz: 74 };
+export const AREA = { hx: 96, hz: 80 };
 
 const noise = new Noise(11);
 
 /** 0 = bare earth, 1 = thick grass */
 export function grassDensity(x: number, z: number) {
-  const inland = -roundRectDistance(x, z, ISLAND);
+  const inland = -coast(x, z);
   if (inland < 5) return 0;
   const patches = noise.fbm(x / 17 + 40, z / 17 + 40, 4);
   let d = smoothstep(0.33, 0.49, patches);

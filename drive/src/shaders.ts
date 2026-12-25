@@ -2,7 +2,7 @@
 // shader functions. `patch` adds code to three's own materials, so they keep its light,
 // shadow and fog.
 import * as THREE from "three";
-import { ISLAND, SEA_LEVEL, SHORE_SLOPE } from "./layout";
+import { BAYS, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
 import { noisePixels } from "./noise";
 import { AREA, buildField } from "./terrain";
 
@@ -50,6 +50,10 @@ export const shared = {
   uLamps: { value: null as THREE.Texture | null },
   /** Flash of an explosion: x, z, strength */
   uFlash: { value: new THREE.Vector3() },
+  /** Lightning: x, z, strength */
+  uBolt: { value: new THREE.Vector3() },
+  /** Beam of the lighthouse: direction x and z, strength */
+  uBeam: { value: new THREE.Vector3(1, 0, 0) },
   /** Light in the shade, for things three does not light */
   uAmbient: { value: new THREE.Color() },
 };
@@ -57,14 +61,19 @@ export const shared = {
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;
 uniform float uTime, uClouds, uNight, uAbove, uRain, uWet;
-uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uLow, uHigh;
+uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uLow, uHigh;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
 vec2 areaUv(vec2 p) { return p / (2. * AREA) + .5; }
 float shore(vec2 p) {
   vec2 q = abs(p) - vec2(${ISLAND.hx.toFixed(1)}, ${ISLAND.hz.toFixed(1)}) + ${ISLAND.r.toFixed(1)};
-  return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${ISLAND.r.toFixed(1)};
+  float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${ISLAND.r.toFixed(1)}, land, h;
+  ${BAYS.map(([a, x, z, shift]) => `d -= ${a.toFixed(3)} * sin(dot(p, vec2(${x.toFixed(4)}, ${z.toFixed(4)})) + ${shift.toFixed(3)});`).join("\n  ")}
+  ${LANDS.map(([x, z, r, k]) => `land = distance(p, vec2(${x.toFixed(1)}, ${z.toFixed(1)})) - ${r.toFixed(1)};
+  h = max(${k.toFixed(1)} - abs(d - land), 0.) / ${k.toFixed(1)};
+  d = min(d, land) - h * h * ${(k / 4).toFixed(3)};`).join("\n  ")}
+  return d;
 }
 float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 skyColor(vec3 n) { return mix(uLow, uHigh, smoothstep(.0, .5, n.y)); }
@@ -94,13 +103,20 @@ float cloudShade(vec2 p) {
   float n = texture2D(uNoise, p * .0052 + uTime * vec2(.0016, .0009)).r;
   return 1. - uClouds * smoothstep(.52, .72, n);
 }
-/** Lanterns and street lamps when they are lit, and the flash of an explosion */
+/** The lighthouse beam on the ground: it points both ways, and reaches far */
+vec3 beamLight(vec2 p) {
+  if (uBeam.z < .01) return vec3(0.);
+  vec2 d = p - vec2(${LIGHTHOUSE.x.toFixed(1)}, ${LIGHTHOUSE.z.toFixed(1)});
+  float far = max(length(d), .1);
+  return vec3(1.5, 1.25, .8) * uBeam.z * smoothstep(.978, .999, abs(dot(d / far, uBeam.xy))) * smoothstep(3., 12., far) / (1. + far * .022);
+}
+/** Lanterns and street lamps when they are lit, the lighthouse, and the flash of an explosion or of lightning */
 vec3 lampLight(vec2 p) {
-  vec2 d = p - uFlash.xy;
+  vec2 d = p - uFlash.xy, b = p - uBolt.xy;
   // Where several lamps meet the light levels off instead of burning out
   vec3 l = texture2D(uLamps, areaUv(p)).rgb * uNight;
   l /= 1. + max(l.r, l.g) * .32;
-  return l + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06);
+  return l + beamLight(p) + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06) + vec3(3.2, 4.1, 7.) * uBolt.z / (1. + dot(b, b) * .016);
 }
 vec2 windAt(vec2 p) {
   float gust = texture2D(uNoise, p * .013 - uTime * vec2(.035, .012)).r;

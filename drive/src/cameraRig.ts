@@ -1,6 +1,6 @@
 // Fixed-angle chase camera: the world never spins, so signs always face the player
 import * as THREE from "three";
-import type { Place } from "./layout";
+import { LIGHTHOUSE, type Place } from "./layout";
 
 const YAW = 0.2;
 const PITCH = 0.7;
@@ -17,14 +17,20 @@ const FRAMING: Partial<Record<Place["kind"], [number, number, number, number]>> 
   bowling: [0, 0, -9, 1.25],
 };
 
+/** The lighthouse is tall: close to it the camera bows down and steps back, to get all of it in */
+const SIGHT = { ...LIGHTHOUSE, near: 14, off: 32, pitch: 0.24, back: 1.25 };
+
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(36, 1, 1, 520);
   readonly focus = new THREE.Vector3();
   zoom = 1;
-  private yaw = YAW;
+  /** Where it looks from: 0 = from the south */
+  yaw = YAW;
   private pitch = PITCH;
+  /** 0 to 1, how close the lighthouse is */
+  private bow = 0;
   private distance = DISTANCE;
   private dragYaw = 0;
   private dragPitch = 0;
@@ -94,10 +100,11 @@ export class CameraRig {
 
     // Portrait screens see less to the sides: step back
     const narrow = Math.max(1, Math.min(1.75, 1.15 / this.camera.aspect));
-    const far = DISTANCE * this.zoom * narrow * (frame ? frame[3] : 1) * (1 + Math.min(0.22, Math.hypot(velocity.x, velocity.z) * 0.009));
+    this.bow += (1 - THREE.MathUtils.smoothstep(Math.hypot(car.x - SIGHT.x, car.z - SIGHT.z), SIGHT.near, SIGHT.off) - this.bow) * ease(1.6, dt);
+    const far = DISTANCE * this.zoom * narrow * (1 + (SIGHT.back - 1) * this.bow) * (frame ? frame[3] : 1) * (1 + Math.min(0.22, Math.hypot(velocity.x, velocity.z) * 0.009));
     this.distance += (far - this.distance) * ease(2.5, dt);
     this.yaw = YAW + this.dragYaw;
-    this.pitch = THREE.MathUtils.clamp(PITCH + this.dragPitch, 0.14, 1.45);
+    this.pitch = THREE.MathUtils.clamp(PITCH + (SIGHT.pitch - PITCH) * this.bow + this.dragPitch, 0.14, 1.45);
 
     if (this.intro !== this.introTarget) this.intro = Math.max(0, this.intro - dt / 1.8);
     const k = this.intro * this.intro * (3 - 2 * this.intro);

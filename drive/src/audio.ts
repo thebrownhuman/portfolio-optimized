@@ -180,6 +180,17 @@ export class Sounds {
     for (let i = 0; i < 9; i++) this.burst(500 + Math.random() * 1500, 2, 0.06, v * 0.25, "bandpass", 0.25 + Math.random() * 0.8);
   }
 
+  /** near: 1 right here, 0 far away. The sound comes after the light, by `delay` seconds */
+  thunder(near: number, delay: number) {
+    const v = 0.2 + near * 0.6;
+    if (near > 0.4) {
+      this.burst(2600, 0.6, 0.12, v * 0.8, "highpass", delay);
+      this.burst(1100, 0.7, 0.35, v * 0.8, "bandpass", delay + 0.03);
+      this.tone("sine", 130, 26, 0.9, v, delay);
+    }
+    for (let i = 0; i < 6; i++) this.burst(70 + Math.random() * 130, 0.7, 1.1 + Math.random() * 1.5, v * (1 - i * 0.12), "lowpass", delay + i * (0.18 + Math.random() * 0.3));
+  }
+
   /** Bodywork dragging along something, 0 to 1 */
   scrape(level: number) {
     if (this.ctx) this.engine?.scrape.gain.setTargetAtTime(level * 0.16, this.ctx.currentTime, 0.04);

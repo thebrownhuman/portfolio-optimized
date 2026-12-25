@@ -10,7 +10,7 @@ import { Grass } from "./grass";
 import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
 import { LapTimer } from "./lap";
-import { CHECKPOINTS, COFFEES, DUNES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, CHEST, COFFEES, DUNES, SEA_LEVEL, SPAWN, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { Post } from "./post";
@@ -19,6 +19,7 @@ import { Rain } from "./rain";
 import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
 import { shared } from "./shaders";
+import { Storm } from "./storm";
 import { Tracks } from "./tracks";
 import type { PlaceAction, UI } from "./ui";
 import { GRAVITY, RIDE_HEIGHT, Vehicle } from "./vehicle";
@@ -75,8 +76,9 @@ export async function startGame(ui: UI) {
   const world = new World(physics, 90);
   const grass = new Grass(ui.touch ? 40_000 : 190_000);
   const rain = new Rain(6500, 1600);
+  const storm = new Storm(sounds, calm);
   const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
-  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group);
+  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   scene.add(car.group);
@@ -313,6 +315,19 @@ export async function startGame(ui: UI) {
     }
   }
 
+  /** Lightning close to the car: toys jump, earth flies */
+  function struckBy(x: number, z: number) {
+    const y = groundHeight(x, z);
+    if (y < SEA_LEVEL) {
+      particles.splash(x, z);
+      return;
+    }
+    particles.sparks(x, y + 0.2, z, push.set(0, 1, 0), 46);
+    for (let i = 0; i < 14; i++) particles.dust(x + (Math.random() - 0.5) * 1.6, y + 0.1, z + (Math.random() - 0.5) * 1.6, "#6d6272", 1.7);
+    world.props.blast(new THREE.Vector3(x, y - 0.4, z), 6, 8);
+    rig.bump(Math.max(0, 0.22 - Math.hypot(x - carPosition.x, z - carPosition.z) * 0.006));
+  }
+
   // ---- one physics step
 
   function step() {
@@ -393,6 +408,11 @@ export async function startGame(ui: UI) {
       world.setActivePad(near?.id ?? null);
       ui.showPlace(near);
       if (near) sounds.tick();
+    }
+    if (world.openChest(carPosition.x, carPosition.z)) {
+      ui.toast("Treasure! Somebody waded all the way out here", 4000);
+      sounds.win();
+      particles.confetti(CHEST.x, 1.2, CHEST.z);
     }
     world.coffees.forEach((c) => {
       if (c.taken || Math.hypot(c.x - carPosition.x, c.y - carPosition.y, c.z - carPosition.z) > 2.1) return;
@@ -495,10 +515,13 @@ export async function startGame(ui: UI) {
     fumes(dt);
     weather(dt);
     particles.update(dt);
-    world.update(time, dt, active?.id ?? null);
+    world.update(time, dt, active?.id ?? null, carPosition, rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power));
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
     map.update(rig.camera, carPosition, vehicle.heading(), dt);
+    const bolt = storm.update(dt, playing ? environment.rain : 0, carPosition, rig.yaw);
+    if (bolt) struckBy(bolt.x, bolt.z);
+    environment.flash = storm.flash;
     environment.update(time, dt, rig.focus, map.above);
     rain.update(environment.rain, dt);
     sounds.rain(environment.rain);
@@ -559,7 +582,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, map, rain, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, map, rain, storm, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

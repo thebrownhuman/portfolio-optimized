@@ -3,15 +3,16 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { jobs, links, person, projects, skills } from "./content";
-import { buildLeaves, buildMotes, type Crown } from "./air";
+import { buildButterflies, buildLeaves, buildMotes, buildShafts, type Crown } from "./air";
+import { Coast } from "./coast";
 import { Details } from "./details";
 import { buildFlowers } from "./flowers";
 import { Foliage, palmGeometry, palmMaterial } from "./foliage";
 import { Batch, alongRoundRect, at, blob, box, cyl, grow, rock, rod, tint } from "./geo";
 import { bakeLamps, type Lamp } from "./lamps";
 import {
-  BENCHES, CRATES, LANTERNS, LEGACY, PIER, SHORE_SLOPE, SHORE_WIDTH, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
-  SKILL_CRATES, duneBall, onRoad, places, roundRectDistance,
+  BENCHES, CHEST, CRATES, ISLET_PALMS, LANTERNS, LIGHTHOUSE, WRECK, LEGACY, PIER, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
+  FLOOR, SKILL_CRATES, coast, duneBall, groundHeight, onRoad, places, roundRectDistance,
 } from "./layout";
 import { seeded } from "./noise";
 import { C } from "./palette";
@@ -27,7 +28,7 @@ const KEEP_FREE: [number, number, number][] = [
   ...LANTERNS.map(([x, z]): [number, number, number] => [x, z, 1]),
   ...BENCHES.map(([x, z]): [number, number, number] => [x, z, 1.6]),
   ...[...CRATES, ...LEGACY].map(([x, z]): [number, number, number] => [x, z, 2.4]),
-  [PIER.x, 56, 3], [PIER.x, 62, 3],
+  [PIER.x, 56, 3], [PIER.x, 62, 3], [LIGHTHOUSE.x, LIGHTHOUSE.z, 7], [WRECK.x, WRECK.z, 8],
 ];
 
 export interface Coffee { mesh: THREE.Object3D; x: number; y: number; z: number; taken: boolean }
@@ -48,6 +49,7 @@ export class World {
   private lights: Lamp[] = [];
   private crowns: Crown[] = [];
   private details: Details;
+  private coast: Coast;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
   private flame = new THREE.Group();
@@ -92,13 +94,15 @@ export class World {
     this.greenery();
     this.placePads();
     this.placeCoffees();
-    this.details = new Details({
+    const site = {
       group: this.group, statics: this.statics, props: this.props, lamps: this.lights, random: this.random,
       fixed: this.fixed.bind(this), instanced: this.instanced.bind(this),
-    });
+    };
+    this.details = new Details(site);
+    this.coast = new Coast(site);
     bakeLamps(this.lights);
 
-    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320));
+    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54));
   }
 
   // ---- helpers
@@ -140,26 +144,28 @@ export class World {
   // ---- ground
 
   private island() {
-    const { hx, hz, r } = ISLAND;
-    // A rounded rectangle for the physics: two boxes and four corner cylinders, top at y = 0
+    // Solid middle for the physics, a little smaller than the land: two boxes and four corner cylinders
+    const [hx, hz, r] = [ISLAND.hx - 6, ISLAND.hz - 6, ISLAND.r - 6];
     this.fixed(RAPIER.ColliderDesc.cuboid(hx - r, 2, hz), 0, -2, 0);
     this.fixed(RAPIER.ColliderDesc.cuboid(hx, 2, hz - r), 0, -2, 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fixed(RAPIER.ColliderDesc.cylinder(2, r), sx * (hx - r), -2, sz * (hz - r));
 
-    // Beach running down under the sea
-    const n = 160;
-    const outer = grow(ISLAND, SHORE_WIDTH);
-    const [length, outerLength] = [alongRoundRect(ISLAND, 0).total, alongRoundRect(outer, 0).total];
-    const points = new Float32Array(n * 6);
-    const index = new Uint32Array(n * 6);
-    for (let i = 0; i < n; i++) {
-      const a = alongRoundRect(ISLAND, (i / n) * length);
-      const b = alongRoundRect(outer, (i / n) * outerLength);
-      points.set([a.x, 0, a.z, b.x, -SHORE_SLOPE * SHORE_WIDTH, b.z], i * 6);
-      const [p, q] = [i * 2, ((i + 1) % n) * 2];
-      index.set([p, q, q + 1, p, q + 1, p + 1], i * 6);
+    // Around it the real coast, down to the sea floor, as a net with two metre holes
+    const cell = 2;
+    const [nx, nz] = [(2 * FLOOR.hx) / cell + 1, (2 * FLOOR.hz) / cell + 1];
+    const points = new Float32Array(nx * nz * 3);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const [x, z] = [i * cell - FLOOR.hx, j * cell - FLOOR.hz];
+      points.set([x, groundHeight(x, z), z], (j * nx + i) * 3);
     }
-    this.physics.createCollider(RAPIER.ColliderDesc.trimesh(points, index).setFriction(0.8));
+    const index: number[] = [];
+    for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
+      const [x, z] = [(i + 0.5) * cell - FLOOR.hx, (j + 0.5) * cell - FLOOR.hz];
+      if (roundRectDistance(x, z, { hx, hz, r }) < -cell) continue;
+      const k = j * nx + i;
+      index.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1);
+    }
+    this.physics.createCollider(RAPIER.ColliderDesc.trimesh(points, new Uint32Array(index), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(0.8));
   }
 
   private roads() {
@@ -579,9 +585,9 @@ export class World {
     };
     const scatter = (tries: number, size: number, tall: number, edge: [number, number], plant: (x: number, z: number) => void) => {
       for (let i = 0; i < tries; i++) {
-        const x = (r() * 2 - 1) * ISLAND.hx;
-        const z = (r() * 2 - 1) * ISLAND.hz;
-        const d = roundRectDistance(x, z, ISLAND);
+        const x = (r() * 2 - 1) * (ISLAND.hx + 8);
+        const z = (r() * 2 - 1) * (ISLAND.hz + 6);
+        const d = coast(x, z);
         if (d < edge[0] || d > edge[1] || !free(x, z, size, tall)) continue;
         taken.push([x, z, size]);
         plant(x, z);
@@ -615,7 +621,7 @@ export class World {
 
     // Palms on the beach
     const palms: THREE.Matrix4[] = [];
-    scatter(420, 2.2, 5, [-7, -2.5], (x, z) => {
+    const palm = (x: number, z: number) => {
       const lean = (r() - 0.5) * 1.1;
       const h = 4.2 + r() * 1.8;
       let prev: [number, number, number] = [x, -0.1, z];
@@ -634,7 +640,9 @@ export class World {
       this.fixed(RAPIER.ColliderDesc.cylinder(1.5, 0.22), x, 1.5, z);
       palms.push(at(...prev, r() * 6, 0.92 + r() * 0.25));
       for (let k = 0; k < 4; k++) this.statics.add(new THREE.SphereGeometry(0.17, 9, 7), "#6b4128", at(prev[0] + Math.cos(k * 1.7) * 0.24, prev[1] - 0.16, prev[2] + Math.sin(k * 1.7) * 0.24));
-    });
+    };
+    scatter(420, 2.2, 5, [-7, -2.5], palm);
+    for (const [x, z] of ISLET_PALMS) palm(x, z);
     const fronds = new THREE.InstancedMesh(palmGeometry(), palmMaterial(), palms.length);
     palms.forEach((m, i) => fronds.setMatrixAt(i, m));
     fronds.castShadow = fronds.receiveShadow = true;
@@ -653,7 +661,7 @@ export class World {
           this.statics.addTinted(rock(r, stones[Math.floor(r() * 3)], at(x + Math.cos(a) * s * 1.35, small * 0.3, z + Math.sin(a) * s * 1.35, r() * 6, small, r())));
         }
       } else {
-        const color = r() < 0.3 ? "#d9577f" : r() < 0.6 ? "#5d8f35" : "#3f7430";
+        const color = r() < 0.3 ? "#d9577f" : r() < 0.65 ? "#6fa03c" : "#57913f";
         this.foliage.add(x, s * 0.42, z, s * 0.92, color, r() * 6);
         this.foliage.add(x + s * 0.75, s * 0.28, z + 0.25, s * 0.62, color, r() * 6);
       }
@@ -691,6 +699,7 @@ export class World {
 
   setNight(n: number) {
     this.details.setNight(n);
+    this.coast.setNight(n);
     this.lampMaterial.color.set("#ffe2ae").multiplyScalar(0.8 + n * 5);
     setSignGlow(n);
   }
@@ -699,8 +708,15 @@ export class World {
     for (const [key, mesh] of this.pads) mesh.material = key === id ? this.padActive : this.padIdle;
   }
 
-  update(time: number, dt: number, activePad: string | null) {
+  /** True once, when the car gets to the chest */
+  openChest(x: number, z: number) {
+    if (this.coast.opened || Math.hypot(x - CHEST.x, z - CHEST.z) > 4) return false;
+    return (this.coast.opened = true);
+  }
+
+  update(time: number, dt: number, activePad: string | null, car: THREE.Vector3, camera: THREE.Camera, splash: (x: number, z: number, power: number) => void) {
     this.details.update(time, dt, activePad);
+    this.coast.update(time, dt, car, camera, splash);
     for (const c of this.coffees) {
       if (c.taken) continue;
       c.mesh.position.y = c.y + Math.sin(time * 2 + c.x) * 0.14;

@@ -76,6 +76,52 @@ export function buildLeaves(crowns: Crown[], perTree: number) {
   return mesh;
 }
 
+/** Slanted beams where the sun gets past the clouds. Strongest in low sun and in damp air */
+export function buildShafts(count: number) {
+  const r = seeded(37);
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, r), 4));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: HEAD + /* glsl */ `
+      attribute vec4 seed;
+      varying vec2 vUv; varying vec3 vGlow; varying float vNear, vSeed;
+      void main() {
+        vUv = position.xy;
+        vSeed = seed.z * 17.;
+        const vec2 box = vec2(84., 70.);
+        // They wander with the clouds
+        vec2 cell = seed.xy * box - uTime * vec2(.30, .17);
+        vec2 at = cell + box * floor((uCar.xz - cell) / box + .5);
+        vec2 rim = abs(at - uCar.xz) / box;
+        float damp = clamp(mix(.30, 1., smoothstep(.8, .45, uSunDir.y)) + uWet * .7, 0., 1.);
+        float open = smoothstep(.6, 1., cloudShade(at)) * smoothstep(.5, .38, max(rim.x, rim.y));
+        vGlow = uSunColor * .22 * damp * open * (.5 + seed.w * .5) * (1. - uNight) * (1. - uRain) * (1. - uAbove) * (.75 + .25 * sin(uTime * .4 + seed.z * 30.));
+        vec3 foot = vec3(at.x, -.5, at.y);
+        vec3 side = normalize(cross(uSunDir, cameraPosition - foot));
+        vec3 p = foot + uSunDir * position.y * (17. + seed.z * 9.) + side * position.x * (.35 + seed.w * 1.1) * (1. + .35 * (1. - position.y));
+        vec4 q = viewMatrix * vec4(p, 1.);
+        vNear = -q.z;
+        gl_Position = projectionMatrix * q;
+      }`,
+    fragmentShader: HEAD + /* glsl */ `
+      varying vec2 vUv; varying vec3 vGlow; varying float vNear, vSeed;
+      void main() {
+        // At the very edge the values can lie just outside, and pow makes nothing of negative numbers
+        float a = pow(max(0., 1. - vUv.x * vUv.x), 2.) * smoothstep(0., .3, vUv.y) * pow(max(0., 1. - vUv.y), 1.3);
+        a *= .55 + .9 * texture2D(uNoise, vec2(vUv.x * .09 + vSeed, uTime * .008 + vSeed)).r;
+        gl_FragColor = vec4(vGlow * a * smoothstep(5., 15., vNear), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
 /** Fireflies by night, pollen by day, in a box that follows the camera */
 export function buildMotes(count: number) {
   const r = seeded(21);
@@ -115,5 +161,58 @@ export function buildMotes(count: number) {
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
+  return mesh;
+}
+
+/** Butterflies over the meadows by day, in a box that follows the car */
+export function buildButterflies(count: number) {
+  const r = seeded(77);
+  const g = new THREE.InstancedBufferGeometry();
+  // Two wings that share the body: x goes out to the sides, z along the body
+  g.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, -1, 1, 0, -1, 1, 0, 1, 0, 0, 1, 0, 0, -1, -1, 0, -1, -1, 0, 1, 0, 0, 1], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, r), 4));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: shared, side: THREE.DoubleSide,
+    vertexShader: HEAD + /* glsl */ `
+      attribute vec4 seed;
+      varying vec2 vWing; varying vec3 vTint, vGlow;
+      vec2 path(vec2 s, float t) {
+        return vec2(sin(t * .37 + s.x * 40.) * 4. + sin(t * 1.3 + s.y * 20.) * 1.1, cos(t * .31 + s.y * 40.) * 4. + cos(t * 1.1 + s.x * 20.) * 1.1);
+      }
+      void main() {
+        const vec2 box = vec2(58., 46.);
+        float t = uTime * (.8 + seed.z * .5) + seed.w * 90.;
+        vec2 home = seed.xy * box;
+        home += box * floor((uCar.xz - home) / box + .5);
+        vec2 at = home + path(seed.xy, t), next = home + path(seed.xy, t + .1);
+        vec2 rim = abs(home - uCar.xz) / box;
+        float show = smoothstep(.5, .4, max(rim.x, rim.y)) * smoothstep(.25, .6, texture2D(uField, areaUv(home)).r) * (1. - smoothstep(.1, .4, uNight)) * (1. - smoothstep(.1, .4, uRain));
+        // They flap in bursts and glide in between
+        float flap = sin(uTime * 21. + seed.z * 60.) * mix(.25, 1., smoothstep(-.3, .3, sin(t * 1.7))) * 1.05 + .35;
+        vec2 way = normalize(next - at + 1e-4), side = vec2(way.y, -way.x);
+        float size = .25 * (.8 + seed.w * .5) * show;
+        vec3 p = vec3(position.x * cos(flap), abs(position.x) * sin(flap), position.z) * size;
+        vec3 world = vec3(at.x, .9 + seed.z * 1.1 + sin(t * 2.3) * .3 + abs(flap) * -.05, at.y) + vec3(side.x, 0., side.y) * p.x + vec3(0., 1., 0.) * p.y + vec3(way.x, 0., way.y) * p.z;
+        vWing = vec2(abs(position.x), position.z);
+        vTint = seed.x < .3 ? vec3(.95, .33, .04) : seed.x < .55 ? vec3(.98, .72, .10) : seed.x < .8 ? vec3(.93, .90, .84) : vec3(.12, .42, .85);
+        vGlow = uSunColor * .3 * cloudShade(at) + .35;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+      }`,
+    fragmentShader: HEAD + /* glsl */ `
+      varying vec2 vWing; varying vec3 vTint, vGlow;
+      void main() {
+        // A big front wing, a smaller round one behind, dark at the rim
+        float front = length((vWing - vec2(.46, .38)) / vec2(.52, .5)), back = length((vWing - vec2(.36, -.42)) / vec2(.40, .46));
+        float body = length(vWing / vec2(.07, .8));
+        float d = min(min(front, back), body);
+        if (d > 1.) discard;
+        vec3 c = mix(vTint, vec3(.05, .03, .05), max(smoothstep(.72, .86, min(front, back)), step(body, 1.)));
+        gl_FragColor = vec4(c * vGlow, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
   return mesh;
 }
