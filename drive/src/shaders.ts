@@ -76,7 +76,10 @@ float cloudShade(vec2 p) {
 /** Lanterns and street lamps when they are lit, and the flash of an explosion */
 vec3 lampLight(vec2 p) {
   vec2 d = p - uFlash.xy;
-  return texture2D(uLamps, areaUv(p)).rgb * uNight + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06);
+  // Where several lamps meet the light levels off instead of burning out
+  vec3 l = texture2D(uLamps, areaUv(p)).rgb * uNight;
+  l /= 1. + max(l.r, l.g) * .32;
+  return l + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06);
 }
 vec2 windAt(vec2 p) {
   float gust = texture2D(uNoise, p * .013 - uTime * vec2(.035, .012)).r;

@@ -38,7 +38,7 @@ uniform sampler2D tDepth;
 uniform vec2 uTan, uSize, uRange;
 uniform float uReach;
 vec3 spot(vec2 uv) {
-  float d = texture2D(tDepth, uv).r;
+  float d = textureLod(tDepth, uv, 0.).r;
   float z = uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x));
   return vec3((uv * 2. - 1.) * uTan * z, -z);
 }
@@ -131,7 +131,7 @@ void main() {
     float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
     for (float i = 1.; i < 20.; i++) {
       float a = i * 2.39996 + turn * .25;
-      sum += min(texture2D(tScene, vUv + vec2(cos(a), sin(a)) * sqrt(i / 19.) * blur / uSize).rgb, 6.);
+      sum += min(textureLod(tScene, vUv + vec2(cos(a), sin(a)) * sqrt(i / 19.) * blur / uSize, 0.).rgb, 6.);
     }
     c = sum / 20.;
   }

@@ -59,7 +59,7 @@ export const MOODS: Record<"day" | "dusk" | "night" | "dawn", Mood> = {
   night: {
     low: c("#3c2f7d"), high: c("#070824"), sun: c("#8fa6ff"), sunI: 1.2, from: new THREE.Vector3(-18, 32, 20).normalize(),
     ambient: c("#4a4fd0"), bounce: c("#5a3a9a"), ambientI: 0.85,
-    shallow: c("#1f66a8"), deep: c("#0a1448"), foam: c("#a3b8ff"), reflect: 0.3, clouds: 0.3, lamps: 1, glow: 0.22, threshold: 0.8,
+    shallow: c("#1f66a8"), deep: c("#0a1448"), foam: c("#a3b8ff"), reflect: 0.3, clouds: 0.3, lamps: 1, glow: 0.18, threshold: 1.05,
   },
   dawn: {
     low: c("#ffc0b0"), high: c("#7f97d8"), sun: c("#ffb286"), sunI: 3.2, from: new THREE.Vector3(-34, 20, 20).normalize(),

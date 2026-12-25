@@ -12,6 +12,7 @@ const SHADOW_HALF = 38;
 
 const SKY_LIGHT = /* glsl */ `
 uniform vec3 uLow, uHigh;
+const vec3 LOW_SUN = vec3(-.4167, .1687, -.8930);
 vec3 skyColor(vec3 n) { return mix(uLow, uHigh, smoothstep(.0, .5, n.y)); }
 `;
 
@@ -37,7 +38,16 @@ void main() {
   col += uShallow * max(0., slope.x + slope.y) * .28 * (1. - thick * .5);
   col *= mix(.72, 1., cloudShade(p));
   float fresnel = .03 + .97 * pow(1. - max(dot(n, view), 0.), 5.);
-  col = mix(col, skyColor(reflect(-view, n)), clamp(fresnel, 0., .85));
+  // Far away the waves melt into long flat streaks, so the mirror image stays quiet
+  float streak = texture2D(uNoise, p * vec2(.018, .11) + uTime * vec2(.004, .011)).r - .5;
+  float mirror = mix(1., .3, smoothstep(25., 110., away));
+  vec3 flatN = normalize(vec3(n.x * mirror, n.y, n.z * mirror + streak * .12));
+  vec3 bounce = reflect(-view, flatN);
+  bounce.y = abs(bounce.y);
+  col = mix(col, skyColor(bounce), clamp(fresnel, 0., .85));
+  // Path of light under the low sun or moon
+  float path = max(0., dot(reflect(-view, normalize(n + vec3(0., 0., streak * .5))), LOW_SUN));
+  col += uSunColor * (pow(path, 220.) * 2.2 + pow(path, 24.) * .10) * (1. + uNight);
 
   // Foam: a fringe where the water ends, and broken lines rolling in
   float rag = texture2D(uNoise, p * .09 + uTime * .006).r;
@@ -69,7 +79,7 @@ varying vec3 p;
 void main() {
   vec3 n = normalize(p);
   vec3 col = skyColor(n);
-  float toSun = max(0., dot(n, normalize(vec3(-.42, .17, -.9))));
+  float toSun = max(0., dot(n, LOW_SUN));
   col += uSunColor * (pow(toSun, 1800.) * 6. + pow(toSun, 60.) * .10 + pow(toSun, 8.) * .05) * (1. - uNight * .6);
   if (n.y > .015) {
     // Flat cloud layer seen from below, with a lit edge
