@@ -24,7 +24,7 @@ const config = {
         target: 'esnext',
         chunkSizeWarningLimit: 2000,
     },
-    plugins: [ wasm(), nodePolyfills() ],
+    plugins: process.env.VITEST ? [] : [ wasm(), nodePolyfills() ], // Tests run in node, which needs neither
     test: { root: here('.'), include: [ 'test/**/*.test.js' ] },
 }
 

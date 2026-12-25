@@ -1,6 +1,6 @@
 import { alea } from 'seedrandom'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { float, Fn, instance, mix, normalWorld, positionLocal, rotateUV, screenSize, screenUV, smoothstep, texture, uniform, uv, vec2 } from 'three/tsl'
+import { cos, float, Fn, instance, instancedBufferAttribute, mix, normalLocal, normalWorld, positionLocal, rotateUV, screenSize, screenUV, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
@@ -155,6 +155,21 @@ export class Foliage
         {
             instance(this.instanceMatrix).toStack()
 
+            // The leaves are flat and face the default camera angle => turn them with the camera
+            const center = instancedBufferAttribute(this.instanceCenter)
+            const turn = this.game.view.spherical.turnUniform
+            const turnCos = cos(turn)
+            const turnSin = sin(turn)
+
+            const turned = (vector) => vec3(
+                vector.x.mul(turnCos).add(vector.z.mul(turnSin)),
+                vector.y,
+                vector.z.mul(turnCos).sub(vector.x.mul(turnSin))
+            )
+
+            positionLocal.assign(turned(positionLocal.sub(center).toVar()).add(center))
+            normalLocal.assign(turned(normalLocal.toVar()))
+
             return positionLocal//.add(vec3(wind.x, 0, wind.y).mul(multiplier))
         })()
 
@@ -169,7 +184,8 @@ export class Foliage
     {
         this.transformMatrices = []
 
-        const towardCamera = this.game.view.spherical.offset.clone().normalize()
+        const { defaultPhi, defaultTheta } = this.game.view.spherical
+        const towardCamera = new THREE.Vector3().setFromSphericalCoords(1, defaultPhi, defaultTheta)
 
         for(const _child of this.references)
         {
@@ -201,11 +217,13 @@ export class Foliage
 
         this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 16), 16)
         this.instanceMatrix.setUsage(THREE.StaticDrawUsage)
+        this.instanceCenter = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 3), 3)
 
         let i = 0
         for(const matrix of this.transformMatrices)
         {
             matrix.toArray(this.instanceMatrix.array, i * 16)
+            this.instanceCenter.array.set(matrix.elements.slice(12, 15), i * 3)
             i++
         }
     }

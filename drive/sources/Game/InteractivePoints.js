@@ -197,7 +197,7 @@ export class InteractivePoints
         const group = new THREE.Group()
         group.rotation.reorder('YXZ')
         group.rotation.x = - Math.PI * 0.15
-        group.rotation.y = Math.PI * 0.25
+        group.rotation.y = this.game.view.spherical.theta
         group.position.copy(newPosition)
         group.scale.setScalar(0.85)
         this.game.scene.add(group)
@@ -332,6 +332,7 @@ export class InteractivePoints
          * Item
          */
         const item = {}
+        item.group = group
         item.position = new THREE.Vector2(position.x, position.z)
         item.interactCallback = interactCallback
         item.revealCallback = revealCallback
@@ -575,6 +576,17 @@ export class InteractivePoints
 
     update()
     {
+        // Face the camera
+        const theta = this.game.view.spherical.theta
+
+        if(theta !== this.theta)
+        {
+            this.theta = theta
+
+            for(const item of this.items)
+                item.group.rotation.y = theta
+        }
+
         // Player testing (not cursor intersect)
         const distanceTraveled = Math.hypot(
             this.playerPosition.value.x - this.game.player.position2.x,

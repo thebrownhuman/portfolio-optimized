@@ -15,6 +15,7 @@ export class Pointer
         this.delta = { x: 0, y: 0 }
         this.upcoming = { x: 0, y: 0 }
         this.isDown = false
+        this.button = 0
         this.mode = Pointer.MODE_MOUSE
         this.upcomingDown = false
         this.hasMoved = false
@@ -45,6 +46,7 @@ export class Pointer
             this.mode = Pointer.MODE_MOUSE
 
             this.upcomingDown = true
+            this.button = _event.button
 
             this.current.x = _event.clientX
             this.current.y = _event.clientY

@@ -25,7 +25,6 @@ export class Bubble
         this.group = new THREE.Group()
         this.group.rotation.reorder('YXZ')
         this.group.rotation.x = - Math.PI * 0.25
-        this.group.rotation.y = Math.PI * 0.25
         this.group.visible = false
         this.game.scene.add(this.group)
 
@@ -206,6 +205,7 @@ export class Bubble
     {
         this.visible = true
         this.group.visible = true
+        this.group.rotation.y = this.game.view.spherical.theta // Face the camera
 
         // Message
         gsap.to(

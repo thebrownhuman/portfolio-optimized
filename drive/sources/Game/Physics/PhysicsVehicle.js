@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
 import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
+import { DRIFT, getDriftSteer, getDriftMotion, getSlipAngle } from './drift.js'
 
 export class PhysicsVehicle
 {
@@ -68,6 +69,7 @@ export class PhysicsVehicle
         this.setChassis()
         this.controller = this.game.physics.world.createVehicleController(this.chassis.physical.body)
         this.setWheels()
+        this.setDrift()
         this.setStop()
         this.setUpsideDown()
         this.setStuck()
@@ -197,6 +199,52 @@ export class PhysicsVehicle
             this.debugPanel.addBinding(this.wheels.settings, 'suspensionCompression', { min: 0, max: 30, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'suspensionRelaxation', { min: 0, max: 10, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'suspensionStiffness', { min: 0, max: 100, step: 0.1 }).on('change', this.wheels.updateSettings)
+        }
+    }
+
+    setDrift()
+    {
+        this.steer = 0
+        this.drift = {}
+        this.drift.strength = 0
+        this.drift.slipAngle = 0
+
+        this.drift.update = () =>
+        {
+            const canDrift = this.wheels.inContactCount >= 2 && this.xzSpeed > DRIFT.minSpeed
+            const isDrifting = this.game.player.drifting && canDrift
+            const speed = isDrifting ? DRIFT.engage : DRIFT.release
+            this.drift.strength += ((isDrifting ? 1 : 0) - this.drift.strength) * Math.min(1, speed * this.game.ticker.deltaScaled)
+
+            if(this.drift.strength < 0.001)
+            {
+                this.drift.strength = 0
+                return
+            }
+
+            this.drift.slipAngle = getSlipAngle(this.forward, this.velocity)
+
+            // Also while the grip comes back, to leave the slide without losing speed. Not while going backward
+            if(canDrift && Math.abs(this.drift.slipAngle) < Math.PI * 0.5)
+            {
+                const { path, yaw, push } = getDriftMotion(this.game.player.steering, this.game.player.accelerating, this.drift.slipAngle)
+                const body = this.chassis.physical.body
+
+                // Swing the back around
+                const angularVelocity = body.angvel()
+                angularVelocity.y = lerp(angularVelocity.y, yaw, this.drift.strength)
+                body.setAngvel(angularVelocity)
+
+                // Curve the path
+                const linearVelocity = body.linvel()
+                const amount = this.drift.strength * this.game.ticker.deltaScaled
+                const cos = Math.cos(path * amount) * (1 + push * amount)
+                const sin = Math.sin(path * amount) * (1 + push * amount)
+                const { x, z } = linearVelocity
+                linearVelocity.x = x * cos + z * sin
+                linearVelocity.z = z * cos - x * sin
+                body.setLinvel(linearVelocity)
+            }
         }
     }
 
@@ -456,6 +504,10 @@ export class PhysicsVehicle
 
     updatePrePhysics()
     {
+        // Drift
+        this.drift.update()
+        const driftStrength = this.drift.strength
+
         // Engine force
         const topSpeed = lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
         const overflowSpeed = Math.max(0, this.speed - topSpeed)
@@ -469,6 +521,7 @@ export class PhysicsVehicle
     
         if(
             this.speed > 0.5 &&
+            driftStrength < 0.5 && // Going sideways isn't going backward
             (
                 (this.game.player.accelerating > 0 && !this.goingForward) ||
                 (this.game.player.accelerating < 0 && this.goingForward)
@@ -482,11 +535,11 @@ export class PhysicsVehicle
         brake *= this.brakeAmplitude * this.game.ticker.deltaScaled
 
         // Steer
-        const steer = this.game.player.steering * this.steeringAmplitude
+        this.steer = getDriftSteer(this.game.player.steering * this.steeringAmplitude, this.drift.slipAngle, driftStrength)
 
         // Update wheels
-        this.controller.setWheelSteering(0, steer)
-        this.controller.setWheelSteering(1, steer)
+        this.controller.setWheelSteering(0, this.steer)
+        this.controller.setWheelSteering(1, this.steer)
 
         for(let i = 0; i < 4; i++)
         {
@@ -495,16 +548,19 @@ export class PhysicsVehicle
             this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]])
             this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[this.game.player.suspensions[i]])
 
-            // Ice slip
+            // Drift and ice slip
+            let friction = lerp(this.wheels.settings.frictionSlip, DRIFT.friction, driftStrength)
             const groundObject = this.controller.wheelGroundObject(i)
 
             if(groundObject && this.game.world.waterSurface)
             {
                 const onIce = groundObject.parent() === this.game.world.waterSurface.ice.physical.body
-                const iceFriction = lerp(this.wheels.settings.frictionSlip, 0.04, this.game.world.waterSurface.iceRatio.value)
 
-                this.controller.setWheelFrictionSlip(i, onIce ? iceFriction : this.wheels.settings.frictionSlip)
+                if(onIce)
+                    friction = lerp(friction, 0.04, this.game.world.waterSurface.iceRatio.value)
             }
+
+            this.controller.setWheelFrictionSlip(i, friction)
         }
 
         // Update controller

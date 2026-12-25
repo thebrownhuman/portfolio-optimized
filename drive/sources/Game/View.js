@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import CameraControls from 'camera-controls'
 import { Game } from './Game.js'
 import { clamp, lerp, remap, smoothstep } from './utilities/maths.js'
+import { getRadiusLimit, parseViewAngle, wrapAngle } from './utilities/viewAngle.js'
 import { mix, uniform, vec4, Fn, positionGeometry, attribute } from 'three/tsl'
 import gsap from 'gsap'
 import { Pointer } from './Inputs/Pointer.js'
@@ -55,6 +56,7 @@ export class View
         this.setFocusPoint()
         this.setZoom()
         this.setSpherical()
+        this.setAngle()
         this.setRoll()
         this.setCameras()
         this.setOptimalArea()
@@ -175,6 +177,8 @@ export class View
         this.optimalArea.needsUpdate = true
         this.optimalArea.position = new THREE.Vector3()
         this.optimalArea.basePosition = new THREE.Vector3()
+        this.optimalArea.referencePosition = new THREE.Vector3()
+        this.optimalArea.radiusMax = 0
         this.optimalArea.nearPosition = new THREE.Vector3()
         this.optimalArea.farPosition = new THREE.Vector3()
         this.optimalArea.nearDistance = null
@@ -182,10 +186,10 @@ export class View
         this.optimalArea.radius = 0
         this.optimalArea.raycaster = new THREE.Raycaster()
         this.optimalArea.quad2 = [
-            { base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
-            { base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
-            { base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
-            { base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
+            { reference: new THREE.Vector2(), base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
+            { reference: new THREE.Vector2(), base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
+            { reference: new THREE.Vector2(), base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
+            { reference: new THREE.Vector2(), base: new THREE.Vector2(), offseted: new THREE.Vector2(), helper: null },
         ]
 
         this.optimalArea.floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -210,6 +214,19 @@ export class View
         // this.optimalArea.quad2Helper.computeLineDistances()
         // this.game.scene.add(this.optimalArea.quad2Helper)
 
+        // Turn the area with the camera. Its size doesn't depend on theta, so nothing has to be rebuilt
+        this.optimalArea.turn = () =>
+        {
+            const cos = Math.cos(this.spherical.theta)
+            const sin = Math.sin(this.spherical.theta)
+
+            for(const { reference, base } of this.optimalArea.quad2)
+                base.set(reference.x * cos + reference.y * sin, reference.y * cos - reference.x * sin)
+
+            const { referencePosition, basePosition } = this.optimalArea
+            basePosition.set(referencePosition.x * cos + referencePosition.z * sin, 0, referencePosition.z * cos - referencePosition.x * sin)
+        }
+
         this.optimalArea.update = () =>
         {
             // Save state
@@ -222,8 +239,10 @@ export class View
             if(this.game.quality.level === 0)
                 radiusMax *= 1 - this.zoom.speedAmplitude
             
+            this.optimalArea.radiusMax = radiusMax
+
             const offset = new THREE.Vector3()
-            offset.setFromSphericalCoords(radiusMax, this.spherical.phi, this.spherical.theta)
+            offset.setFromSphericalCoords(radiusMax, this.spherical.defaultPhi, 0)
 
             this.defaultCamera.position.set(0, 0, 0).add(offset)
             this.defaultCamera.lookAt(new THREE.Vector3())
@@ -233,34 +252,34 @@ export class View
             // First near/far diagonal
             this.optimalArea.raycaster.setFromCamera(new THREE.Vector2(1, -1), this.defaultCamera)
             this.optimalArea.raycaster.ray.intersectPlane(this.optimalArea.floorPlane, this.optimalArea.nearPosition)
-            this.optimalArea.quad2[0].base.x = this.optimalArea.nearPosition.x
-            this.optimalArea.quad2[0].base.y = this.optimalArea.nearPosition.z
+            this.optimalArea.quad2[0].reference.x = this.optimalArea.nearPosition.x
+            this.optimalArea.quad2[0].reference.y = this.optimalArea.nearPosition.z
 
             this.optimalArea.raycaster.setFromCamera(new THREE.Vector2(-1, 1), this.defaultCamera)
             this.optimalArea.raycaster.ray.intersectPlane(this.optimalArea.floorPlane, this.optimalArea.farPosition)
-            this.optimalArea.quad2[2].base.x = this.optimalArea.farPosition.x
-            this.optimalArea.quad2[2].base.y = this.optimalArea.farPosition.z
+            this.optimalArea.quad2[2].reference.x = this.optimalArea.farPosition.x
+            this.optimalArea.quad2[2].reference.y = this.optimalArea.farPosition.z
 
             const centerA = this.optimalArea.nearPosition.clone().lerp(this.optimalArea.farPosition, 0.5)
 
             // Second near/far diagonal
             this.optimalArea.raycaster.setFromCamera(new THREE.Vector2(-1, -1), this.defaultCamera)
             this.optimalArea.raycaster.ray.intersectPlane(this.optimalArea.floorPlane, this.optimalArea.nearPosition)
-            this.optimalArea.quad2[3].base.x = this.optimalArea.nearPosition.x
-            this.optimalArea.quad2[3].base.y = this.optimalArea.nearPosition.z
+            this.optimalArea.quad2[3].reference.x = this.optimalArea.nearPosition.x
+            this.optimalArea.quad2[3].reference.y = this.optimalArea.nearPosition.z
 
             this.optimalArea.raycaster.setFromCamera(new THREE.Vector2(1, 1), this.defaultCamera)
             this.optimalArea.raycaster.ray.intersectPlane(this.optimalArea.floorPlane, this.optimalArea.farPosition)
-            this.optimalArea.quad2[1].base.x = this.optimalArea.farPosition.x
-            this.optimalArea.quad2[1].base.y = this.optimalArea.farPosition.z
+            this.optimalArea.quad2[1].reference.x = this.optimalArea.farPosition.x
+            this.optimalArea.quad2[1].reference.y = this.optimalArea.farPosition.z
 
             const centerB = this.optimalArea.nearPosition.clone().lerp(this.optimalArea.farPosition, 0.5)
 
             // Center between the two diagonal centers
-            this.optimalArea.basePosition = centerA.clone().lerp(centerB, 0.5)
+            this.optimalArea.referencePosition.copy(centerA).lerp(centerB, 0.5)
 
             // Radius
-            this.optimalArea.radius = this.optimalArea.basePosition.distanceTo(this.optimalArea.farPosition)
+            this.optimalArea.radius = this.optimalArea.referencePosition.distanceTo(this.optimalArea.farPosition)
 
             // Distances
             this.optimalArea.raycaster.setFromCamera(new THREE.Vector2(0, -1), this.defaultCamera)
@@ -275,6 +294,8 @@ export class View
             // Put back state
             this.defaultCamera.position.copy(savedPosition)
             this.defaultCamera.quaternion.copy(savedQuaternion)
+
+            this.optimalArea.turn()
 
             // Save
             this.optimalArea.needsUpdate = false
@@ -332,8 +353,11 @@ export class View
     setSpherical()
     {
         this.spherical = {}
-        this.spherical.phi = Math.PI * (this.game.quality.level === 0 ? 0.31 : 0.27)
-        this.spherical.theta = Math.PI * 0.25
+        this.spherical.defaultPhi = Math.PI * (this.game.quality.level === 0 ? 0.31 : 0.27)
+        this.spherical.defaultTheta = Math.PI * 0.25
+        this.spherical.phi = this.spherical.defaultPhi
+        this.spherical.theta = this.spherical.defaultTheta
+        this.spherical.turnUniform = uniform(0) // From the default theta, for what has to keep facing the camera
 
         this.spherical.radius = {}
         this.spherical.radius.edges = { min: 15, max: 30 }
@@ -352,6 +376,71 @@ export class View
             sphericalDebugPanel.addBinding(this.spherical, 'phi', { min: 0, max: Math.PI * 0.5, step: 0.001 })
             sphericalDebugPanel.addBinding(this.spherical, 'theta', { min: - Math.PI, max: Math.PI, step: 0.001 })
             sphericalDebugPanel.addBinding(this.spherical.radius, 'edges', { min: 0, max: 100, step: 0.001 })
+        }
+    }
+
+    /**
+     * Angle chosen by the player. It stays where they leave it, even after a reload.
+     */
+    setAngle()
+    {
+        this.angle = {}
+        this.angle.phiEdges = { min: Math.PI * 0.1, max: Math.PI * (this.game.quality.level === 0 ? 0.36 : 0.33) }
+        this.angle.sensitivity = { theta: 0.005, phi: 0.003 }
+        this.angle.easing = 14
+        this.angle.key = 'viewAngle'
+
+        const saved = parseViewAngle(localStorage.getItem(this.angle.key), this.angle.phiEdges)
+
+        if(saved)
+        {
+            this.spherical.theta = saved.theta
+            this.spherical.phi = saved.phi
+            this.spherical.turnUniform.value = saved.theta - this.spherical.defaultTheta
+        }
+
+        this.angle.theta = this.spherical.theta
+        this.angle.phi = this.spherical.phi
+
+        this.game.inputs.addActions([
+            { name: 'viewTurnPointer', categories: [ 'wandering', 'racing' ], keys: [ 'Pointer.any' ] },
+        ])
+
+        this.game.inputs.events.on('viewTurnPointer', (action) =>
+        {
+            const pointer = this.game.inputs.pointer
+
+            if(this.mode !== View.MODE_DEFAULT || pointer.mode !== Pointer.MODE_MOUSE || pointer.button !== 0)
+                return
+
+            if(action.active)
+            {
+                this.angle.theta -= pointer.delta.x * this.angle.sensitivity.theta
+                this.angle.phi = clamp(this.angle.phi - pointer.delta.y * this.angle.sensitivity.phi, this.angle.phiEdges.min, this.angle.phiEdges.max)
+            }
+            else if(action.trigger === 'end')
+            {
+                localStorage.setItem(this.angle.key, JSON.stringify({ theta: wrapAngle(this.angle.theta), phi: this.angle.phi }))
+            }
+        })
+
+        this.angle.update = () =>
+        {
+            const deltaTheta = this.angle.theta - this.spherical.theta
+            const deltaPhi = this.angle.phi - this.spherical.phi
+
+            if(deltaTheta === 0 && deltaPhi === 0)
+                return
+
+            // Ease, then land exactly on it so that there is nothing left to do while driving
+            const isClose = Math.abs(deltaTheta) + Math.abs(deltaPhi) < 0.0005
+            const easing = isClose ? 1 : 1 - Math.exp(- this.angle.easing * this.game.ticker.delta)
+
+            this.spherical.theta = isClose ? this.angle.theta : this.spherical.theta + deltaTheta * easing
+            this.spherical.phi = isClose ? this.angle.phi : this.spherical.phi + deltaPhi * easing
+            this.spherical.turnUniform.value = this.spherical.theta - this.spherical.defaultTheta
+
+            this.optimalArea.turn()
         }
     }
 
@@ -595,7 +684,10 @@ export class View
                 if(action.active)
                 {
                     // Map
-                    if(this.game.inputs.pointer.mode === Pointer.MODE_MOUSE || this.game.inputs.pointer.touches.length >= 2)
+                    const pointer = this.game.inputs.pointer
+                    const isMouseMap = pointer.mode === Pointer.MODE_MOUSE && (pointer.button !== 0 || this.game.inputs.filters.has('intro')) // Main button turns the camera
+
+                    if(isMouseMap || pointer.touches.length >= 2)
                     {
                         this.focusPoint.isTracking = false
                         
@@ -702,9 +794,17 @@ export class View
             this.zoom.smoothedRatio = lerp(this.zoom.smoothedRatio, this.zoom.ratio, this.game.ticker.delta * 10)
         }
 
+        // Optimal area
+        if(this.optimalArea.needsUpdate)
+            this.optimalArea.update()
+
+        // Angle
+        this.angle.update()
+
         // Radius
         const radiusMax = this.spherical.radius.edges.max + this.ratioOverflow * this.spherical.radius.nonIdealRatioOffset
-        this.spherical.radius.current = lerp(this.spherical.radius.edges.min, radiusMax, 1 - this.zoom.smoothedRatio)
+        const radiusLimit = getRadiusLimit(this.spherical.phi, this.spherical.defaultPhi, this.optimalArea.radiusMax, THREE.MathUtils.degToRad(this.defaultCamera.fov * 0.5))
+        this.spherical.radius.current = Math.min(lerp(this.spherical.radius.edges.min, radiusMax, 1 - this.zoom.smoothedRatio), radiusLimit)
         this.spherical.offset.setFromSphericalCoords(this.spherical.radius.current, this.spherical.phi, this.spherical.theta)
 
         // Position
@@ -752,9 +852,6 @@ export class View
         this.freeCamera.updateMatrixWorld()
         
         // Optimal area
-        if(this.optimalArea.needsUpdate)
-            this.optimalArea.update()
-        
         this.optimalArea.position
             .copy(this.optimalArea.basePosition)
             .add(new THREE.Vector3(this.focusPoint.smoothedPosition.x, 0, this.focusPoint.smoothedPosition.z))

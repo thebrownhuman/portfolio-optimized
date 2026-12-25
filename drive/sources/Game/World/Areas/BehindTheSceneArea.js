@@ -161,7 +161,7 @@ export class BehindTheSceneArea extends Area
         this.vehicleRelativePosition.value.y = this.game.physicalVehicle.position.z - this.slabs.position.z
 
         const viewOffset = new THREE.Vector2(this.game.view.focusPoint.smoothedPosition.x, this.game.view.focusPoint.smoothedPosition.z)
-        viewOffset.rotateAround(new THREE.Vector2(), Math.PI * 0.25)
+        viewOffset.rotateAround(new THREE.Vector2(), this.game.view.spherical.theta)
         this.starsOffset.value.x = viewOffset.x * 0.1
         this.starsOffset.value.y = viewOffset.y * 0.1
     }
