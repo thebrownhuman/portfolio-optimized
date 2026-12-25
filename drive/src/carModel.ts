@@ -1,204 +1,38 @@
-// The off-roader, built from code. Local space matches the physics body: +z is forward,
-// +x is left, and the ground is RIDE_HEIGHT below the origin.
+// The off-roader as it drives: lamps, dents, parts that fly off, wheels on moving arms.
+// What it looks like is in carBody.ts.
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { ARM, AXLE_Y, HINGE, PARTS, SPRING, armGeometry, bonnetGeometry, cubeFaces, headlampGeometry, roofLampGeometry, shellGeometry, springGeometry, tailLampGeometry, wheelGeometry, type PartPlan } from "./carBody";
 import { CarPaint, Kit } from "./carPaint";
-import { Batch, arch, at, blob, box, cyl, loft, rod } from "./geo";
-import { C } from "./palette";
+import { blob, at, rod } from "./geo";
 import { HeadBeams } from "./headBeams";
+import { C } from "./palette";
 import { shared } from "./shaders";
 import { SheetMetal } from "./sheetMetal";
 import { canvasTexture, panel, write } from "./text";
-import { WHEELS, WHEEL_RADIUS as R, WHEEL_WIDTH, type Vehicle } from "./vehicle";
+import { WHEELS, WHEEL_RADIUS, type Vehicle } from "./vehicle";
 
-const AXLE_Y = -0.23;
+export { silhouette } from "./carBody";
 
-const PLASTIC = "#15121a";
-const TYRE = "#19161c";
-const STEEL = "#b9b4ae";
+/** What is drawn on the cubes in the bed: code, coffee and power, what every release runs on */
+const SIGNS: Record<NonNullable<PartPlan["sign"]>, (ctx: CanvasRenderingContext2D) => void> = {
+  code: (ctx) => {
+    ctx.stroke(new Path2D("M46 38 L22 64 L46 90 M82 38 L106 64 L82 90 M72 28 L56 100"));
+  },
+  coffee: (ctx) => {
+    ctx.fill(new Path2D("M28 52 H84 V84 Q84 102 66 102 H46 Q28 102 28 84 Z"));
+    ctx.stroke(new Path2D("M84 60 H94 Q104 60 104 70 V74 Q104 86 92 86 H84 M44 24 Q36 32 44 40 M66 24 Q58 32 66 40"));
+  },
+  power: (ctx) => {
+    ctx.fill(new Path2D("M74 14 L30 72 H58 L50 114 L98 52 H68 Z"));
+  },
+};
 
-function wheelGeometry() {
-  const k = new Kit();
-  const side = Math.PI / 2;
-  const half = WHEEL_WIDTH / 2;
-  // Tyre with rounded shoulders, open in the middle for the rim
-  const tyre = new THREE.LatheGeometry([[0.62, -0.92], [0.8, -1], [0.93, -0.86], [0.965, -0.6], [0.965, 0.6], [0.93, 0.86], [0.8, 1], [0.62, 0.92]].map(([r, y]) => new THREE.Vector2(r * R, y * half)), 28);
-  k.add(tyre, TYRE, "rubber", at(0, 0, 0, 0, 1, 0, side));
-  // Tread blocks in staggered rows, with shoulder lugs
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    for (const s of [-1, 1]) {
-      const t = a + (s > 0 ? Math.PI / 18 : 0);
-      k.add(box(WHEEL_WIDTH * 0.4, 0.05, 0.095), "#221e25", "rubber", at(s * WHEEL_WIDTH * 0.22, Math.cos(t) * R * 0.975, Math.sin(t) * R * 0.975, 0, 1, t));
-      k.add(box(0.05, 0.11, 0.075), "#221e25", "rubber", at(s * half * 0.97, Math.cos(t) * R * 0.88, Math.sin(t) * R * 0.88, 0, 1, t));
-    }
-  }
-  for (const s of [-1, 1]) {
-    // Deep steel rim with a rolled lip, five windows and nuts
-    k.add(new THREE.TorusGeometry(R * 0.62, 0.022, 8, 28), C.cream, "satin", at(s * half * 0.9, 0, 0, side));
-    k.add(cyl(R * 0.61, R * 0.61, 0.02, 28), "#0c0a0e", "plastic", at(s * half * 0.35, 0, 0, 0, 1, 0, side));
-    k.add(cyl(R * 0.34, R * 0.36, 0.05, 20), C.cream, "satin", at(s * half * 0.78, 0, 0, 0, 1, 0, side));
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      k.add(box(0.05, R * 0.34, 0.105), C.cream, "satin", at(s * half * 0.76, Math.cos(a) * R * 0.47, Math.sin(a) * R * 0.47, 0, 1, a));
-      k.add(cyl(0.017, 0.017, 0.03, 6), STEEL, "chrome", at(s * half * 0.93, Math.cos(a + 0.5) * R * 0.24, Math.sin(a + 0.5) * R * 0.24, 0, 1, 0, side));
-    }
-    k.add(cyl(R * 0.14, R * 0.17, 0.07, 14), C.coral, "satin", at(s * half * 0.95, 0, 0, 0, 1, 0, side));
-  }
-  return k.build();
-}
-
-/** Everything welded to the car: bends in a crash, never comes off */
-let shell: THREE.BufferGeometry | undefined;
-/** The car and its ghost start from the same one */
-const shellGeometry = () => (shell ??= buildShell()).clone();
-
-function buildShell() {
-  const k = new Kit();
-  // Tub
-  k.add(loft([
-    { z: -1.5, w: 1.34, bottom: 0.06, top: 0.62 },
-    { z: -1.42, w: 1.42, bottom: 0.0, top: 0.66 },
-    { z: 0.5, w: 1.42, bottom: 0.0, top: 0.66 },
-    { z: 1.36, w: 1.3, bottom: 0.02, top: 0.6 },
-    { z: 1.44, w: 1.22, bottom: 0.08, top: 0.55 },
-  ], 4), C.yellow, "paint", undefined, 0.5);
-  // Glasshouse, then roof
-  k.add(loft([
-    { z: -1.4, w: 1.34, bottom: 0.62, top: 1.2, topW: 1.2 },
-    { z: -1.3, w: 1.34, bottom: 0.62, top: 1.22, topW: 1.2 },
-    { z: 0.28, w: 1.34, bottom: 0.62, top: 1.22, topW: 1.2 },
-    { z: 0.56, w: 1.3, bottom: 0.62, top: 0.68, topW: 1.3 },
-  ], 2), "#1d2d36", "glass", undefined, 0.4);
-  k.add(loft([{ z: -1.44, w: 1.26, bottom: 1.2, top: 1.3, r: 0.05 }, { z: 0.3, w: 1.26, bottom: 1.2, top: 1.3, r: 0.05 }]), C.cream, "satin");
-  for (let i = -2; i <= 2; i++) k.add(box(0.05, 0.016, 1.55), C.cream, "satin", at(i * 0.21, 1.305, -0.58));
-  k.add(box(1.2, 0.05, 0.05), C.yellow, "paint", at(0, 0.67, 0.56));
-  for (const s of [-1, 1]) {
-    // Gutter, pillars, window frames
-    k.add(rod([s * 0.63, 1.215, -1.42], [s * 0.63, 1.215, 0.28], 0.018), PLASTIC, "plastic");
-    k.add(rod([s * 0.65, 0.64, 0.55], [s * 0.585, 1.22, 0.28], 0.045, 8), C.yellow, "paint");
-    k.add(box(0.05, 0.6, 0.1), C.yellow, "paint", at(s * 0.635, 0.92, -0.42, 0, 1, 0, s * 0.11));
-    k.add(box(0.05, 0.6, 0.16), C.yellow, "paint", at(s * 0.635, 0.92, -1.32, 0, 1, 0, s * 0.11));
-    k.add(box(0.03, 0.03, 0.72), PLASTIC, "plastic", at(s * 0.672, 0.665, -0.05));
-    // Door: shut lines, hinges, handle
-    for (const z of [-0.42, 0.4]) k.add(box(0.012, 0.5, 0.018), "#0b0910", "plastic", at(s * 0.7085, 0.36, z));
-    k.add(box(0.012, 0.018, 0.82), "#0b0910", "plastic", at(s * 0.7085, 0.115, -0.01));
-    for (const y of [0.24, 0.5]) k.add(box(0.03, 0.05, 0.08), C.yellow, "paint", at(s * 0.715, y, 0.42));
-    k.add(box(0.03, 0.035, 0.14), PLASTIC, "plastic", at(s * 0.725, 0.5, -0.26));
-    // Side vent, indicator, marker lamp, stripe in two tones
-    for (let i = 0; i < 3; i++) k.add(box(0.012, 0.02, 0.12), PLASTIC, "plastic", at(s * 0.692, 0.44 - i * 0.045, 0.74));
-    k.add(box(0.03, 0.05, 0.08), "#ff8a1f", "glass", at(s * 0.665, 0.5, 1.22));
-    k.add(box(0.008, 0.05, 1.25), C.coral, "trim", at(s * 0.7115, 0.2, -0.05));
-    // Side steps
-    k.add(rod([s * 0.78, -0.08, -0.5], [s * 0.78, -0.08, 0.5], 0.045, 8), PLASTIC, "plastic");
-    for (const z of [-0.4, 0.4]) k.add(rod([s * 0.6, 0.04, z], [s * 0.78, -0.08, z], 0.03), PLASTIC, "plastic");
-    // Headlamp ring, bonnet latch, wiper
-    k.add(new THREE.TorusGeometry(0.14, 0.022, 8, 22), STEEL, "chrome", at(s * 0.4, 0.36, 1.475));
-    k.add(rod([s * 0.12, 0.7, 0.55], [s * 0.42, 0.86, 0.49], 0.01, 5), "#0b0910", "plastic");
-    // Rear corner lamps housing, door hinge
-    k.add(box(0.15, 0.25, 0.03), PLASTIC, "plastic", at(s * 0.58, 0.42, -1.49));
-  }
-  // Back door
-  for (const x of [-0.36, 0.5]) k.add(box(0.016, 0.5, 0.012), "#0b0910", "plastic", at(x, 0.34, -1.503));
-  k.add(box(0.12, 0.03, 0.03), PLASTIC, "plastic", at(-0.25, 0.42, -1.52));
-  // Wheel arches and dark wells
-  for (const [x, z] of WHEELS) {
-    k.add(arch(0.55, 0.65, 0.34), PLASTIC, "plastic", at(Math.sign(x) * 0.74, AXLE_Y + 0.09, z));
-    k.add(cyl(0.54, 0.54, 0.2, 18), "#08070a", "rubber", at(Math.sign(x) * 0.62, AXLE_Y + 0.07, z, 0, 1, 0, Math.PI / 2));
-    k.add(box(0.3, 0.26, 0.02), PLASTIC, "rubber", at(Math.sign(x) * 0.74, AXLE_Y - 0.02, z - 0.64));
-  }
-  // Grille
-  k.add(box(1.08, 0.34, 0.05), PLASTIC, "plastic", at(0, 0.34, 1.45));
-  for (let i = -2; i <= 2; i++) k.add(box(0.045, 0.24, 0.03), STEEL, "chrome", at(i * 0.09, 0.34, 1.476));
-  // Under the car: axles, springs, driveshaft, fuel tank
-  for (const z of [1.05, -1.05]) {
-    k.add(rod([-0.7, AXLE_Y, z], [0.7, AXLE_Y, z], 0.05, 8), "#2b272c", "steel");
-    k.add(blob(0.13, 2), "#2b272c", "steel", at(0.12, AXLE_Y, z));
-    for (const s of [-1, 1]) k.add(cyl(0.07, 0.07, 0.3, 10), C.coral, "satin", at(s * 0.45, AXLE_Y + 0.2, z));
-  }
-  k.add(rod([0.12, AXLE_Y, -1.05], [0.12, AXLE_Y + 0.08, 1.05], 0.03), "#2b272c", "steel");
-  k.add(box(0.7, 0.18, 0.5), "#1a171c", "plastic", at(-0.1, -0.08, -0.45));
-  // Roof rack
-  for (const s of [-1, 1]) {
-    k.add(rod([s * 0.56, 1.42, -1.35], [s * 0.56, 1.42, 0.2], 0.024, 8), PLASTIC, "plastic");
-    for (const z of [-1.3, -0.55, 0.15]) k.add(rod([s * 0.56, 1.28, z], [s * 0.56, 1.42, z], 0.02), PLASTIC, "plastic");
-  }
-  for (const z of [-1.35, -0.96, -0.57, -0.18, 0.2]) k.add(rod([-0.56, 1.4, z], [0.56, 1.4, z], 0.02), PLASTIC, "plastic");
-  // Exhaust
-  k.add(cyl(0.04, 0.04, 0.24, 12), STEEL, "chrome", at(-0.42, -0.06, -1.7, 0, 1, Math.PI / 2));
-  return k.build(0.17);
-}
-
-/** The whole car in one piece, for the ghost */
-export function silhouette() {
-  const b = new Batch();
-  b.add(shellGeometry(), "#fff").add(bonnetGeometry(), "#fff", at(HINGE.x, HINGE.y, HINGE.z));
-  for (const [x, z] of WHEELS) b.add(wheelGeometry(), "#fff", at(x, AXLE_Y, z));
-  return b.merged()[0];
-}
-
-/** Pivot at the windscreen, so it can fly up */
-const HINGE = new THREE.Vector3(0, 0.66, 0.56);
-function bonnetGeometry() {
-  const k = new Kit();
-  const m = at(-HINGE.x, -HINGE.y, -HINGE.z);
-  k.add(loft([{ z: 0.56, w: 1.2, bottom: 0.64, top: 0.675, r: 0.016 }, { z: 1.33, w: 1.12, bottom: 0.585, top: 0.62, r: 0.016 }]), C.yellow, "paint", m);
-  k.add(loft([{ z: 0.62, w: 0.8, bottom: 0.62, top: 0.715, r: 0.045 }, { z: 1.24, w: 0.66, bottom: 0.56, top: 0.665, r: 0.045 }], 4), C.yellowDark, "paint", m);
-  for (const s of [-1, 1]) k.add(box(0.03, 0.03, 0.1), PLASTIC, "plastic", at(s * 0.53, 0.625, 1.26).premultiply(m));
-  return k.build(0.17);
-}
-
-interface PartPlan { name: string; mass: number; build: (k: Kit) => void }
-
-/** Things bolted or strapped on: these can fly off */
-const PARTS: PartPlan[] = [
-  { name: "sleeping bag", mass: 5, build: (k) => {
-    k.add(cyl(0.15, 0.15, 0.95, 18), C.teal, "cloth", at(0, 1.57, -1.1, 0, 1, 0, Math.PI / 2));
-    for (const x of [-0.28, 0.28]) k.add(cyl(0.157, 0.157, 0.05, 18), C.cream, "cloth", at(x, 1.57, -1.1, 0, 1, 0, Math.PI / 2));
-  } },
-  { name: "suitcase", mass: 14, build: (k) => {
-    k.add(box(0.5, 0.26, 0.42), C.wood, "satin", at(0.2, 1.55, -0.6, 0.12));
-    k.add(box(0.52, 0.05, 0.44), C.woodLight, "satin", at(0.2, 1.68, -0.6, 0.12));
-    for (const x of [0.06, 0.34]) k.add(box(0.04, 0.31, 0.445), "#4a2c1d", "cloth", at(x, 1.56, -0.6 - (x - 0.2) * 0.12, 0.12));
-    k.add(box(0.1, 0.05, 0.03), STEEL, "chrome", at(0.226, 1.62, -0.378, 0.12));
-  } },
-  { name: "fuel can", mass: 9, build: (k) => {
-    k.add(new RoundedBoxGeometry(0.2, 0.3, 0.34, 3, 0.035), C.coral, "satin", at(-0.3, 1.56, -0.62));
-    k.add(cyl(0.03, 0.03, 0.05, 10), PLASTIC, "plastic", at(-0.3, 1.73, -0.52));
-    for (const s of [-1, 1]) k.add(box(0.012, 0.03, 0.3), "#b83e24", "satin", at(-0.3 + s * 0.1, 1.56, -0.62, 0, 1, s * 0.7));
-  } },
-  { name: "bull bar", mass: 40, build: (k) => {
-    k.add(new RoundedBoxGeometry(1.5, 0.17, 0.2, 2, 0.04), PLASTIC, "plastic", at(0, 0, 1.6));
-    k.add(rod([-0.34, 0.05, 1.68], [-0.27, 0.5, 1.66], 0.035, 10), PLASTIC, "satin");
-    k.add(rod([0.34, 0.05, 1.68], [0.27, 0.5, 1.66], 0.035, 10), PLASTIC, "satin");
-    k.add(rod([-0.27, 0.5, 1.66], [0.27, 0.5, 1.66], 0.035, 10), PLASTIC, "satin");
-    k.add(rod([-0.31, 0.27, 1.67], [0.31, 0.27, 1.67], 0.022, 8), PLASTIC, "satin");
-    k.add(cyl(0.045, 0.045, 0.3, 14), STEEL, "steel", at(0, 0.115, 1.64, 0, 1, 0, Math.PI / 2));
-    for (const s of [-1, 1]) {
-      k.add(new THREE.TorusGeometry(0.045, 0.016, 7, 14), C.coral, "satin", at(s * 0.52, -0.02, 1.73, Math.PI / 2));
-      k.add(cyl(0.055, 0.055, 0.04, 14), "#f6e7b8", "glass", at(s * 0.62, 0.02, 1.71, 0, 1, Math.PI / 2));
-    }
-  } },
-  { name: "back bumper", mass: 26, build: (k) => {
-    k.add(new RoundedBoxGeometry(1.4, 0.17, 0.18, 2, 0.04), PLASTIC, "plastic", at(0, 0.02, -1.58));
-    k.add(rod([0, -0.02, -1.66], [0, -0.02, -1.8], 0.03), STEEL, "steel");
-    k.add(blob(0.05, 2), STEEL, "chrome", at(0, 0.03, -1.81));
-  } },
-  { name: "snorkel", mass: 5, build: (k) => {
-    k.add(rod([-0.69, 0.55, 0.62], [-0.67, 1.38, 0.32], 0.04, 10), PLASTIC, "plastic");
-    k.add(new RoundedBoxGeometry(0.11, 0.14, 0.13, 2, 0.02), PLASTIC, "plastic", at(-0.67, 1.42, 0.35));
-  } },
-  ...[-1, 1].map((s): PartPlan => ({ name: s > 0 ? "left mirror" : "right mirror", mass: 2, build: (k) => {
-    k.add(rod([s * 0.66, 0.72, 0.42], [s * 0.86, 0.78, 0.42], 0.018), PLASTIC, "plastic");
-    k.add(new RoundedBoxGeometry(0.15, 0.18, 0.06, 2, 0.02), PLASTIC, "plastic", at(s * 0.88, 0.82, 0.42));
-    k.add(box(0.12, 0.14, 0.01), "#dfe8ee", "chrome", at(s * 0.88, 0.82, 0.386));
-  } })),
-];
-
-export interface LoosePart { name: string; mesh: THREE.Mesh; home: THREE.Vector3; half: THREE.Vector3; mass: number; on: boolean }
+export interface LoosePart { name: string; mesh: THREE.Mesh; home: THREE.Vector3; half: THREE.Vector3; mass: number; on: boolean; cargo: boolean }
 
 /** A lamp that can break. Bright ones glow through the bloom */
 interface Lamp { mesh: THREE.Mesh; at: THREE.Vector3; broken: boolean; tail: boolean }
+
+const WARM = new THREE.Color("#fff1cf");
 
 export class CarModel {
   readonly group = new THREE.Group();
@@ -211,6 +45,10 @@ export class CarModel {
   private flap = { angle: 0, speed: 0, loose: 0 };
   readonly lamps: Lamp[] = [];
   private wheels: THREE.Group[] = [];
+  /** One arm and one spring per wheel */
+  private arms: THREE.Mesh[] = [];
+  private springs: THREE.Mesh[] = [];
+  private glowing: THREE.MeshBasicMaterial[] = [];
   private antenna = new THREE.Group();
   private brakeLight = new THREE.MeshBasicMaterial();
   private lampMaterial = new THREE.MeshBasicMaterial();
@@ -239,22 +77,20 @@ export class CarModel {
     this.bonnet.position.copy(HINGE);
     this.group.add(bends(solid(shellGeometry())), this.bonnet);
 
-    // Strapped-on parts turn around their own middle once they are off
-    const loose = (name: string, g: THREE.BufferGeometry, mass: number) => {
+    // Bolted-on parts turn around their own middle once they are off
+    const faces = cubeFaces();
+    for (const { name, mass, build, cargo = false, sign } of PARTS) {
+      const k = new Kit();
+      build(k);
+      const g = k.build();
       g.computeBoundingBox();
       const home = g.boundingBox!.getCenter(new THREE.Vector3());
       const half = g.boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5);
       const mesh = solid(g.translate(-home.x, -home.y, -home.z));
       mesh.position.copy(home);
       this.group.add(mesh);
-      const part = { name, mesh, home, half, mass, on: true };
-      this.parts.push(part);
-      return part;
-    };
-    for (const { name, mass, build } of PARTS) {
-      const k = new Kit();
-      build(k);
-      loose(name, k.build(), mass);
+      if (sign) mesh.add(new THREE.Mesh(faces, this.sign(sign)));
+      this.parts.push({ name, mesh, home, half, mass, on: true, cargo });
     }
 
     // Lights
@@ -264,19 +100,12 @@ export class CarModel {
       this.group.add(mesh);
       this.lamps.push({ mesh, at: mesh.position, broken: false, tail });
     };
-    const big = cyl(0.125, 0.125, 0.05, 20).rotateX(Math.PI / 2);
-    const tail = new RoundedBoxGeometry(0.11, 0.2, 0.04, 2, 0.015);
+    const tail = tailLampGeometry();
     for (const s of [-1, 1]) {
-      lamp(big, s * 0.4, 0.36, 1.48, false);
-      lamp(tail, s * 0.58, 0.42, -1.505, true);
+      lamp(headlampGeometry(s), s * 0.28, 0.338, 1.434, false);
+      lamp(tail, s * 0.475, 0.525, -1.488, true);
     }
-    // Light bar on the roof
-    const bar = new Kit();
-    bar.add(new RoundedBoxGeometry(1.0, 0.13, 0.08, 2, 0.02), PLASTIC, "plastic", at(0, 1.42, 0.27));
-    this.group.add(solid(bar.build()));
-    const row = new Batch();
-    for (let i = 0; i < 4; i++) row.add(cyl(0.05, 0.05, 0.03, 14), "#ffffff", at((i - 1.5) * 0.23, 0, 0, 0, 1, Math.PI / 2));
-    lamp(row.merged()[0].deleteAttribute("color"), 0, 1.42, 0.315, false);
+    lamp(roofLampGeometry(), 0, 1.215, 0.124, false);
 
     const plate = panel(0.46, 0.15, canvasTexture(256, 84, (ctx, w, h) => {
       ctx.fillStyle = C.cream;
@@ -287,35 +116,45 @@ export class CarModel {
       write(ctx, "SM 4X4", w / 2, h / 2, 58, C.ink, w * 0.86);
     }));
     const rear = plate.clone();
-    rear.position.set(-0.32, 0.18, -1.52);
+    rear.position.set(0, 0.505, -1.4795);
+    rear.scale.setScalar(0.85);
     rear.rotation.y = Math.PI;
     this.group.add(rear);
-    // The front plate leaves with the bull bar
-    const bull = this.parts.find((p) => p.name === "bull bar")!;
-    plate.position.set(0, -0.005, 1.706).sub(bull.home);
-    plate.scale.setScalar(0.85);
-    bull.mesh.add(plate);
+    // The front plate leaves with the bumper
+    const bumper = this.parts.find((p) => p.name === "front bumper")!;
+    plate.position.set(0, 0.087, 1.7435).sub(bumper.home);
+    plate.scale.setScalar(0.7);
+    bumper.mesh.add(plate);
 
-    // Wheels, plus the spare on the back door
+    // Wheels, and what they hang on
     const wheel = wheelGeometry();
+    const arms = [armGeometry(1), armGeometry(-1)];
+    const spring = springGeometry();
     for (const [x, z] of WHEELS) {
       const pivot = new THREE.Group();
       pivot.add(solid(wheel));
       pivot.position.set(x, AXLE_Y, z);
       this.wheels.push(pivot);
       this.group.add(pivot);
+      for (const [list, g] of [[this.arms, x > 0 ? arms[0] : arms[1]], [this.springs, spring]] as const) {
+        const mesh = new THREE.Mesh(g, paint);
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = mesh.frustumCulled = false;
+        list.push(mesh);
+        this.group.add(mesh);
+      }
     }
-    loose("spare wheel", wheel.clone().scale(0.9, 0.9, 0.9).rotateY(Math.PI / 2).translate(0.14, 0.62, -1.69), 24);
+    this.hang();
 
     // Whip antenna with a pennant: bends with acceleration
     const mast = new Kit();
-    mast.add(rod([0, 0, 0], [0, 1.25, 0], 0.012, 5), PLASTIC, "plastic");
+    mast.add(rod([0, 0, 0], [0, 1.25, 0], 0.012, 5), "#15121a", "plastic");
     const flag = new THREE.BufferGeometry();
     flag.setAttribute("position", new THREE.Float32BufferAttribute([0, 1.24, 0, 0, 0.98, 0, 0, 1.11, -0.42, 0, 1.24, 0, 0, 1.11, -0.42, 0, 0.98, 0], 3));
     flag.computeVertexNormals();
     mast.add(flag, C.coral, "cloth").add(blob(0.03, 1), C.cream, "satin", at(0, 1.26, 0));
     this.antenna.add(solid(mast.build()));
-    this.antenna.position.set(0.6, 0.66, -1.42);
+    this.antenna.position.set(0.6, 0.64, -1.24);
     this.group.add(this.antenna);
 
     // Headlights at night: one real light, and the air it shines through
@@ -326,13 +165,46 @@ export class CarModel {
     this.group.add(this.air.group);
   }
 
+  /** Glowing side of a cube */
+  private sign(kind: keyof typeof SIGNS) {
+    const material = new THREE.MeshBasicMaterial();
+    material.map = canvasTexture(128, 128, (ctx) => {
+      const glow = ctx.createRadialGradient(64, 64, 10, 64, 64, 90);
+      glow.addColorStop(0, "#a35bff");
+      glow.addColorStop(1, "#5a1fd0");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 11;
+      ctx.lineCap = ctx.lineJoin = "round";
+      SIGNS[kind](ctx);
+    });
+    this.glowing.push(material);
+    return material;
+  }
+
+  /** Arms and springs follow the wheels */
+  private hang() {
+    WHEELS.forEach(([x, z], i) => {
+      const s = Math.sign(x);
+      const { y } = this.wheels[i].position;
+      const slope = (y - AXLE_Y) / (ARM.to - ARM.from);
+      this.arms[i].matrix.set(1, 0, 0, 0, s * slope, 1, 0, AXLE_Y - slope * ARM.from, 0, 0, 1, z, 0, 0, 0, 1);
+      const [dx, dy] = [SPRING.top[0] - SPRING.foot[0], SPRING.top[1] - SPRING.foot[1] - (y - AXLE_Y)];
+      this.springs[i].matrix.set(1, s * dx, 0, s * SPRING.foot[0], 0, dy, 0, SPRING.top[1] - dy, 0, 0, 1, z, 0, 0, 0, 1);
+      for (const m of [this.arms[i], this.springs[i]]) m.matrixWorldNeedsUpdate = true;
+    });
+  }
+
   setNight(n: number) {
     this.night = n;
     const working = this.lamps.filter((l) => !l.tail && !l.broken && l.at.y < 1).length / 2;
     // White ground throws most of it back
     this.spot.intensity = n * 260 * working * (1 - 0.6 * shared.uCover.value);
     this.air.set(n, this.lamps.filter((l) => !l.tail).map((l) => !l.broken));
-    this.lampMaterial.color.set("#fff1cf").multiplyScalar(0.85 + n * 7);
+    // Amber by day, too bright for any colour at night
+    this.lampMaterial.color.set("#ffb52e").lerp(WARM, n).multiplyScalar(1.5 + n * 6.5);
+    for (const m of this.glowing) m.color.setScalar(1.25 + n * 0.5);
   }
 
   /** Bend the car around a hit. Point and push are in the car's own space, strength 0 to 1. Returns the lamps that broke */
@@ -357,9 +229,9 @@ export class CarModel {
     }).map((l) => l.at);
   }
 
-  /** Strapped-on parts that this hit shakes off */
+  /** Parts that this hit shakes off */
   shaken(point: THREE.Vector3, strength: number) {
-    return this.parts.filter((p) => p.on && strength > 0.38 && (p.home.distanceTo(point) < 0.5 + strength * 0.75 || (p.home.y > 1.4 && Math.random() < strength - 0.45)));
+    return this.parts.filter((p) => p.on && strength > 0.38 && (p.home.distanceTo(point) < 0.5 + strength * 0.75 || (p.cargo && Math.random() < strength - 0.45)));
   }
 
   repair() {
@@ -382,13 +254,14 @@ export class CarModel {
 
   /** Wheels, brake lights, antenna. The group itself is placed by the main loop */
   update(vehicle: Vehicle, braking: boolean, dt: number) {
-    this.spin += (vehicle.speed / R) * dt;
+    this.spin += (vehicle.speed / WHEEL_RADIUS) * dt;
     this.wheels.forEach((w, i) => {
       w.position.y += (vehicle.wheelY(i) - w.position.y) * Math.min(1, dt * 25);
       w.rotation.set(0, i < 2 ? vehicle.steering : 0, 0);
       w.children[0].rotation.x = this.spin;
     });
-    this.brakeLight.color.set("#ff2412").multiplyScalar(braking ? 6 : 0.35 + this.night * 1.6);
+    this.hang();
+    this.brakeLight.color.set("#ff2412").multiplyScalar(braking ? 6 : 0.35 + this.night * 0.85);
 
     // Spring driven by the change of velocity, in local space
     const v = vehicle.body.linvel();

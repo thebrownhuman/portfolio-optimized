@@ -5,7 +5,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { RoundRect } from "./layout";
 import { skinOf, stuffOf } from "./skin";
 
-type Vec3 = [number, number, number];
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
 
 export const at = (x = 0, y = 0, z = 0, ry = 0, scale: number | Vec3 = 1, rx = 0, rz = 0) =>
   new THREE.Matrix4().compose(
@@ -153,6 +154,53 @@ export function loft(sections: Section[], steps = 3) {
     push(first[0], first[i + 1], first[i]);
     push(last[0], last[i], last[i + 1]);
   }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(tris, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Plate cut from a sheet, its edges broken: outline in x/y, thickness along +z */
+export function plate(outline: Vec2[], depth: number, bevel = 0, holes: Vec2[][] = []) {
+  const points = (list: Vec2[]) => list.map(([x, y]) => new THREE.Vector2(x, y));
+  const shape = new THREE.Shape(points(outline));
+  shape.holes.push(...holes.map((h) => new THREE.Path(points(h))));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1, curveSegments: 1 });
+  return g.translate(0, 0, bevel);
+}
+
+/** Puts a drawing on a plane: where its origin goes, and which way its x and y run */
+export function onto(origin: Vec3, right: Vec3, up: Vec3) {
+  const [x, y] = [right, up].map((v) => new THREE.Vector3(...v).normalize());
+  return new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)).setPosition(...origin);
+}
+
+/**
+ * Body with flat faces and the same on both sides. half: the left outline of each cross-section from
+ * the floor up, sections run from back (-z) to front (+z). Only the bands from..to are made, 0 brings
+ * the floor along and the number of points closes the top
+ */
+export function hull(sections: { z: number; half: Vec2[] }[], from: number, to: number) {
+  const tris: number[] = [];
+  const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => tris.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const spot = ({ z, half }: (typeof sections)[number], i: number, s = 1): Vec3 => (i < half.length ? [s * half[i][0], half[i][1], z] : spot({ z, half }, half.length * 2 - 1 - i, -s));
+  sections.forEach((back, k) => {
+    const n = back.half.length;
+    const front = sections[k + 1];
+    if (front) {
+      for (let i = from; i < to; i++) {
+        quad(spot(back, i), spot(back, i + 1), spot(front, i + 1), spot(front, i));
+        if (i < n - 1) quad(spot(front, i, -1), spot(front, i + 1, -1), spot(back, i + 1, -1), spot(back, i, -1));
+      }
+      if (from === 0) quad(spot(back, 0, -1), spot(back, 0), spot(front, 0), spot(front, 0, -1));
+    }
+    if (k > 0 && front) return;
+    for (let i = from; i < Math.min(to, n - 1); i++) {
+      const [a, b, c, d] = [spot(back, i), spot(back, i + 1), spot(back, i + 1, -1), spot(back, i, -1)];
+      if (k) quad(a, b, c, d);
+      else quad(d, c, b, a);
+    }
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(tris, 3));
   g.computeVertexNormals();

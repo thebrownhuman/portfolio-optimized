@@ -82,22 +82,25 @@ export class SheetMetal {
   private shade() {
     const { position: p, normal: n, group, sums, made } = this;
     sums.fill(0);
+    // Runs over every corner of the car while the crash is on screen: no lists, no calls
     for (let i = 0; i < p.length; i += 9) {
-      const [ax, ay, az] = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
-      const [bx, by, bz] = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
-      const [cx, cy, cz] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
-      for (let k = 0; k < 3; k++) {
-        const g = group[i / 3 + k] * 3;
+      const x = p[i], y = p[i + 1], z = p[i + 2];
+      const ax = p[i + 3] - x, ay = p[i + 4] - y, az = p[i + 5] - z;
+      const bx = p[i + 6] - x, by = p[i + 7] - y, bz = p[i + 8] - z;
+      const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+      for (let k = i / 3; k < i / 3 + 3; k++) {
+        const g = group[k] * 3;
         sums[g] += cx;
         sums[g + 1] += cy;
         sums[g + 2] += cz;
       }
     }
     for (let i = 0; i < group.length; i++) {
-      const [g, k] = [group[i] * 3, i * 3];
+      const g = group[i] * 3, k = i * 3;
       const moved = p[k] !== made.position[k] || p[k + 1] !== made.position[k + 1] || p[k + 2] !== made.position[k + 2];
-      const length = Math.hypot(sums[g], sums[g + 1], sums[g + 2]);
-      if (!moved || length < 1e-9) continue;
+      if (!moved) continue;
+      const length = Math.sqrt(sums[g] ** 2 + sums[g + 1] ** 2 + sums[g + 2] ** 2);
+      if (length < 1e-9) continue;
       n[k] = sums[g] / length;
       n[k + 1] = sums[g + 1] / length;
       n[k + 2] = sums[g + 2] / length;

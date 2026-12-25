@@ -40,10 +40,11 @@ export class Kit {
     return this;
   }
 
-  /** grain: longest edge in metres, for pieces that must be able to bend */
-  build(grain = 0) {
+  /** grain: longest edge in metres, for pieces that must be able to bend. stiff: what is added to them and is too solid to bend */
+  build(grain = 0, stiff?: Kit) {
     const g = mergeGeometries(this.list)!;
-    const done = grain ? split(g, grain) : g;
+    const soft = grain ? split(g, grain) : g;
+    const done = stiff ? mergeGeometries([soft, ...stiff.list])! : soft;
     done.setAttribute("wear", new THREE.BufferAttribute(new Float32Array(done.attributes.position.count), 1));
     return done;
   }

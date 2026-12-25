@@ -34,9 +34,9 @@ export const GOALS: Goal[] = [
 export interface Paint { id: string; name: string; hex: string; metal: number; goals: number }
 
 export const PAINTS: Paint[] = [
-  { id: "sunflower", name: "Sunflower", hex: C.yellow, metal: 0.12, goals: 0 },
+  { id: "chili", name: "Chili", hex: "#e2301c", metal: 0.12, goals: 0 },
   { id: "lagoon", name: "Lagoon", hex: "#0e9a9c", metal: 0.15, goals: 2 },
-  { id: "hibiscus", name: "Hibiscus", hex: "#d8223f", metal: 0.15, goals: 4 },
+  { id: "sunflower", name: "Sunflower", hex: C.yellow, metal: 0.12, goals: 4 },
   { id: "pearl", name: "Pearl", hex: "#f1e8dc", metal: 0.1, goals: 6 },
   { id: "midnight", name: "Midnight", hex: "#27357e", metal: 0.6, goals: 9 },
   { id: "gold", name: "Pure gold", hex: "#ffc04a", metal: 1, goals: GOALS.length },
