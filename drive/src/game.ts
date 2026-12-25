@@ -250,7 +250,7 @@ export async function startGame(ui: UI) {
       input.enabled = false;
       input.held.clear();
       input.aim = null;
-      sounds.drive(0, 0, false, false);
+      sounds.drive(0, 0, 0, false);
       sounds.scrape(0);
       photo.start(carPosition, vehicle.heading(), environment.hour);
     }
@@ -275,6 +275,8 @@ export async function startGame(ui: UI) {
   const localPush = new THREE.Vector3();
   const turn = new THREE.Quaternion();
   let sinceCrash = 1;
+  /** Seconds of slow motion left after a hard crash */
+  let halt = 0;
   let sinceDrag = 0;
   let warned = false;
   type Touches = ReturnType<Vehicle["touches"]>;
@@ -296,7 +298,9 @@ export async function startGame(ui: UI) {
     const fresh = sinceCrash > 0.15;
     sinceCrash = 0;
     if (fresh) sounds.crash(strength, broken.length > 0);
-    rig.bump(0.05 + strength * 0.35);
+    // The camera flies on for a moment while the car already stands, and time holds its breath
+    rig.bump(0.05 + strength * 0.3, -push.x * 0.5, -Math.max(0, push.y) * 0.4, -push.z * 0.5);
+    if (fresh && strength > 0.3 && !calm) halt = 0.05 + strength * 0.09;
     const out = localPush.copy(push).normalize();
     if (strength > 0.12) particles.sparks(spot.x, spot.y, spot.z, out, Math.round(8 + strength * 42));
     particles.splinters(spot.x, spot.y, spot.z, out, Math.round(strength * 16), [paint.hex, "#17131c", paint.hex, "#b9b4ae"]);
@@ -410,7 +414,8 @@ export async function startGame(ui: UI) {
     prevP.copy(vehicle.body.translation());
     prevQ.copy(vehicle.body.rotation());
     const wish = input.read(vehicle.heading(), vehicle.speed);
-    vehicle.slick = shared.uCover.value;
+    // Dirt and a wet road hold a little less than dry asphalt, snow a lot less
+    vehicle.slick = Math.max(shared.uCover.value, onRoad(prevP.x, prevP.z) ? 0 : 0.25, shared.uWet.value * 0.3);
     vehicle.update(wish);
     if (playing && whirl.carry(vehicle.body, 3.4, STEP) > 0.3) note("whirl");
     // Nobody sees what it throws about far away
@@ -443,14 +448,16 @@ export async function startGame(ui: UI) {
       ui.toast("Let it snow!", 3000);
       note("snow");
     }
+    const thrown = Math.hypot(push.x, push.z);
+    const lift = touches.length && thrown > 2.4 && sinceCrash > 0.25 ? vehicle.recoil(push.x, push.z) : 0;
     if (touches.length && jolt > 2.4) smash(touches, jolt);
     else if (jolt > 2.6) {
       sounds.hit("thud", Math.min(1, jolt / 12));
-      rig.bump(jolt * 0.018);
+      rig.bump(jolt * 0.018, 0, -Math.max(0, push.y) * 0.5);
     }
     drag(touches, Math.hypot(v.x, v.z));
     burnFuses();
-    prevV.set(v.x, v.y, v.z);
+    prevV.set(v.x, v.y + lift, v.z);
 
     if (vehicle.grounded === 0) airborne += STEP;
     else {
@@ -601,7 +608,7 @@ export async function startGame(ui: UI) {
     const v = Math.abs(vehicle.speed);
     const white = shared.uCover.value > 0.5;
     const offRoad = white || !onRoad(carPosition.x, carPosition.z);
-    const rate = (vehicle.sliding ? 40 : 0) + (offRoad && v > 3 ? v * 1.5 : 0) + (boost && v > 4 ? 16 : 0);
+    const rate = (vehicle.sliding ? 30 + vehicle.skid * 70 : 0) + (offRoad && v > 3 ? v * 1.5 : 0) + (boost && v > 4 ? 16 : 0);
     dustDue += rate * dt;
     const h = vehicle.heading();
     while (dustDue > 1) {
@@ -609,7 +616,7 @@ export async function startGame(ui: UI) {
       const side = Math.random() < 0.5 ? 0.78 : -0.78;
       particles.dust(
         carPosition.x + Math.cos(h) * side - Math.sin(h) * 1.2, carPosition.y - RIDE_HEIGHT + 0.12, carPosition.z - Math.sin(h) * side - Math.cos(h) * 1.2,
-        white ? "#e6ecff" : offRoad ? "#d9a47a" : "#a79bab"
+        white ? "#e6ecff" : offRoad ? "#d9a47a" : vehicle.sliding ? "#cfc8d4" : "#a79bab", 1 + vehicle.skid * 0.7
       );
     }
   }
@@ -679,6 +686,11 @@ export async function startGame(ui: UI) {
 
   function frame(dt: number) {
     if (photo.open) return still();
+    const real = dt;
+    if (halt > 0) {
+      halt -= real;
+      dt *= 0.2;
+    }
     time += dt;
     pending = Math.min(pending + dt, STEP * 6);
     while (pending >= STEP) {
@@ -703,8 +715,8 @@ export async function startGame(ui: UI) {
     weather(dt);
     particles.update(dt);
     world.update(time, dt, active?.id ?? null, carPosition, v, rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power), dig);
-    sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding && shared.uCover.value < 0.5, vehicle.grounded > 1);
-    rig.update(carPosition, v, active, parked, time, dt);
+    sounds.drive(vehicle.speed, wish.throttle, shared.uCover.value < 0.5 ? vehicle.skid : 0, vehicle.grounded > 1);
+    rig.update(carPosition, v, active, parked, time, real);
     map.update(rig.camera, carPosition, vehicle.heading(), dt);
     const bolt = storm.update(dt, playing ? environment.rain : 0, carPosition, rig.yaw);
     if (bolt) struckBy(bolt.x, bolt.z);

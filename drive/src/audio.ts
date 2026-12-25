@@ -171,7 +171,8 @@ export class Sounds {
     else this.ctx?.resume();
   }
 
-  drive(speed: number, throttle: number, sliding: boolean, grounded: boolean) {
+  /** skid: how hard the tyres scrub, 0 to 1 */
+  drive(speed: number, throttle: number, skid: number, grounded: boolean) {
     if (!this.ctx || !this.engine) return;
     const t = this.ctx.currentTime;
     const e = this.engine;
@@ -185,7 +186,7 @@ export class Sounds {
     e.filter.frequency.setTargetAtTime(190 + rev * 420 + Math.abs(throttle) * 260, t, 0.08);
     e.gain.gain.setTargetAtTime(0.09 + Math.abs(throttle) * 0.08, t, 0.1);
     e.rumble.gain.setTargetAtTime(grounded ? Math.min(0.3, v * 0.016) : 0, t, 0.08);
-    e.tyres.gain.setTargetAtTime(sliding && grounded ? 0.09 : 0, t, 0.05);
+    e.tyres.gain.setTargetAtTime(skid && 0.05 + skid * 0.1, t, 0.05);
   }
 
   private tone(type: OscillatorType, from: number, to: number, length: number, volume: number, delay = 0, into: AudioNode = this.out) {

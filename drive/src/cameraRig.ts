@@ -5,6 +5,13 @@ import { LIGHTHOUSE, type Place } from "./layout";
 const YAW = 0.2;
 const PITCH = 0.7;
 const DISTANCE = 31;
+/** Speed opens the lens (degrees) and steps back a little. Both start at `from` and are complete at `to` m/s */
+const FOV = 36;
+const RUSH = { from: 12, to: 23, fov: 6, back: 0.08 };
+/** Looks ahead by this many seconds of driving, at most `most` metres, and swings over to a new direction at `rate` */
+const LEAD = { seconds: 0.36, most: 8, rate: 2 };
+/** Spring that brings the picture back after a crash or a hard landing */
+const KICK = { spring: 130, damping: 13, most: 9 };
 
 /** Where to look, and how much closer to go, while parked at a place */
 const FRAMING: Partial<Record<Place["kind"], [number, number, number, number]>> = {
@@ -23,7 +30,7 @@ const SIGHT = { ...LIGHTHOUSE, near: 14, off: 32, pitch: 0.24, back: 1.25 };
 const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(36, 1, 1, 520);
+  readonly camera = new THREE.PerspectiveCamera(FOV, 1, 1, 520);
   readonly focus = new THREE.Vector3();
   /** Something to watch that is not a place: where to look, and how much closer to go */
   show: [x: number, y: number, z: number, closer: number] | null = null;
@@ -38,6 +45,12 @@ export class CameraRig {
   private dragPitch = 0;
   private sinceDrag = 10;
   private shake = 0;
+  private kick = new THREE.Vector3();
+  private kickV = new THREE.Vector3();
+  private lead = new THREE.Vector2();
+  /** How tightly the picture follows the car. Slack after looking at a place, so it glides back */
+  private follow = 5;
+  private rush = 0;
   /** 1 on the start screen, 0 while playing */
   private intro = 1;
   private introTarget = 1;
@@ -79,17 +92,22 @@ export class CameraRig {
     if (this.calm) this.intro = 0;
   }
 
-  bump(amount: number) {
-    if (!this.calm) this.shake = Math.min(0.5, this.shake + amount);
+  /** amount: how much the picture trembles. x, y, z: which way it is thrown, in m/s */
+  bump(amount: number, x = 0, y = 0, z = 0) {
+    if (this.calm) return;
+    this.shake = Math.min(0.5, this.shake + amount);
+    this.kickV.set(this.kickV.x + x, this.kickV.y + y, this.kickV.z + z).clampLength(0, KICK.most);
   }
 
   /** Jump instead of gliding, after a map trip */
   snap(p: THREE.Vector3) {
     this.focus.copy(p);
+    this.lead.set(0, 0);
   }
 
   update(car: THREE.Vector3, velocity: { x: number; z: number }, place: Place | null, parked: boolean, time: number, dt: number) {
-    const moving = Math.hypot(velocity.x, velocity.z) > 2;
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const moving = speed > 2;
     this.sinceDrag += dt;
     if (this.sinceDrag > 1.2 && moving) {
       this.dragYaw *= 1 - ease(2.2, dt);
@@ -97,14 +115,19 @@ export class CameraRig {
     }
     const at = place && parked ? FRAMING[place.kind] : undefined;
     const frame = at ? [place!.x + at[0], at[1], place!.z + at[2], at[3]] : this.show;
-    this.goal.set(car.x + velocity.x * 0.26, car.y * 0.6 + 0.6, car.z + velocity.z * 0.26);
+    const ahead = Math.min(LEAD.seconds, LEAD.most / Math.max(speed, 0.1));
+    this.lead.x += (velocity.x * ahead - this.lead.x) * ease(LEAD.rate, dt);
+    this.lead.y += (velocity.z * ahead - this.lead.y) * ease(LEAD.rate, dt);
+    this.goal.set(car.x + this.lead.x, car.y * 0.6 + 0.6, car.z + this.lead.y);
     if (frame) this.goal.set(frame[0], frame[1], frame[2]);
-    this.focus.lerp(this.goal, ease(frame ? 2.4 : 5, dt));
+    this.follow = frame ? 2.4 : this.follow + (9 - this.follow) * ease(1.2, dt);
+    this.focus.lerp(this.goal, ease(this.follow, dt));
+    this.rush += (THREE.MathUtils.smoothstep(speed, RUSH.from, RUSH.to) - this.rush) * ease(2.2, dt);
 
     // Portrait screens see less to the sides: step back
     const narrow = Math.max(1, Math.min(1.75, 1.15 / this.camera.aspect));
     this.bow += (1 - THREE.MathUtils.smoothstep(Math.hypot(car.x - SIGHT.x, car.z - SIGHT.z), SIGHT.near, SIGHT.off) - this.bow) * ease(1.6, dt);
-    const far = DISTANCE * this.zoom * narrow * (1 + (SIGHT.back - 1) * this.bow) * (frame ? frame[3] : 1) * (1 + Math.min(0.22, Math.hypot(velocity.x, velocity.z) * 0.009));
+    const far = DISTANCE * this.zoom * narrow * (1 + (SIGHT.back - 1) * this.bow) * (frame ? frame[3] : 1) * (1 + Math.min(0.11, speed * 0.009) + this.rush * RUSH.back);
     this.distance += (far - this.distance) * ease(2.5, dt);
     this.yaw = YAW + this.dragYaw;
     this.pitch = THREE.MathUtils.clamp(PITCH + (SIGHT.pitch - PITCH) * this.bow + this.dragPitch, 0.14, 1.45);
@@ -125,11 +148,22 @@ export class CameraRig {
     if (this.lift > 0.001) this.camera.setViewOffset(w, 1000, 0, this.lift * 1000, w, 1000);
     else if (this.camera.view?.enabled) this.camera.clearViewOffset();
 
-    this.shake *= 1 - ease(7, dt);
-    const sx = Math.sin(time * 61) * this.shake;
-    const sy = Math.sin(time * 47) * this.shake;
+    this.shake *= 1 - ease(6, dt);
+    const tremble = (rate: number) => (Math.sin(time * rate) + 0.6 * Math.sin(time * rate * 1.73 + rate)) * 0.65 * this.shake;
+    // In small steps: a stiff spring blows up when the pictures come slowly
+    for (let left = Math.min(dt, 0.25); left > 0; left -= 1 / 60) {
+      const step = Math.min(left, 1 / 60);
+      this.kickV.addScaledVector(this.kick, -KICK.spring * step).multiplyScalar(1 - KICK.damping * step);
+      this.kick.addScaledVector(this.kickV, step);
+    }
+    const sx = tremble(53) + this.kick.x;
+    const sy = tremble(41) + this.kick.y;
+    const sz = this.kick.z;
     const flatDistance = Math.cos(pitch) * distance;
-    this.camera.position.set(tx + Math.sin(yaw) * flatDistance + sx, ty + Math.sin(pitch) * distance + sy, tz + Math.cos(yaw) * flatDistance);
-    this.camera.lookAt(tx + sx, ty + sy, tz);
+    this.camera.fov = FOV + this.rush * RUSH.fov * (1 - k);
+    this.camera.updateProjectionMatrix();
+    this.camera.position.set(tx + Math.sin(yaw) * flatDistance + sx, ty + Math.sin(pitch) * distance + sy, tz + Math.cos(yaw) * flatDistance + sz);
+    this.camera.lookAt(tx + sx, ty + sy, tz + sz);
+    this.camera.rotateZ(tremble(37) * 0.02);
   }
 }
