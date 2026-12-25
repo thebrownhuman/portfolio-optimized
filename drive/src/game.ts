@@ -20,7 +20,7 @@ import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { PhotoMode } from "./photo";
 import { Post } from "./post";
-import { LEVELS, Pace, startLevel } from "./quality";
+import { Backlog, LEVELS, Pace, startLevel } from "./quality";
 import { Rain } from "./rain";
 import { Snow } from "./snow";
 import { softenShadows } from "./softShadows";
@@ -814,11 +814,14 @@ export async function startGame(ui: UI) {
   xray.render(found, 0);
   warmUp();
 
+  const backlog = new Backlog(gl as WebGL2RenderingContext);
   renderer.setAnimationLoop((now) => {
+    if (backlog.full) return;
     const ms = now - before;
     before = now;
     if (!photo.open && pace.tick(ms)) applyLevel();
     frame(Math.min(0.1, Math.max(0, ms / 1000)));
+    backlog.mark();
   });
   document.addEventListener("visibilitychange", () => sounds.pause(document.hidden));
 

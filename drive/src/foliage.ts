@@ -3,7 +3,11 @@
 import * as THREE from "three";
 import { seeded } from "./noise";
 import { CLOUD_LIGHT, THIN, patch } from "./shaders";
+import { FEW_TAPS } from "./softShadows";
 import { canvasTexture } from "./text";
+
+/** Size of the square areas that are drawn together, so that those out of sight cost nothing */
+const CELL = 24;
 
 /** A twig with leaves, white: colour comes from the instance */
 function twigTexture() {
@@ -93,7 +97,7 @@ export class Foliage {
 
   build(cards: number) {
     const material = patch(new THREE.MeshLambertMaterial({ map: twigTexture(), alphaTest: 0.42, side: THREE.DoubleSide }), "foliage", {
-      head: "varying vec2 vGround; varying vec4 vLeaf; varying float vSnow;\n",
+      head: FEW_TAPS + "varying vec2 vGround; varying vec4 vLeaf; varying float vSnow;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec2 leaf; attribute vec4 crown;"],
         ["#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = normalize(objectNormal + crown.xyz * mat3(instanceMatrix) * 1.2 / length(instanceMatrix[0].xyz));"],
@@ -115,16 +119,33 @@ export class Foliage {
         THIN(1), CLOUD_LIGHT,
       ],
     });
-    const geometry = puffGeometry(cards);
-    geometry.setAttribute("crown", new THREE.InstancedBufferAttribute(new Float32Array(this.puffs.flatMap((p) => [...p.out.toArray(), p.light])), 4));
-    const mesh = new THREE.InstancedMesh(geometry, material, this.puffs.length);
-    this.puffs.forEach((p, i) => {
-      mesh.setMatrixAt(i, p.matrix);
-      mesh.setColorAt(i, p.color);
-    });
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    return mesh;
+    const puff = puffGeometry(cards);
+    const cells = new Map<string, typeof this.puffs>();
+    for (const p of this.puffs) {
+      const [x, , z] = p.matrix.elements.slice(12);
+      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+      cells.set(key, [...(cells.get(key) ?? []), p]);
+    }
+    const group = new THREE.Group();
+    for (const puffs of cells.values()) {
+      const geometry = new THREE.BufferGeometry().copy(puff);
+      // The leaves themselves are on the graphics card once
+      for (const name in puff.attributes) geometry.setAttribute(name, puff.attributes[name]);
+      geometry.setIndex(puff.index);
+      geometry.setAttribute("crown", new THREE.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => [...p.out.toArray(), p.light])), 4));
+      const mesh = new THREE.InstancedMesh(geometry, material, puffs.length);
+      puffs.forEach((p, i) => {
+        mesh.setMatrixAt(i, p.matrix);
+        mesh.setColorAt(i, p.color);
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      // Cards run from top to bottom, and the upper ones already stop the sun
+      mesh.onBeforeShadow = () => geometry.setDrawRange(0, Math.round(cards * 0.65) * 6);
+      mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity);
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    }
+    return group;
   }
 }
 
@@ -171,7 +192,7 @@ export function palmGeometry() {
 
 export const palmMaterial = () =>
   patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), "palm", {
-    head: "varying vec2 vGround; varying vec2 vLeaf; varying float vSnow;\n",
+    head: FEW_TAPS + "varying vec2 vGround; varying vec2 vLeaf; varying float vSnow;\n",
     vertex: [
       ["#include <common>", "#include <common>\nattribute vec2 leaf;"],
       ["#include <begin_vertex>", `#include <begin_vertex>

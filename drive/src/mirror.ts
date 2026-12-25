@@ -14,6 +14,7 @@ export class Mirror {
   readonly camera = new THREE.PerspectiveCamera();
   private target = new THREE.WebGLRenderTarget(768, 384, { type: THREE.HalfFloatType });
   private corners: THREE.Vector3[];
+  private turn = 0;
 
   constructor({ x, z, hx, hz }: { x: number; z: number; hx: number; hz: number }, private level: number) {
     this.uniforms.uMirror.value = this.target.texture;
@@ -69,6 +70,8 @@ export class Mirror {
 
   /** hidden: things not worth a second drawing */
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene, eye: THREE.PerspectiveCamera, hidden: THREE.Object3D[]) {
+    // Ripples hide that the picture is one frame old every other time
+    if (this.uniforms.uMirrored.value && ++this.turn % 2) return;
     const on = this.aim(eye);
     this.uniforms.uMirrored.value = on ? 1 : 0;
     if (!on) return;

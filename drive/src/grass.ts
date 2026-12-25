@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { seeded } from "./noise";
 import { CLOUD_LIGHT, THIN, patch } from "./shaders";
+import { FEW_TAPS } from "./softShadows";
 
 const SPREAD = new THREE.Vector2(84, 70);
 
@@ -31,7 +32,7 @@ export class Grass {
 
     const material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), "grass", {
       uniforms: { uCenter: this.center, uSpread: { value: SPREAD } },
-      head: "#define SHADOW_TAPS 6.\n#define SHADOW_LOOKS 5.\nvarying vec2 vGround; varying vec3 vBlade, vLie;\n",
+      head: FEW_TAPS + "varying vec2 vGround; varying vec3 vBlade, vLie;\n",
       vertex: [
         ["#include <common>", "#include <common>\nuniform vec2 uCenter, uSpread;"],
         ["#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0., 1., 0.);"],

@@ -5,6 +5,7 @@ import { pathDistance, roadDistance } from "./layout";
 import { seeded } from "./noise";
 import { CLOUD_LIGHT, THIN, patch } from "./shaders";
 import { AREA, grassDensity } from "./terrain";
+import { FEW_TAPS } from "./softShadows";
 
 const KINDS = [
   { petals: "#fff6ec", heart: "#f2a51a", size: 1 },
@@ -66,7 +67,7 @@ export function buildFlowers(clusters: number) {
   g.setAttribute("root", new THREE.Float32BufferAttribute(root, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(position.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   const material = patch(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), "flowers", {
-    head: "varying vec2 vGround;\n",
+    head: FEW_TAPS + "varying vec2 vGround;\n",
     vertex: [
       ["#include <common>", "#include <common>\nattribute vec3 root;"],
       ["#include <begin_vertex>", `#include <begin_vertex>

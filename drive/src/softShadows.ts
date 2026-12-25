@@ -8,10 +8,13 @@ const SUN_SIZE = 0.05;
 /** Metres in front of a surface in which the shader looks for things that shade it softly */
 const LOOK = 11;
 
+/** For the head of leaves and blades: too small and restless to show a finer shadow */
+export const FEW_TAPS = "#define SHADOW_TAPS 5.\n#define SHADOW_LOOKS 4.\n";
+
 const SOFT = /* glsl */ `
 #ifndef SHADOW_TAPS
-  #define SHADOW_TAPS 16.
-  #define SHADOW_LOOKS 10.
+  #define SHADOW_TAPS 11.
+  #define SHADOW_LOOKS 7.
 #endif
 /** Even spread over a disc, turned differently in every pixel */
 vec2 onDisc(float i, float count, float turn) {

@@ -28,6 +28,9 @@ An island at golden hour with roads, dunes and logs. The vehicle is a small, chu
 
 Ten coffees are hidden around the island.
 
+West of the centre a waterfall fills a pond that mirrors its surroundings, and a brook runs from it.
+By day sunbeams fall between the trees; at night mushrooms, crystals and floating lanterns shine.
+
 ## Controls
 WASD / arrows, Shift boost, Space brake, H horn, R back on road, Enter open, M map,
 N night, wheel zoom, drag look. Touch: joystick and buttons. Gamepad works too.
@@ -36,7 +39,8 @@ N night, wheel zoom, drag look. Touch: joystick and buttons. Gamepad works too.
 - Résumé is readable without playing (button on the start screen and in the HUD).
 - Keyboard can reach every menu; reduced motion is respected.
 - The page and the text résumé load first; the 3D part follows on its own.
-- Runs on an Intel iGPU: merged static geometry, one shadow map, resolution drops by itself.
+- Runs on an Intel iGPU: merged static geometry, one shadow map, resolution and effects drop by themselves.
+- About 100 frames a second with everything on, on a laptop RTX 4060 at 2477 x 1455, and no stalls.
 
 ## Done when
 - Unit tests pass: vehicle drives, steers the right way, brakes, reverses, does not roll at

@@ -75,8 +75,9 @@ void main() {
   }
   // Every point in reach is a small lamp of its own colour
   vec3 light = vec3(0.);
-  for (float i = 0.; i < COUNT; i++) {
-    float t = (i + .35) / COUNT;
+  const float LAMPS = 8.;
+  for (float i = 0.; i < LAMPS; i++) {
+    float t = (i + .35) / LAMPS;
     float a = spin + 1.7 + t * 6.2832 * 7.;
     vec2 uv = vUv + vec2(cos(a) * uTan.y / uTan.x, sin(a)) * wide * t * 2.4;
     if (abs(uv.x - .5) > .5 || abs(uv.y - .5) > .5) continue;
@@ -85,7 +86,7 @@ void main() {
     // Points far out stand for a larger area
     if (facing > 0.) light += min(textureLod(tScene, uv, 0.).rgb, 5.) * facing * t / (.25 + vv);
   }
-  gl_FragColor = vec4(light / COUNT * uReach * uReach * 1.5, clamp(1. - sum * 4.2 / (pow(uReach, 5.) * COUNT), 0., 1.));
+  gl_FragColor = vec4(light / LAMPS * uReach * uReach * 1.5, clamp(1. - sum * 4.2 / (pow(uReach, 5.) * COUNT), 0., 1.));
 }`;
 
 const SMOOTH = /* glsl */ `
@@ -329,7 +330,7 @@ export class Post {
       const u = this.air.uniforms;
       u.uEye.value.copy(camera.matrixWorld);
       // A photo may look far along the ground, and has the time
-      u.uSteps.value = lens ? 40 : 14;
+      u.uSteps.value = lens ? 40 : 12;
       u.uStrength.value = mood.rays * (1 - above * 2) * (lens ? 0.3 : 1);
       this.air.draw(renderer, this.airA);
       this.blur(this.airA, this.airB);
