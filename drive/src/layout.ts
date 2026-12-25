@@ -117,6 +117,7 @@ export function pathDistance(x: number, z: number) {
 export const BARE: [number, number, number, number][] = [
   [23, 23, 16, 3.4], [57, 2, 4.4, 24], [66, 1, 3.6, 8], [0, 44.5, 34, 7], [-16, -7.8, 2.2, 2.2], [23, -12, 6, 2.6], [-31, -10, 2.4, 2.6],
   [-13, 3.4, 3.4, 2.4], [-7, 18.5, 2.4, 2.4], [-60, -1.6, 3.2, 5.2], [-53.4, -2.6, 2.4, 0.9],
+  [-35, 4.4, 2.8, 1.5], [30.2, -13.6, 1.3, 1.3], [34.35, -11.4, 1.2, 1.2], [28.44, -9.24, 1.2, 1.2], [-28.4, 21, 1.5, 1.1],
 ];
 
 /** The body scanner, and its screen: x, z */
@@ -191,6 +192,24 @@ export const LIGHTHOUSE = { x: LANDS[0][0] + 1, z: LANDS[0][1] - 1 };
 
 /** Camp fire next to the tent */
 export const FIRE = { x: -16, z: -7.8 };
+
+/** Ring of fire behind the ramp, where a boosted jump is at its highest. It faces the camera a little */
+export const HOOP = { x: 28.6, y: 3.6, z: RAMP.z, r: 2.7, turn: 0.44 };
+
+/** Robot arm that stamps invoices, beside the first job */
+export const STAMPER = { x: -35, z: 4.9 };
+
+/** Little tower crane next to the crates of skills. It carries a crate between two stands: their directions, seen from the mast */
+export const CRANE = { x: 30.2, z: -13.6, height: 7.8, reach: 4.7, stands: [1.08, -0.38], stand: 1.3 };
+
+/** Open book beside the pile of closed ones */
+export const BOOK = { x: -28.4, z: 21 };
+
+/** Where the camp's dog sleeps, and how far it goes from there */
+export const DOG = { x: -20.2, z: -7.4, roam: 2.6 };
+
+/** Washing line behind the tent: from x to x */
+export const WASHING = { from: -30.8, to: -26.9, y: 2.5, z: -13.6 };
 
 /** Snow globe, in sight of where the car starts */
 export const GLOBE = { x: -7, z: 18.5 };

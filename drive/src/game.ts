@@ -235,7 +235,10 @@ export async function startGame(ui: UI) {
 
   function act(action: Action) {
     if (action === "enter") ui.runAction();
-    else if (action === "horn") sounds.horn();
+    else if (action === "horn") {
+      sounds.horn();
+      world.life.honk();
+    }
     else if (action === "respawn") {
       const broken = car.damage > 0.1;
       respawn();
@@ -497,6 +500,26 @@ export async function startGame(ui: UI) {
     return wish;
   }
 
+  // ---- what the things around the car are up to
+
+  world.life.onNews = (news, x, z) => {
+    const near = Math.max(0, 1 - Math.hypot(x - carPosition.x, z - carPosition.z) / 28);
+    if (news === "birds") sounds.flutter(near);
+    else if (news === "bark") sounds.bark(near);
+    else if (news === "stamp") sounds.stamp(near);
+    if (!playing) return;
+    if (news === "red" || news === "go") sounds.beep(news === "go");
+    else if (news === "friend") {
+      sounds.bark(1);
+      if (goals.reached("dog")) ui.toast("Good dog!");
+      note("dog");
+    } else if (news === "hoop") {
+      if (!calm) shared.uFlash.value.set(x, z, 0.35);
+      sounds.whoosh();
+      note("hoop");
+    }
+  };
+
   // ---- things checked once per frame
 
   const letters = world.props.list.filter((p) => p.group === "letters").length;
@@ -510,6 +533,7 @@ export async function startGame(ui: UI) {
       ui.showPlace(near);
       if (near) sounds.tick();
       if (near && READABLE.includes(near.id)) note("read", near.id);
+      if (near?.id === "education") world.life.throwCaps();
     }
     if (world.openChest(carPosition.x, carPosition.z)) {
       ui.toast("Treasure! Somebody waded all the way out here", 4000);
@@ -539,6 +563,7 @@ export async function startGame(ui: UI) {
       ui.toast("All ten bugs fixed!", 4000);
       note("strike");
       particles.confetti(57, 2, -12, 110);
+      world.life.bulbs.celebrate(7);
       sounds.win();
     }
     return speed < 6;
@@ -567,7 +592,7 @@ export async function startGame(ui: UI) {
   }
 
   // Letters, walls and barrels build themselves up again behind the player's back
-  setInterval(() => world.props.tidy(carPosition.x, carPosition.z, 62, ["letters", "keys", "bricks", "barrels", "benches", "wood-crates", "legacy"]), 1500);
+  setInterval(() => world.props.tidy(carPosition.x, carPosition.z, 62, ["letters", "keys", "bricks", "barrels", "benches", "wood-crates", "legacy", "caps"]), 1500);
 
   let knocks = 0;
   let dustDue = 0;
@@ -677,7 +702,7 @@ export async function startGame(ui: UI) {
     fumes(dt);
     weather(dt);
     particles.update(dt);
-    world.update(time, dt, active?.id ?? null, carPosition, Math.hypot(v.x, v.z), rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power), dig);
+    world.update(time, dt, active?.id ?? null, carPosition, v, rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power), dig);
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding && shared.uCover.value < 0.5, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
     map.update(rig.camera, carPosition, vehicle.heading(), dt);

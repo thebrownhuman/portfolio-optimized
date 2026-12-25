@@ -314,4 +314,41 @@ export class Sounds {
   tick() {
     this.tone("sine", 660, 880, 0.09, 0.1);
   }
+
+  /** Two short barks. near: 0 = too far away to hear, 1 = next to the car */
+  bark(near: number) {
+    if (near <= 0) return;
+    const k = 0.94 + Math.random() * 0.12;
+    for (const late of [0, 0.28]) {
+      this.tone("sawtooth", 520 * k, 210 * k, 0.11, 0.1 * near, late);
+      this.tone("triangle", 390 * k, 170 * k, 0.13, 0.2 * near, late);
+      this.burst(900 * k, 1.2, 0.09, 0.22 * near, "bandpass", late);
+    }
+  }
+
+  /** A flock takes off */
+  flutter(near: number) {
+    if (near <= 0) return;
+    for (let i = 0; i < 16; i++) this.burst(1500 + Math.random() * 1400, 0.9, 0.055, 0.13 * near * (1 - i / 18), "bandpass", i * 0.05 + Math.random() * 0.03);
+  }
+
+  /** Rubber stamp on paper */
+  stamp(near: number) {
+    if (near <= 0) return;
+    this.tone("sine", 150, 70, 0.1, 0.2 * near);
+    this.burst(700, 1.4, 0.06, 0.16 * near);
+  }
+
+  /** Start lights: a short one for each lamp, a long one to go */
+  beep(go: boolean) {
+    const f = go ? 1047 : 523;
+    this.tone("square", f, f, go ? 0.6 : 0.16, 0.05);
+    this.tone("sine", f, f, go ? 0.6 : 0.16, 0.12);
+  }
+
+  /** Through the ring of fire */
+  whoosh() {
+    this.burst(420, 0.6, 0.7, 0.6, "lowpass");
+    this.burst(1300, 0.7, 0.45, 0.3);
+  }
 }

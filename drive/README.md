@@ -39,6 +39,7 @@ On a phone there is a stick and buttons. A gamepad works too.
 - `src/environment.ts`, `src/rain.ts`, `src/lamps.ts`, `src/palette.ts`: sun, sky, sea, showers, lamps and the colours for each hour.
 - `src/snow.ts`, `src/globe.ts`: snowfall, how it settles and melts, and the snow globe that starts it. What snow looks like on things is `snowOn` in `src/shaders.ts`.
 - `src/storm.ts`, `src/whirl.ts`, `src/air.ts`, `src/fire.ts`: thunder, the whirlwind, wind and sun rays, the camp fire.
+- `src/life.ts`: what moves at each place and what it answers to: birds (`src/birds.ts`), the dog (`src/dog.ts`), the stamping robot, crane and open book (`src/machines.ts`), flags and washing (`src/cloth.ts`), light bulbs (`src/bulbs.ts`), start lights (`src/startLights.ts`) and the ring of fire (in `src/fire.ts`).
 - `src/coast.ts`: lighthouse, wreck, treasure islet, boats and dolphins. `src/crabs.ts`: the crabs on the beach.
 - `src/lap.ts`, `src/ghost.ts`: the lap timer, and your best lap driven again as a ghost.
 - `src/photo.ts`: photo mode: the stopped world, the lens, the looks and the postcard.

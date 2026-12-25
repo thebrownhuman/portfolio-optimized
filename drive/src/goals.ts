@@ -4,7 +4,7 @@ import { C } from "./palette";
 
 export const READABLE = places.filter((p) => p.kind === "career" || p.kind === "project").map((p) => p.id);
 
-export type GoalId = "read" | "coffee" | "strike" | "lap" | "jump" | "legacy" | "name" | "crash" | "treasure" | "light" | "swim" | "bolt" | "whirl" | "snow" | "photo" | "scan";
+export type GoalId = "read" | "coffee" | "strike" | "lap" | "jump" | "legacy" | "name" | "crash" | "treasure" | "light" | "swim" | "bolt" | "whirl" | "snow" | "photo" | "scan" | "hoop" | "dog";
 
 /** of: how many different things it takes, when it is more than one */
 export interface Goal { id: GoalId; title: string; hint: string; of?: number }
@@ -25,6 +25,8 @@ export const GOALS: Goal[] = [
   { id: "whirl", title: "Spin cycle", hint: "Drive into the whirlwind" },
   { id: "snow", title: "Snow day", hint: "Give the snow globe a shake" },
   { id: "photo", title: "Wish you were here", hint: "Take a picture. P stops the world for it" },
+  { id: "hoop", title: "Hot deploy", hint: "Jump through the ring of fire behind the ramp. Shift helps" },
+  { id: "dog", title: "Good dog", hint: "Say hello to the dog at the camp. It likes it when you stop" },
   { id: "scan", title: "Full body scan", hint: "Get the 4x4 a check-up. The scanner is west of the ring road" },
 ];
 

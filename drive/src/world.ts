@@ -11,6 +11,7 @@ import { SnowGlobe } from "./globe";
 import { Scanner } from "./scanner";
 import { buildFire } from "./fire";
 import { buildFlowers } from "./flowers";
+import { Life } from "./life";
 import { Foliage, palmGeometry, palmMaterial } from "./foliage";
 import { Batch, alongRoundRect, at, blob, box, cyl, grow, rock, rod, tint } from "./geo";
 import { bakeLamps, type Lamp } from "./lamps";
@@ -61,6 +62,7 @@ export class World {
   private crabs: Crabs;
   readonly scanner: Scanner;
   readonly globe: SnowGlobe;
+  readonly life: Life;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
   private random = seeded(2026);
@@ -113,6 +115,7 @@ export class World {
     this.crabs = new Crabs(site);
     this.globe = new SnowGlobe(site);
     this.scanner = new Scanner(site);
+    this.life = new Life(site, this.paint);
     bakeLamps(this.lights);
 
     this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54), buildGusts(14));
@@ -756,10 +759,11 @@ export class World {
     return (this.coast.opened = true);
   }
 
-  update(time: number, dt: number, activePad: string | null, car: THREE.Vector3, carSpeed: number, camera: THREE.Camera, splash: (x: number, z: number, power: number) => void, dig: (x: number, y: number, z: number) => void) {
+  update(time: number, dt: number, activePad: string | null, car: THREE.Vector3, v: { x: number; z: number }, camera: THREE.Camera, splash: (x: number, z: number, power: number) => void, dig: (x: number, y: number, z: number) => void) {
     this.details.update(time, dt, activePad);
     this.coast.update(time, dt, car, camera, splash);
-    this.crabs.update(dt, car, carSpeed, dig);
+    this.crabs.update(dt, car, Math.hypot(v.x, v.z), dig);
+    this.life.update(time, dt, car, v.x, v.z);
     this.globe.update(dt);
     for (const c of this.coffees) {
       if (c.taken) continue;

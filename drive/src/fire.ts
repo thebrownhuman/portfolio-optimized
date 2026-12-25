@@ -1,22 +1,26 @@
-// The camp fire: flames, embers and smoke, all moved by the graphics card
+// The camp fire and the ring of fire behind the ramp: flames, embers and smoke, all moved by the graphics card
 import * as THREE from "three";
 import { seeded } from "./noise";
-import { FIRE } from "./layout";
+import { FIRE, HOOP } from "./layout";
 import { HEAD, shared } from "./shaders";
 
 const PUFFS = 9;
 const EMBERS = 26;
 
-/** seed.w: 0 = the flames, 1 = smoke, 2 = an ember */
+/** Set when somebody flies through the ring: 1 and falling */
+export const flare = { value: 0 };
+
+/** seed.w: 0 = the flames, 1 = smoke, 2 = an ember. foot: where it burns, and how big */
 const VERTEX = /* glsl */ `
-attribute vec4 seed;
+uniform float uFlare;
+attribute vec4 seed, foot;
 varying vec2 vUv; varying float vKind, vAge, vSeed; varying vec3 vLight;
 void main() {
   vUv = position.xy; vKind = seed.w; vSeed = seed.x * 7.;
-  vec3 foot = vec3(${FIRE.x.toFixed(2)}, .12, ${FIRE.z.toFixed(2)});
   vec2 wind = windAt(foot.xz);
-  vec3 p = foot;
-  vec2 size = vec2(.78, 1.15);
+  vec3 p = foot.xyz;
+  float big = foot.w * (1. + uFlare * 1.3 * step(foot.w, .9));
+  vec2 size = vec2(.78, 1.15) * big;
   vAge = 0.;
   if (seed.w < .5) p.y += size.y * .93;
   else if (seed.w < 1.5) {
@@ -26,7 +30,7 @@ void main() {
   } else {
     vAge = fract(uTime * (.3 + seed.y * .35) + seed.x);
     vec2 drift = vec2(sin(uTime * 2.1 + seed.y * 30.), cos(uTime * 1.7 + seed.z * 30.)) * .35 * vAge;
-    p += vec3((seed.y - .5) * .7 + drift.x + wind.x * vAge * 1.6, .4 + vAge * (2.2 + seed.z * 1.8), (seed.z - .5) * .7 + drift.y + wind.y * vAge * 1.6);
+    p += vec3((seed.y - .5) * .7 + drift.x + wind.x * vAge * 1.6, .4 + vAge * (2.2 + seed.z * 1.8), (seed.z - .5) * .7 + drift.y + wind.y * vAge * 1.6) * big;
     size = vec2(.022 + seed.z * .02);
   }
   vLight = uSunColor * .2 + uAmbient * .34 + vec3(1.3, .5, .15) * (1. - vAge) * (1. - vAge) * (.2 + uNight * .5);
@@ -63,15 +67,46 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function buildFire() {
-  const r = seeded(5);
+type Tongue = [x: number, y: number, z: number, size: number, kind: number, turn?: number];
+
+function burn(tongues: Tongue[], seed: number) {
+  const r = seeded(seed);
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   g.setIndex([0, 1, 2, 0, 2, 3]);
-  const kinds = [...Array<number>(PUFFS).fill(1), 0, ...Array<number>(EMBERS).fill(2)];
-  g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from(kinds.flatMap((kind, i) => [kind === 1 ? i / PUFFS : r(), r(), r(), kind])), 4));
-  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: shared, transparent: true, depthWrite: false, vertexShader: HEAD + VERTEX, fragmentShader: HEAD + FRAGMENT }));
+  g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from(tongues.flatMap(([, , , , kind, turn]) => [turn ?? r(), r(), r(), kind])), 4));
+  g.setAttribute("foot", new THREE.InstancedBufferAttribute(Float32Array.from(tongues.flatMap(([x, y, z, size]) => [x, y, z, size])), 4));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...shared, uFlare: flare }, transparent: true, depthWrite: false, vertexShader: HEAD + VERTEX, fragmentShader: HEAD + FRAGMENT }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 3;
   return mesh;
+}
+
+export function buildFire() {
+  const here = (kind: number, turn?: number): Tongue => [FIRE.x, 0.12, FIRE.z, 1, kind, turn];
+  return burn([...Array.from({ length: PUFFS }, (_, i) => here(1, i / PUFFS)), here(0), ...Array.from({ length: EMBERS }, () => here(2))], 5);
+}
+
+/** A point of the ring of fire, `a` radians from the side that faces south */
+export const onHoop = (a: number, r = HOOP.r): [number, number, number] =>
+  [HOOP.x - Math.sin(HOOP.turn) * Math.cos(a) * r, HOOP.y + Math.sin(a) * r, HOOP.z + Math.cos(HOOP.turn) * Math.cos(a) * r];
+
+export function buildHoopFire() {
+  const list: Tongue[] = [];
+  for (let i = 0; i < 40; i++) {
+    const [x, y, z] = onHoop((i / 40) * Math.PI * 2);
+    list.push([x, y - 0.06, z, 0.4 + (i % 3) * 0.05, 0]);
+    if (i % 2) list.push([x, y - 0.3, z, 0.6, 2]);
+  }
+  return burn(list, 6);
+}
+
+/** Did the car go through the ring on its way from a to b? */
+export function throughHoop(a: THREE.Vector3Like, b: THREE.Vector3Like) {
+  const side = (p: THREE.Vector3Like) => (p.x - HOOP.x) * Math.cos(HOOP.turn) + (p.z - HOOP.z) * Math.sin(HOOP.turn);
+  const [from, to] = [side(a), side(b)];
+  // More than a few metres in one step is a trip by map, not a jump
+  if (from * to > 0 || from === to || Math.abs(from - to) > 4) return false;
+  const k = from / (from - to);
+  return Math.hypot(a.x + (b.x - a.x) * k - HOOP.x, a.y + (b.y - a.y) * k - HOOP.y, a.z + (b.z - a.z) * k - HOOP.z) < HOOP.r;
 }
