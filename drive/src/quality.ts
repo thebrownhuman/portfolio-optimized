@@ -11,15 +11,19 @@ export interface Level {
   shadow: number; penumbra: boolean;
   /** Whether the pond mirrors what stands around it, not only the sky */
   mirror: boolean;
+  /** Whether the ground close to the car gets real bumps, stone by stone */
+  relief: boolean;
+  /** Sunbeams that trees and rocks cut into; without it a few soft cards stand in for them */
+  rays: boolean;
 }
 
 export const LEVELS: Level[] = [
-  { ratio: 2, post: true, shade: true, soft: 1, share: 1, shadow: 4096, penumbra: true, mirror: true },
-  { ratio: 1.5, post: true, shade: true, soft: 1, share: 0.7, shadow: 4096, penumbra: true, mirror: true },
-  { ratio: 1.25, post: true, shade: false, soft: 1, share: 0.5, shadow: 2048, penumbra: false, mirror: false },
-  { ratio: 1, post: true, shade: false, soft: 0, share: 0.35, shadow: 2048, penumbra: false, mirror: false },
-  { ratio: 1, post: false, shade: false, soft: 0, share: 0.25, shadow: 1024, penumbra: false, mirror: false },
-  { ratio: 0.75, post: false, shade: false, soft: 0, share: 0.18, shadow: 1024, penumbra: false, mirror: false },
+  { ratio: 2, post: true, shade: true, soft: 1, share: 1, shadow: 4096, penumbra: true, mirror: true, relief: true, rays: true },
+  { ratio: 1.5, post: true, shade: true, soft: 1, share: 0.7, shadow: 4096, penumbra: true, mirror: true, relief: true, rays: true },
+  { ratio: 1.25, post: true, shade: false, soft: 1, share: 0.5, shadow: 2048, penumbra: false, mirror: false, relief: true, rays: false },
+  { ratio: 1, post: true, shade: false, soft: 0, share: 0.35, shadow: 2048, penumbra: false, mirror: false, relief: false, rays: false },
+  { ratio: 1, post: false, shade: false, soft: 0, share: 0.25, shadow: 1024, penumbra: false, mirror: false, relief: false, rays: false },
+  { ratio: 0.75, post: false, shade: false, soft: 0, share: 0.18, shadow: 1024, penumbra: false, mirror: false, relief: false, rays: false },
 ];
 
 /** A first guess from the name of the graphics chip */

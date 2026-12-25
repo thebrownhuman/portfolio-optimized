@@ -111,7 +111,7 @@ export async function startGame(ui: UI) {
   world.scanner.connect(xray.target.texture);
   const rig = new CameraRig(canvas, calm);
   const map = new MapView(ui.map, calm);
-  const post = new Post(renderer, 4);
+  const post = new Post(renderer, 4, environment.sun);
   const photo = new PhotoMode({
     hour: (hour) => environment.setHour(hour),
     shoot,
@@ -133,13 +133,15 @@ export async function startGame(ui: UI) {
 
   /** Draws as much as this machine can keep up with */
   function applyLevel() {
-    const { ratio, share, shadow, penumbra, shade } = LEVELS[pace.level];
+    const { ratio, share, shadow, penumbra, shade, rays } = LEVELS[pace.level];
     renderer.setPixelRatio(Math.min(devicePixelRatio, ratio));
     environment.setShadows(shadow, penumbra);
     grass.setShare(share);
     rain.setShare(share);
     snow.setShare(share);
     post.shade = shade;
+    post.rays = rays;
+    world.shafts.visible = !rays;
     resize();
   }
   applyLevel();
@@ -676,6 +678,7 @@ export async function startGame(ui: UI) {
     world.setNight(environment.night);
     car.paint.reflect(scene.environment, scene.environmentIntensity * 1.9);
     grass.update(photo.focus, photo.camera.position);
+    ground.fine = LEVELS[pace.level].relief;
     ground.update(photo.focus, photo.camera.position, 0);
     draw();
   }
@@ -751,6 +754,7 @@ export async function startGame(ui: UI) {
     world.setNight(environment.night);
     shared.uCar.value.copy(carPosition);
     grass.update(rig.focus, rig.camera.position);
+    ground.fine = LEVELS[pace.level].relief;
     ground.update(rig.focus, rig.camera.position, map.above);
     grass.mesh.visible = map.above < 0.8;
     for (let i = 0; i < 4; i++) {
@@ -832,7 +836,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, photo, rain, snow, storm, whirl, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, photo, rain, snow, storm, whirl, ground, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

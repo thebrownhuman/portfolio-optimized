@@ -2,8 +2,8 @@
 import * as THREE from "three";
 import { LIGHTHOUSE, type Place } from "./layout";
 
-const YAW = 0.2;
-const PITCH = 0.7;
+export const YAW = 0.2;
+export const PITCH = 0.7;
 const DISTANCE = 31;
 /** Speed opens the lens (degrees) and steps back a little. Both start at `from` and are complete at `to` m/s */
 const FOV = 36;

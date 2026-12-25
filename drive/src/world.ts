@@ -8,6 +8,7 @@ import { Brook } from "./brook";
 import { Coast } from "./coast";
 import { Crabs } from "./crabs";
 import { Details } from "./details";
+import { Glowing } from "./glowing";
 import { SnowGlobe } from "./globe";
 import { Scanner } from "./scanner";
 import { plantGreenery } from "./greenery";
@@ -55,6 +56,8 @@ export class World {
   private coast: Coast;
   private crabs: Crabs;
   readonly brook: Brook;
+  readonly shafts = buildShafts(54);
+  private glowing: Glowing;
   readonly scanner: Scanner;
   readonly globe: SnowGlobe;
   readonly life: Life;
@@ -107,6 +110,7 @@ export class World {
     plantGreenery(site, this.foliage, this.crowns);
     buildWaterfall(site, this.foliage);
     this.brook = new Brook(site);
+    this.glowing = new Glowing(site);
     this.details = new Details(site);
     this.coast = new Coast(site);
     this.crabs = new Crabs(site);
@@ -115,7 +119,7 @@ export class World {
     this.life = new Life(site, this.paint);
     bakeLamps(this.lights);
 
-    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54), buildGusts(14));
+    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(900), buildButterflies(110), this.shafts, buildGusts(14));
   }
 
   // ---- helpers
@@ -675,6 +679,7 @@ export class World {
     this.details.update(time, dt, activePad);
     this.coast.update(time, dt, car, camera, splash);
     this.brook.update(time, dt, car, Math.hypot(v.x, v.z));
+    this.glowing.update(time, dt, car);
     this.crabs.update(dt, car, Math.hypot(v.x, v.z), dig);
     this.life.update(time, dt, car, v.x, v.z);
     this.globe.update(dt);

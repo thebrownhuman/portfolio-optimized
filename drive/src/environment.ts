@@ -289,6 +289,7 @@ export class Environment {
       m.ambientI *= 1 + 0.18 * rain;
       m.reflect *= 1 + 0.35 * rain;
       m.clouds *= 1 - 0.6 * rain;
+      m.rays *= 1 - 0.85 * rain;
     }
     if (snow > 0) {
       GREY.copy(SNOW_GREY).lerp(SNOW_NIGHT, m.lamps);
@@ -297,6 +298,7 @@ export class Environment {
       m.deep.lerp(GREY.multiplyScalar(0.5), 0.25 * snow);
       m.sunI *= 1 - (0.45 - 0.25 * m.lamps) * snow;
       m.clouds *= 1 - 0.7 * snow;
+      m.rays *= 1 - 0.7 * snow;
     }
     const cover = shared.uCover.value;
     m.bounce.lerp(SNOW_BOUNCE, 0.7 * cover);

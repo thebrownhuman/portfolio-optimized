@@ -2,6 +2,7 @@
 // and bits of pollen in the sun. All of it moves in the vertex shader.
 import * as THREE from "three";
 import { seeded } from "./noise";
+import { BEAMS } from "./rays";
 import { CLOUD_LIGHT, HEAD, THIN, patch, shared } from "./shaders";
 
 export interface Crown { x: number; y: number; z: number; size: number; colors: string[] }
@@ -184,7 +185,7 @@ export function buildGusts(count: number) {
   return mesh;
 }
 
-/** Fireflies by night, pollen by day, in a box that follows the camera */
+/** Dust and pollen that light up in the sunbeams, and at night fireflies among them, in a box that follows the car */
 export function buildMotes(count: number) {
   const r = seeded(21);
   const g = new THREE.InstancedBufferGeometry();
@@ -193,23 +194,27 @@ export function buildMotes(count: number) {
   g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, r), 4));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: HEAD + /* glsl */ `
+    vertexShader: HEAD + BEAMS + /* glsl */ `
       attribute vec4 seed;
       varying vec2 vUv; varying vec3 vGlow;
       void main() {
         vUv = position.xy;
+        // Two in five are fireflies
+        float fly = uNight * step(fract(seed.x * 91.7), .4);
         const vec2 box = vec2(56., 44.);
         vec2 middle = uCar.xz;
         vec2 cell = seed.xy * box + vec2(sin(uTime * .31 + seed.z * 40.), cos(uTime * .27 + seed.w * 40.)) * 2.2 + uTime * vec2(.35, .12) * (1. - uNight);
         vec2 at = cell + box * floor((middle - cell) / box + .5);
         float green = texture2D(uField, areaUv(at)).r;
-        float y = mix(.5 + seed.z * 4.5, .35 + seed.z * 1.7, uNight) + sin(uTime * .9 + seed.w * 30.) * .3 + landAt(at).x;
+        float y = mix(.4 + seed.z * 5., .35 + seed.z * 1.7, fly) + sin(uTime * .9 + seed.w * 30.) * .3 + landAt(at).x;
         vec2 rim = abs(at - middle) / box;
         float show = smoothstep(.5, .4, max(rim.x, rim.y));
         float blink = pow(.5 + .5 * sin(uTime * (1.1 + seed.w * 1.4) + seed.x * 60.), 3.);
-        vGlow = mix(vec3(1., .82, .5) * .07 * cloudShade(at), vec3(3.4, 3.1, .55) * (1. - max(max(uRain, uSnow), uCover) * .9) * blink * (.25 + green), uNight) * show;
+        vec3 spot = vec3(at.x, y, at.y);
+        vec3 dust = uSunColor * (.018 + .42 * haze(spot) * beams(spot)) * cloudShade(at) * (1. - uRain) + lampLight(at) * .5;
+        vGlow = mix(dust * (.4 + .6 * sin(uTime * (.7 + seed.w) + seed.z * 50.)), vec3(3.4, 3.1, .55) * (1. - max(max(uRain, uSnow), uCover) * .9) * blink * (.25 + green), fly) * show;
         vec4 p = viewMatrix * vec4(at.x, y, at.y, 1.);
-        p.xy += position.xy * mix(.022, .085, uNight) * (.7 + seed.w * .6);
+        p.xy += position.xy * mix(.024, .085, fly) * (.7 + seed.w * .6);
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: HEAD + /* glsl */ `

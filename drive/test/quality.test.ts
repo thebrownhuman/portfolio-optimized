@@ -8,6 +8,15 @@ const feed = (pace: Pace, ms: number, frames = 90) => {
 };
 
 describe("quality", () => {
+  it("only ever drops effects on the way down", () => {
+    for (const key of ["post", "shade", "penumbra", "mirror", "relief", "rays"] as const) {
+      const on = LEVELS.map((l) => l[key]);
+      expect(on[0]).toBe(true);
+      expect(on.at(-1)).toBe(false);
+      expect(on.lastIndexOf(true)).toBeLessThan(on.indexOf(false));
+    }
+  });
+
   it("guesses a level from the graphics chip", () => {
     expect(startLevel("ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU Direct3D11)", false)).toBe(0);
     expect(startLevel("ANGLE (Intel, Intel(R) UHD Graphics Direct3D11)", false)).toBe(3);
