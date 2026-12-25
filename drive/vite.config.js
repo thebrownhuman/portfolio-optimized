@@ -1,0 +1,40 @@
+import { fileURLToPath } from 'node:url'
+import wasm from 'vite-plugin-wasm'
+import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import { defineConfig } from 'vitest/config'
+
+const here = (path) => fileURLToPath(new URL(path, import.meta.url))
+
+// Settings of the game itself. None of them is secret: they end up in the page
+const settings = {
+    VITE_COMPRESSED: '1', // Compressed models and textures
+    VITE_MUSIC: '1',
+    VITE_WHISPERS_COUNT: '30',
+    VITE_LOG: '1',
+}
+
+const config = {
+    root: here('./sources'),
+    publicDir: here('./static'),
+    base: './',
+    build:
+    {
+        outDir: here('./dist'),
+        emptyOutDir: true,
+        target: 'esnext',
+        chunkSizeWarningLimit: 2000,
+    },
+    plugins: [ wasm(), nodePolyfills() ],
+    test: { root: here('.'), include: [ 'test/**/*.test.js' ] },
+}
+
+export default defineConfig(({ command }) =>
+{
+    if(command === 'serve')
+        settings.VITE_GAME_PUBLIC = '1' // window.game, to look around while developing
+
+    for(const [ name, value ] of Object.entries(settings))
+        process.env[name] ??= value
+
+    return config
+})
