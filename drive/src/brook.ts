@@ -188,6 +188,7 @@ const LEAVES = 16;
 
 export class Brook {
   readonly mirror = new Mirror(POND, POND.level);
+  readonly water: THREE.Mesh;
   /** How much the car stirs the water, 0 to 1 */
   readonly wade = { value: 0 };
   private flow = solveFlow();
@@ -200,7 +201,7 @@ export class Brook {
     const picture = new THREE.DataTexture(this.flow, FLOW.w, FLOW.h, THREE.RGBAFormat, THREE.FloatType);
     picture.magFilter = picture.minFilter = THREE.LinearFilter;
     picture.needsUpdate = true;
-    const water = new THREE.Mesh(surface(), new THREE.ShaderMaterial({
+    const water = this.water = new THREE.Mesh(surface(), new THREE.ShaderMaterial({
       uniforms: { ...shared, ...this.mirror.uniforms, uFlow: { value: picture }, uWade: this.wade },
       vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,

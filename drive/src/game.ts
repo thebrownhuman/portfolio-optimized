@@ -802,8 +802,8 @@ export async function startGame(ui: UI) {
   world.addGround(terrain.shape);
   const ground = new Ground(terrain.shape);
   scene.add(ground.group);
-  // The pond is too small to show these
-  unmirrored.push(ground.group, grass.mesh, rain.group, snow.mesh, storm.mesh, environment.water);
+  // The pond is too small to show these, and its water cannot read the picture while that is being drawn
+  unmirrored.push(world.brook.water, ground.group, grass.mesh, rain.group, snow.mesh, storm.mesh, environment.water);
 
   // Compile shaders and upload everything before the start button lights up
   await post.compile(scene, rig.camera);
