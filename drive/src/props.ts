@@ -2,7 +2,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 
-export type Sound = "wood" | "brick" | "pin" | "thud" | "plastic";
+export type Sound = "wood" | "brick" | "pin" | "thud" | "plastic" | "metal";
 
 export interface Prop {
   body: RAPIER.RigidBody;
@@ -82,6 +82,16 @@ export class Props {
       }
       prop.settled = asleep;
       prop.draw(p, q);
+    }
+  }
+
+  /** Takes things out of the world for good */
+  remove(group: string) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      if (this.list[i].group !== group) continue;
+      const [{ body }] = this.list.splice(i, 1);
+      this.byCollider.delete(body.collider(0).handle);
+      this.world.removeRigidBody(body);
     }
   }
 

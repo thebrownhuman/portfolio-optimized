@@ -208,3 +208,44 @@ export function rock(random: () => number, hex: string, matrix: THREE.Matrix4) {
   }
   return t;
 }
+
+/** Cuts triangles until no edge is longer than `max`, so the shape can bend. Loose triangles only */
+export function split(geometry: THREE.BufferGeometry, max: number) {
+  const names = Object.keys(geometry.attributes);
+  const sizes = names.map((n) => geometry.attributes[n].itemSize);
+  const stride = sizes.reduce((a, b) => a + b, 0);
+  const start = names.slice(0, names.indexOf("position")).reduce((a, _, i) => a + sizes[i], 0);
+  const read = (i: number) => names.flatMap((n) => Array.from({ length: geometry.attributes[n].itemSize }, (_, k) => geometry.attributes[n].getComponent(i, k)));
+  const out: number[] = [];
+  const cut = (a: number[], b: number[], c: number[]) => {
+    const length = (p: number[], q: number[]) => Math.hypot(p[start] - q[start], p[start + 1] - q[start + 1], p[start + 2] - q[start + 2]);
+    const [ab, bc, ca] = [length(a, b), length(b, c), length(c, a)];
+    const longest = Math.max(ab, bc, ca);
+    if (longest <= max) return void out.push(...a, ...b, ...c);
+    const middle = (p: number[], q: number[]) => p.map((v, i) => (v + q[i]) / 2);
+    if (longest === ab) {
+      const m = middle(a, b);
+      cut(a, m, c);
+      cut(m, b, c);
+    } else if (longest === bc) {
+      const m = middle(b, c);
+      cut(a, b, m);
+      cut(a, m, c);
+    } else {
+      const m = middle(c, a);
+      cut(a, b, m);
+      cut(m, b, c);
+    }
+  };
+  for (let i = 0; i < geometry.attributes.position.count; i += 3) cut(read(i), read(i + 1), read(i + 2));
+  const g = new THREE.BufferGeometry();
+  const count = out.length / stride;
+  let from = 0;
+  names.forEach((name, k) => {
+    const data = new Float32Array(count * sizes[k]);
+    for (let i = 0; i < count; i++) for (let c = 0; c < sizes[k]; c++) data[i * sizes[k] + c] = out[i * stride + from + c];
+    g.setAttribute(name, new THREE.BufferAttribute(data, sizes[k]));
+    from += sizes[k];
+  });
+  return g;
+}

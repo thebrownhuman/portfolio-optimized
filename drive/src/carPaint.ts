@@ -1,0 +1,122 @@
+// One material for the whole car. Every corner carries its own finish (roughness, metal, lacquer),
+// so paint, glass, rubber and chrome share a draw call. Mud, scratches and bare metal are added
+// on top while driving.
+import * as THREE from "three";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { split, tint } from "./geo";
+import { patch } from "./shaders";
+
+/** roughness, metal, lacquer */
+export const FINISH = {
+  paint: [0.42, 0.12, 1],
+  satin: [0.5, 0, 0.6],
+  glass: [0.06, 0.35, 1],
+  plastic: [0.55, 0, 0.12],
+  rubber: [0.92, 0, 0],
+  chrome: [0.16, 1, 0.3],
+  steel: [0.42, 1, 0],
+  cloth: [0.95, 0, 0],
+} as const;
+
+export type Finish = keyof typeof FINISH;
+
+/** Collects pieces of the car */
+export class Kit {
+  private list: THREE.BufferGeometry[] = [];
+
+  add(geometry: THREE.BufferGeometry, hex: string, finish: Finish, matrix?: THREE.Matrix4, smooth = 0.6) {
+    const g = tint(toCreasedNormals(geometry, smooth), hex, matrix);
+    const n = g.attributes.position.count;
+    const data = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) data.set(FINISH[finish], i * 3);
+    g.setAttribute("finish", new THREE.BufferAttribute(data, 3));
+    this.list.push(g);
+    return this;
+  }
+
+  /** grain: longest edge in metres, for pieces that must be able to bend */
+  build(grain = 0) {
+    const g = mergeGeometries(this.list)!;
+    const done = grain ? split(g, grain) : g;
+    done.setAttribute("wear", new THREE.BufferAttribute(new Float32Array(done.attributes.position.count), 1));
+    return done;
+  }
+}
+
+export class CarPaint {
+  readonly material: THREE.MeshPhysicalMaterial;
+  /** 0 = washed, 1 = after a day in the dunes */
+  private mud = { value: 0 };
+  private wet = { value: 0 };
+
+  constructor() {
+    this.material = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04, roughness: 1, metalness: 1 }), "car", {
+      uniforms: { uMud: this.mud, uWet: this.wet },
+      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear; varying vec2 vGround;\n",
+      vertex: [
+        ["#include <common>", "#include <common>\nattribute vec3 finish; attribute float wear;"],
+        ["#include <begin_vertex>", `#include <begin_vertex>
+          vSpot = position; vFinish = finish; vWear = wear;
+          vGround = (modelMatrix * vec4(position, 1.)).xz;`],
+      ],
+      fragment: [
+        ["#include <common>", "#include <common>\nuniform float uMud, uWet;\nvec3 finishNow;"],
+        ["#include <roughnessmap_fragment>", `
+          finishNow = vFinish;
+          {
+            vec2 q = vSpot.zy + vSpot.x * vec2(.31, .17);
+            vec4 a = texture2D(uNoise, q * .23), b = texture2D(uNoise, q * .9), c = texture2D(uNoise, q * vec2(.5, 3.1));
+            // Scraped: lacquer gone, primer, then bare metal along the scratches
+            float scrape = smoothstep(.62, .95, vWear * (.75 + .5 * b.r) + (c.g - .5) * .55 * step(.02, vWear));
+            float painted = step(.8, vFinish.z);
+            float bare = smoothstep(1.02, 1.25, vWear * .8 + c.r * .6) * scrape * painted;
+            vec3 under = mix(diffuseColor.rgb * .5 + .05, vec3(.17, .155, .15), painted);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(under, vec3(.56, .54, .52), bare), scrape * .92);
+            finishNow = mix(finishNow, vec3(.5, bare, 0.), scrape);
+            // Mud: thrown up from below, thickest behind the wheels
+            float low = smoothstep(.95, -.25, vSpot.y) + .35 * step(.9, vFinish.x);
+            float wheels = max(smoothstep(.95, .3, abs(vSpot.z - 1.05)), smoothstep(.95, .3, abs(vSpot.z + 1.05)));
+            float cover = uMud * low * (.75 + .45 * wheels);
+            float mud = smoothstep(1.02 - cover, 1.14 - cover * .9, a.r * .62 + b.g * .42);
+            float film = clamp(cover * .5 * (.5 + b.r), 0., .55);
+            vec3 earth = mix(vec3(.22, .115, .055), vec3(.42, .245, .125), b.r);
+            diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth, film * .7), earth * (.75 + .4 * b.a), mud);
+            finishNow = mix(mix(finishNow, vec3(.8, 0., .1), film), vec3(.95, 0., 0.), mud);
+            finishNow.x = mix(finishNow.x, finishNow.x * .35, uWet);
+            diffuseColor.rgb *= 1. - uWet * .25 * finishNow.x;
+          }
+          float roughnessFactor = finishNow.x;`],
+        ["#include <metalnessmap_fragment>", "float metalnessFactor = finishNow.y;"],
+        ["#include <lights_physical_fragment>", `#include <lights_physical_fragment>
+          material.clearcoat *= finishNow.z;`],
+        ["#include <lights_fragment_end>", `#include <lights_fragment_end>
+          { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; clearcoatSpecularDirect *= shade; }`],
+      ],
+    });
+  }
+
+  /** What the paint mirrors, and how strongly */
+  reflect(sky: THREE.Texture | null, strength: number) {
+    if (this.material.envMap !== sky) {
+      this.material.envMap = sky;
+      this.material.needsUpdate = true;
+    }
+    this.material.envMapIntensity = strength;
+  }
+
+  /** dirt: metres driven over earth since the last call */
+  drive(dirt: number, inWater: boolean, dt: number) {
+    if (inWater) {
+      this.wet.value = 1;
+      this.mud.value = Math.max(0, this.mud.value - dt * 0.9);
+    } else {
+      this.wet.value = Math.max(0, this.wet.value - dt * 0.06);
+      // Wet cars pick up far more
+      this.mud.value = Math.min(1, this.mud.value + dirt * (0.0016 + 0.004 * this.wet.value));
+    }
+  }
+
+  wash() {
+    this.mud.value = this.wet.value = 0;
+  }
+}

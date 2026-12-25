@@ -38,6 +38,7 @@ export class Vehicle {
   grounded = 0;
   sliding = false;
   private controller: RAPIER.DynamicRayCastVehicleController;
+  private shell: RAPIER.Collider[];
 
   constructor(private world: RAPIER.World, x: number, z: number, heading: number) {
     this.body = world.createRigidBody(
@@ -50,7 +51,7 @@ export class Vehicle {
     );
     const lower = RAPIER.ColliderDesc.roundCuboid(0.68, 0.24, 1.44, 0.08).setTranslation(0, 0.26, 0);
     const cabin = RAPIER.ColliderDesc.roundCuboid(0.56, 0.3, 0.8, 0.08).setTranslation(0, 0.9, -0.4);
-    for (const c of [lower, cabin]) world.createCollider(c.setDensity(0).setFriction(0.3).setRestitution(0.15), this.body);
+    this.shell = [lower, cabin].map((c) => world.createCollider(c.setDensity(0).setFriction(0.3).setRestitution(0.15), this.body));
 
     this.controller = world.createVehicleController(this.body);
     this.controller.indexUpAxis = 1;
@@ -138,6 +139,23 @@ export class Vehicle {
   /** Where a wheel touches the ground, if it does */
   contact(i: number) {
     return this.controller.wheelIsInContact(i) ? this.controller.wheelContactPoint(i) : null;
+  }
+
+  /** Where the bodywork (not the wheels) touches something right now. solid: a thing that cannot move */
+  touches() {
+    const found: { x: number; y: number; z: number; solid: boolean }[] = [];
+    for (const mine of this.shell) {
+      this.world.contactPairsWith(mine, (other) => {
+        const solid = other.parent()?.isFixed() ?? true;
+        this.world.contactPair(mine, other, (m) => {
+          for (let i = 0; i < m.numSolverContacts(); i++) {
+            const p = m.solverContactPoint(i);
+            if (p) found.push({ x: p.x, y: p.y, z: p.z, solid });
+          }
+        });
+      });
+    }
+    return found;
   }
 
   /** Suspension length of a wheel, for drawing it */

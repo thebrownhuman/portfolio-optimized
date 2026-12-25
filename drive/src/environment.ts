@@ -207,6 +207,7 @@ export class Environment {
     this.direction.copy(m.from).multiplyScalar(62);
     shared.uSunDir.value.copy(m.from);
     shared.uSunColor.value.copy(m.sun).multiplyScalar(m.sunI);
+    shared.uAmbient.value.copy(m.ambient).lerp(m.bounce, 0.25).multiplyScalar(m.ambientI);
     shared.uNight.value = this.night = m.lamps;
     shared.uClouds.value = m.clouds;
     this.scene.environment = (m.lamps > 0.5 && this.reflections.night) || this.reflections.day || null;

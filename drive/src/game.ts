@@ -10,8 +10,9 @@ import { Grass } from "./grass";
 import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
 import { LapTimer } from "./lap";
-import { CHECKPOINTS, COFFEES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, COFFEES, DUNES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
 import { Particles } from "./particles";
+import { Props } from "./props";
 import { loadReflection } from "./reflection";
 import { shared } from "./shaders";
 import { Tracks } from "./tracks";
@@ -99,7 +100,16 @@ export async function startGame(ui: UI) {
   ui.bindTouch(input, { horn: () => act("horn"), reset: () => act("respawn") }, () => 0.2);
   ui.coffees(0, COFFEES.length);
 
-  function travel(x: number, z: number, heading: number) {
+  /** Puts every bolt back. Returns false when nothing was broken */
+  function repair() {
+    world.props.remove("debris");
+    for (const mesh of debris.splice(0)) scene.remove(mesh);
+    car.paint.wash();
+    return car.repair();
+  }
+
+  function travel(x: number, z: number, heading: number, fix = true) {
+    if (fix) repair();
     vehicle.place(x, z, heading);
     prevP.copy(vehicle.body.translation());
     prevQ.copy(vehicle.body.rotation());
@@ -144,7 +154,11 @@ export async function startGame(ui: UI) {
   function act(action: Action) {
     if (action === "enter") ui.runAction();
     else if (action === "horn") sounds.horn();
-    else if (action === "respawn") respawn();
+    else if (action === "respawn") {
+      const broken = car.damage > 0.1;
+      respawn();
+      if (broken) ui.toast("Good as new");
+    }
     else if (action === "map") ui.open("map");
     else if (action === "night") environment.toggle();
     else {
@@ -156,6 +170,85 @@ export async function startGame(ui: UI) {
   environment.onNight = (night) => ui.pressed("night", night);
   ui.onClick("night", () => act("night"));
   ui.onClick("sound", () => act("sound"));
+
+  // ---- crashes
+
+  const debris: THREE.Object3D[] = [];
+  const push = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  const local = new THREE.Vector3();
+  const localPush = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  let sinceCrash = 1;
+  let sinceDrag = 0;
+  let warned = false;
+  type Touches = ReturnType<Vehicle["touches"]>;
+
+  /** From the world into the car's own space */
+  function inside(point: THREE.Vector3) {
+    turn.copy(vehicle.body.rotation()).invert();
+    return local.copy(point).sub(vehicle.body.translation() as THREE.Vector3).applyQuaternion(turn);
+  }
+
+  function smash(touches: Touches, jolt: number) {
+    const strength = Math.min(1, (jolt - 2) / 10);
+    spot.set(0, 0, 0);
+    for (const t of touches) spot.add(t as unknown as THREE.Vector3);
+    spot.divideScalar(touches.length);
+    inside(spot);
+    localPush.copy(push).applyQuaternion(turn);
+    const broken = car.crash(local, localPush, strength);
+    const fresh = sinceCrash > 0.15;
+    sinceCrash = 0;
+    if (fresh) sounds.crash(strength, broken.length > 0);
+    rig.bump(0.05 + strength * 0.35);
+    const out = localPush.copy(push).normalize();
+    if (strength > 0.12) particles.sparks(spot.x, spot.y, spot.z, out, Math.round(8 + strength * 42));
+    particles.splinters(spot.x, spot.y, spot.z, out, Math.round(strength * 16), ["#f2b31c", "#17131c", "#f2b31c", "#b9b4ae"]);
+    if (strength > 0.25) for (let i = 0; i < 6; i++) particles.dust(spot.x, spot.y, spot.z, "#cdb8a4", 1.1);
+    for (const at of broken) {
+      const where = at.clone().applyQuaternion(vehicle.body.rotation() as THREE.Quaternion).add(vehicle.body.translation() as THREE.Vector3);
+      particles.splinters(where.x, where.y, where.z, out, 14, ["#eef6fa", "#cfe3ea"]);
+    }
+    for (const part of car.shaken(local, strength)) {
+      part.on = part.mesh.visible = false;
+      const mesh = part.mesh.clone();
+      const place = part.home.clone().applyQuaternion(vehicle.body.rotation() as THREE.Quaternion).add(vehicle.body.translation() as THREE.Vector3);
+      const { x, y, z } = part.half;
+      const prop = world.props.add("debris", "metal", RAPIER.ColliderDesc.cuboid(x, y, z), part.mass, place, 0, Props.mesh(mesh));
+      prop.body.setRotation(vehicle.body.rotation(), true);
+      prop.prevQ.copy(vehicle.body.rotation());
+      // It keeps the speed the car had before the hit
+      const throwOut = () => (Math.random() - 0.5) * (2 + strength * 5);
+      prop.body.setLinvel({ x: prevV.x * 0.8 + throwOut(), y: 2 + strength * 4 * Math.random(), z: prevV.z * 0.8 + throwOut() }, true);
+      prop.body.setAngvel({ x: throwOut() * 1.6, y: throwOut() * 1.6, z: throwOut() * 1.6 }, true);
+      mesh.visible = true;
+      debris.push(mesh);
+      scene.add(mesh);
+    }
+    if (car.damage > 0.45 && !warned && playing) {
+      warned = true;
+      ui.toast("Press R for a new one", 4500);
+    }
+  }
+
+  /** Bodywork sliding along something hard: sparks, noise, scratches */
+  function drag(touches: Touches, speed: number) {
+    sinceCrash += STEP;
+    sinceDrag += STEP;
+    const hard = speed < 2.5 ? [] : touches.filter((t) => t.solid && !DUNES.some(([x, z, r]) => Math.hypot(x - t.x, z - t.z) < r + 0.5));
+    sounds.scrape(hard.length ? Math.min(1, speed / 12) : 0);
+    if (!hard.length) return;
+    const t = hard[Math.floor(Math.random() * hard.length)];
+    push.set(prevV.x, 0, prevV.z).multiplyScalar(-0.03);
+    if (Math.random() < speed / 14) particles.sparks(t.x, t.y, t.z, push, 3);
+    if (sinceDrag > 0.2) {
+      sinceDrag = 0;
+      inside(spot.set(t.x, t.y, t.z));
+      localPush.set(-local.x, 0, -local.z);
+      car.crash(local, localPush, 0.02);
+    }
+  }
 
   // ---- one physics step
 
@@ -174,12 +267,16 @@ export async function startGame(ui: UI) {
       const prop = world.props.byCollider.get(e.collider1()) ?? world.props.byCollider.get(e.collider2());
       if (prop) sounds.hit(prop.sound, Math.min(1, e.totalForceMagnitude() / (prop.body.mass() * 2500)));
     });
-    // Sudden change of speed: the car hit something solid, or landed
-    const jolt = Math.hypot(v.x - prevV.x, v.y - prevV.y, v.z - prevV.z);
-    if (jolt > 2.6) {
+    // Sudden change of speed: the car hit something, or landed
+    push.set(v.x - prevV.x, v.y - prevV.y, v.z - prevV.z);
+    const jolt = push.length();
+    const touches = vehicle.touches();
+    if (touches.length && jolt > 2.4) smash(touches, jolt);
+    else if (jolt > 2.6) {
       sounds.hit("thud", Math.min(1, jolt / 12));
       rig.bump(jolt * 0.018);
     }
+    drag(touches, Math.hypot(v.x, v.z));
     prevV.set(v.x, v.y, v.z);
 
     if (vehicle.grounded === 0) airborne += STEP;
@@ -205,7 +302,7 @@ export async function startGame(ui: UI) {
     }
     // On its side or roof and not moving: help it up
     tipped = vehicle.upright() < 0.45 && Math.hypot(v.x, v.z) < 1.5 ? tipped + STEP : 0;
-    if (tipped > 1.4) travel(p.x, p.z, vehicle.heading());
+    if (tipped > 1.4) travel(p.x, p.z, vehicle.heading(), false);
 
     if (!playing) return wish;
     // Parked at the start line, or dropped there by the map: the clock waits until the car moves
@@ -270,9 +367,35 @@ export async function startGame(ui: UI) {
       const side = Math.random() < 0.5 ? 0.78 : -0.78;
       particles.dust(
         carPosition.x + Math.cos(h) * side - Math.sin(h) * 1.2, carPosition.y - RIDE_HEIGHT + 0.12, carPosition.z - Math.sin(h) * side - Math.cos(h) * 1.2,
-        offRoad ? "#f3bd8b" : "#bca7bd"
+        offRoad ? "#d9a47a" : "#a79bab"
       );
     }
+  }
+
+  let smokeDue = 0;
+  function fumes(dt: number) {
+    if (car.damage < 0.4) return;
+    smokeDue += dt * (6 + car.damage * 16);
+    while (smokeDue > 1) {
+      smokeDue--;
+      spot.set(0, 0.72, 1.05).applyQuaternion(car.group.quaternion).add(carPosition);
+      particles.smoke(spot.x, spot.y, spot.z, (car.damage - 0.4) / 0.6);
+    }
+  }
+
+  /** Mud, spray and washing */
+  function weather(dt: number) {
+    const v = vehicle.body.linvel();
+    const speed = Math.hypot(v.x, v.z);
+    let wading = false;
+    for (let i = 0; i < 4; i++) {
+      const c = vehicle.contact(i);
+      if (!c || c.y > -0.78) continue;
+      wading = true;
+      if (Math.random() < speed * dt * 9) particles.spray(c.x, -0.7, c.z, v.x, v.z, 0.4 + speed * 0.07);
+    }
+    car.paint.drive(vehicle.grounded && !onRoad(carPosition.x, carPosition.z) ? speed * dt : 0, wading, dt);
+    car.paint.reflect(scene.environment, scene.environmentIntensity * 1.9);
   }
 
   // ---- loop
@@ -304,6 +427,8 @@ export async function startGame(ui: UI) {
     if (playing) ui.lap(lap.running ? lap.time : null);
     car.update(vehicle, wish.brake || (wish.throttle < 0 && vehicle.speed > 0.5), dt);
     trail(dt, wish.boost);
+    fumes(dt);
+    weather(dt);
     particles.update(dt);
     world.update(time, active?.id ?? null);
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
@@ -368,7 +493,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, grass, travel, environment, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
     });
   }
 }

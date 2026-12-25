@@ -38,12 +38,14 @@ export const shared = {
   uNight: { value: 0 },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunColor: { value: new THREE.Color() },
+  /** Light in the shade, for things three does not light */
+  uAmbient: { value: new THREE.Color() },
 };
 
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks;
 uniform float uTime, uClouds, uNight;
-uniform vec3 uCar, uSunDir, uSunColor;
+uniform vec3 uCar, uSunDir, uSunColor, uAmbient;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};

@@ -56,19 +56,17 @@ export class Grass {
           vec2 toEye = normalize(cameraPosition.xz - root);
           float turn = (r3 - .5) * 1.9;
           vec2 side = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * vec2(-toEye.y, toEye.x);
-          float flower = step(.988, r2) * step(.35, density);
           float corner = position.z;
           vec3 transformed = vec3(root.x, 0., root.y);
-          if (corner < 1.5) transformed.xz += side * (corner - .5) * (.055 + .035 * r1 + flower * .05) * grown;
+          if (corner < 1.5) transformed.xz += side * (corner - .5) * (.045 + .035 * r1) * grown;
           else {
             vec2 lean = (vec2(r1, r3) - .5) * .55 + windAt(root) * .75;
             lean += near > .01 ? away / near * pushed * 1.3 : vec2(0.);
             transformed.xz += lean * height;
-            transformed.y = height * (1.05 - .35 * dot(lean, lean)) * (1. + flower * .25);
+            transformed.y = height * (1.05 - .35 * dot(lean, lean));
           }
           vec3 tint = meadow(root) * (.8 + .5 * r3);
-          vec3 bloom = r1 < .4 ? vec3(.95, .85, .75) : (r1 < .7 ? vec3(.95, .55, .06) : vec3(.85, .16, .35));
-          vBlade = corner < 1.5 ? tint * .42 : mix(tint * 1.55, bloom, flower);
+          vBlade = corner < 1.5 ? tint * .42 : tint * 1.55;
           vBlade *= 1. - .3 * marks.r;`],
       ],
       fragment: [

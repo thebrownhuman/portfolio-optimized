@@ -5,7 +5,7 @@ export class Sounds {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
-  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode } | null = null;
+  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode } | null = null;
   private lastHit = 0;
   muted: boolean;
 
@@ -58,7 +58,7 @@ export class Sounds {
       src.start();
       return g;
     };
-    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass") };
+    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass") };
   }
 
   setMuted(muted: boolean) {
@@ -105,9 +105,9 @@ export class Sounds {
     o.stop(t + length + 0.02);
   }
 
-  private burst(frequency: number, q: number, length: number, volume: number, type: BiquadFilterType = "bandpass") {
+  private burst(frequency: number, q: number, length: number, volume: number, type: BiquadFilterType = "bandpass", delay = 0) {
     if (!this.ctx) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     const f = this.ctx.createBiquadFilter();
@@ -139,10 +139,37 @@ export class Sounds {
     } else if (sound === "plastic") {
       this.tone("sine", 260 * k, 120, 0.13, v * 0.8);
       this.burst(700 * k, 2, 0.07, v * 0.5);
+    } else if (sound === "metal") {
+      for (const f of [740, 1630, 2890]) this.tone("triangle", f * k, f * k * 0.98, 0.22, v * 0.22);
+      this.burst(2400 * k, 1.5, 0.07, v * 0.7);
     } else {
       this.tone("sine", 110 * k, 45, 0.25, v);
       this.burst(220, 1, 0.14, v * 0.7, "lowpass");
     }
+  }
+
+  /** Car against something solid: thump, crumpling panels, ringing metal. strength 0 to 1 */
+  crash(strength: number, glass: boolean) {
+    const v = 0.25 + strength * 0.65;
+    this.tone("sine", 120, 32, 0.38, v);
+    this.burst(260, 0.7, 0.24, v, "lowpass");
+    const folds = 3 + Math.round(strength * 7);
+    for (let i = 0; i < folds; i++) {
+      const late = (i / folds) ** 1.4 * (0.1 + strength * 0.22);
+      this.burst(900 + Math.random() * 2300, 1.4 + Math.random() * 3, 0.05 + Math.random() * 0.09, v * (0.75 - late * 1.5), "bandpass", late);
+    }
+    // Struck sheet metal: partials that do not form a chord
+    const base = 210 + Math.random() * 90;
+    [1, 2.76, 5.4, 8.93].forEach((r, i) => this.tone("triangle", base * r, base * r * 0.985, 0.5 / (i + 1), v * 0.17));
+    if (glass) for (let i = 0; i < 16; i++) {
+      const f = 2600 + Math.random() * 5200;
+      this.tone("sine", f, f * 0.99, 0.05 + Math.random() * 0.12, 0.07 * Math.random() + 0.02, 0.03 + Math.random() ** 2 * 0.7);
+    }
+  }
+
+  /** Bodywork dragging along something, 0 to 1 */
+  scrape(level: number) {
+    if (this.ctx) this.engine?.scrape.gain.setTargetAtTime(level * 0.16, this.ctx.currentTime, 0.04);
   }
 
   horn() {
