@@ -144,7 +144,7 @@ export class Environment {
   private half = SHADOW_HALF;
   private above = 0;
   private direction = new THREE.Vector3();
-  private water: THREE.Mesh;
+  readonly water: THREE.Mesh;
   private light = {
     uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
     uBow: { value: 0 },

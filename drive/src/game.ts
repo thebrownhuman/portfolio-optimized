@@ -7,6 +7,7 @@ import { CarModel, silhouette } from "./carModel";
 import { checkup } from "./checkup";
 import { links, projectUrl, projects } from "./content";
 import { Environment } from "./environment";
+import { FOOT } from "./flow";
 import { Grass } from "./grass";
 import { Ground } from "./ground";
 import { Input, type Action } from "./input";
@@ -14,7 +15,7 @@ import { GhostCar, LapTape } from "./ghost";
 import { land } from "./land";
 import { LapTimer } from "./lap";
 import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
-import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SCANNER, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SCANNER, SEA_LEVEL, SPAWN, coast, freshWater, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { PhotoMode } from "./photo";
@@ -604,7 +605,8 @@ export async function startGame(ui: UI) {
   let knocks = 0;
   let dustDue = 0;
   function trail(dt: number, boost: boolean) {
-    if (vehicle.grounded < 2) return;
+    // Nothing dusty about a pond
+    if (vehicle.grounded < 2 || world.brook.at(carPosition.x, carPosition.z)) return;
     const v = Math.abs(vehicle.speed);
     const white = shared.uCover.value > 0.5;
     const offRoad = white || !onRoad(carPosition.x, carPosition.z);
@@ -642,6 +644,11 @@ export async function startGame(ui: UI) {
       if (!c) continue;
       // Wet road: tyres throw up a little water
       if (shared.uWet.value > 0.4 && c.y > -0.3 && c.y < 0.1 && Math.random() < (speed - 4) * dt * 1.4 * shared.uWet.value) particles.spray(c.x, c.y + 0.05, c.z, v.x, v.z, 0.12 + speed * 0.02);
+      const pool = c.y > -0.3 ? world.brook.at(c.x, c.z) : null;
+      if (pool && c.y < pool.level - 0.06) {
+        wading = true;
+        if (Math.random() < speed * dt * 9) particles.spray(c.x, pool.level, c.z, v.x, v.z, 0.3 + speed * 0.06);
+      }
       if (c.y > -0.78) continue;
       wading = true;
       if (Math.random() < speed * dt * 9) particles.spray(c.x, -0.7, c.z, v.x, v.z, 0.4 + speed * 0.07);
@@ -731,6 +738,10 @@ export async function startGame(ui: UI) {
     const thaw = snow.update(environment.snow, environment.night, dt);
     rain.update(environment.rain, thaw, dt);
     sounds.rain(environment.rain);
+    sounds.fresh(
+      Math.max(0, 1 - Math.hypot(FOOT.x - carPosition.x, FOOT.z - carPosition.z) / 24),
+      Math.max(0, 1 - freshWater(carPosition.x, carPosition.z)[0] / 9),
+    );
     sounds.around(
       THREE.MathUtils.smoothstep(coast(carPosition.x, carPosition.z), -26, -2),
       Math.max(0, 1 - Math.hypot(FIRE.x - carPosition.x, FIRE.z - carPosition.z) / 13),
@@ -751,9 +762,14 @@ export async function startGame(ui: UI) {
     draw();
   }
 
+  const unmirrored: THREE.Object3D[] = [];
+
   function draw() {
     renderer.info.reset();
-    const { post: polish, soft } = LEVELS[pace.level];
+    const { post: polish, soft, mirror } = LEVELS[pace.level];
+    const eye = photo.open ? photo.camera : rig.camera;
+    if (mirror && map.above < 0.5) world.brook.mirror.render(renderer, scene, eye, unmirrored);
+    else world.brook.mirror.uniforms.uMirrored.value = 0;
     if (photo.open) return post.render(scene, photo.camera, environment.mood, 0, 0, time, photo.lens);
     if (polish) post.render(scene, rig.camera, environment.mood, soft * (1 - map.above), map.above, time);
     else renderer.render(scene, rig.camera);
@@ -782,6 +798,8 @@ export async function startGame(ui: UI) {
   world.addHills(terrain.shape);
   const ground = new Ground(terrain.shape);
   scene.add(ground.group);
+  // The pond is too small to show these
+  unmirrored.push(ground.group, grass.mesh, rain.group, snow.mesh, storm.mesh, environment.water);
 
   // Compile shaders and upload everything before the start button lights up
   await post.compile(scene, rig.camera);

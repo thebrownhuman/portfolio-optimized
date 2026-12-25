@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { jobs, links, person, projects, skills } from "./content";
 import { buildButterflies, buildGusts, buildLeaves, buildMotes, buildShafts, type Crown } from "./air";
+import { Brook } from "./brook";
 import { Coast } from "./coast";
 import { Crabs } from "./crabs";
 import { Details } from "./details";
@@ -25,6 +26,7 @@ import { GRID, type Land } from "./terrain";
 import { C } from "./palette";
 import { Props } from "./props";
 import { surface, wornPaint } from "./shaders";
+import { buildWaterfall } from "./waterfall";
 import { canvasTexture, decal, drawIcon, letter, panel, setSignGlow, signText, write } from "./text";
 
 const LINK_COLORS: Record<string, string> = { email: C.coral, github: "#2b2f3a", linkedin: "#0a66c2", x: "#16141a", instagram: "#d6336c" };
@@ -52,6 +54,7 @@ export class World {
   private details: Details;
   private coast: Coast;
   private crabs: Crabs;
+  readonly brook: Brook;
   readonly scanner: Scanner;
   readonly globe: SnowGlobe;
   readonly life: Life;
@@ -102,6 +105,8 @@ export class World {
       fixed: this.fixed.bind(this), instanced: this.instanced.bind(this),
     };
     plantGreenery(site, this.foliage, this.crowns);
+    buildWaterfall(site, this.foliage);
+    this.brook = new Brook(site);
     this.details = new Details(site);
     this.coast = new Coast(site);
     this.crabs = new Crabs(site);
@@ -669,6 +674,7 @@ export class World {
   update(time: number, dt: number, activePad: string | null, car: THREE.Vector3, v: { x: number; z: number }, camera: THREE.Camera, splash: (x: number, z: number, power: number) => void, dig: (x: number, y: number, z: number) => void) {
     this.details.update(time, dt, activePad);
     this.coast.update(time, dt, car, camera, splash);
+    this.brook.update(time, dt, car, Math.hypot(v.x, v.z));
     this.crabs.update(dt, car, Math.hypot(v.x, v.z), dig);
     this.life.update(time, dt, car, v.x, v.z);
     this.globe.update(dt);

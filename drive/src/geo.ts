@@ -217,12 +217,27 @@ export function alongRoundRect(s: RoundRect, distance: number) {
 }
 
 /** Boulder: a ball pushed in by random planes, with sun-bleached top and earthy foot */
+/** A block broken out of layered stone: flat top and bottom, steep sides, sharper edges than a boulder */
+export function crag(random: () => number, hex: string, matrix: THREE.Matrix4) {
+  const sides = Array.from({ length: 7 }, (_, i) => {
+    const a = ((i + random() * 0.7) / 7) * Math.PI * 2;
+    return { n: new THREE.Vector3(Math.cos(a), (random() - 0.4) * 0.5, Math.sin(a)).normalize(), d: 0.5 + random() * 0.22 };
+  });
+  const flat = [1, -1].map((y) => ({ n: new THREE.Vector3((random() - 0.5) * 0.35, y, (random() - 0.5) * 0.35).normalize(), d: 0.44 + random() * 0.1 }));
+  const chips = Array.from({ length: 3 }, () => ({ n: new THREE.Vector3(random() * 2 - 1, random(), random() * 2 - 1).normalize(), d: 0.62 + random() * 0.12 }));
+  return cut(new THREE.IcosahedronGeometry(1, 7), [...sides, ...flat, ...chips], hex, matrix);
+}
+
 export function rock(random: () => number, hex: string, matrix: THREE.Matrix4) {
-  const g = new THREE.IcosahedronGeometry(1, 3);
   const cuts = Array.from({ length: 11 }, () => {
     const n = new THREE.Vector3(random() * 2 - 1, random() * 1.6 - 0.5, random() * 2 - 1).normalize();
     return { n, d: 0.62 + random() * 0.3 };
   });
+  return cut(new THREE.IcosahedronGeometry(1, 3), cuts, hex, matrix);
+}
+
+/** Pushes everything outside the planes back onto them */
+function cut(g: THREE.BufferGeometry, cuts: { n: THREE.Vector3; d: number }[], hex: string, matrix: THREE.Matrix4) {
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {

@@ -289,7 +289,11 @@ export const KEEP_FREE: [number, number, number][] = [
 export const POND = { x: -28.4, z: -21.8, hx: 5.4, hz: 2.7, level: 0.42 };
 /** Brook from the pond to a culvert under the road: [x, z, half width, water level] */
 export const BROOK: [number, number, number, number][] = [
-  [-24.4, -20.6, 1.2, POND.level], [-20.6, -17.6, 0.8, 0.36], [-16.2, -16.2, 0.75, 0.29], [-11.6, -16.4, 0.7, 0.22], [-7.4, -14.8, 0.7, 0.15], [-4.4, -14.2, 0.55, 0.1],
+  [-24.4, -20.6, 1.2, POND.level], [-20.6, -18.2, 0.8, 0.36], [-16.2, -17.3, 0.75, 0.29], [-11.6, -17.1, 0.7, 0.22], [-7.4, -14.8, 0.7, 0.15], [-4.4, -14.2, 0.55, 0.1],
+];
+/** Stones the brook runs around: [x, z, radius] */
+export const STONES: [number, number, number][] = [
+  [-22.4, -19.5, 0.36], [-18.4, -17.45, 0.34], [-14, -17.5, 0.3], [-9.6, -15.7, 0.32], [-30.9, -24.2, 0.5], [-26.7, -24.1, 0.45],
 ];
 /** Rock face the water falls from: it looks south */
 export const FALLS = { x: -28.8, z: -25.6, top: 3.3, half: 1.15 };
