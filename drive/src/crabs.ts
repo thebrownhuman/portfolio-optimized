@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import type { Site } from "./details";
 import { Batch, at, blob, rod } from "./geo";
-import { coast, groundHeight } from "./layout";
+import { coast, groundHeight, inlandWater, outerCoast } from "./layout";
 import { seeded } from "./noise";
 
 interface Spot { x: number; z: number }
@@ -30,8 +30,9 @@ export const CRAB_HOMES: [number, number][] = (() => {
       const a = angle + (r() - 0.5) * 0.07;
       const away = -2.5 - r() * 3;
       let d = 30;
-      while (coast(Math.cos(a) * d, Math.sin(a) * d) < away) d += 0.25;
-      homes.push([Math.cos(a) * d, Math.sin(a) * d]);
+      while (outerCoast(Math.cos(a) * d, Math.sin(a) * d) < away) d += 0.25;
+      // Not where the river comes out
+      if (inlandWater(Math.cos(a) * d, Math.sin(a) * d)[0] <= -20) homes.push([Math.cos(a) * d, Math.sin(a) * d]);
     }
   }
   return homes;

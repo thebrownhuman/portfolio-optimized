@@ -2,7 +2,8 @@
 // and bits of pollen in the sun. All of it moves in the vertex shader.
 import * as THREE from "three";
 import { seeded } from "./noise";
-import { CLOUD_LIGHT, HEAD, patch, shared } from "./shaders";
+import { BEAMS } from "./rays";
+import { CLOUD_LIGHT, HEAD, THIN, patch, shared } from "./shaders";
 
 export interface Crown { x: number; y: number; z: number; size: number; colors: string[] }
 
@@ -33,13 +34,14 @@ export function buildLeaves(crowns: Crown[], perTree: number) {
         vec3 spot = from.xyz;
         vec2 blow = windAt(from.xz);
         spot.xz += (blow * 4.5 + vec2(sin(t * 21. + seed.y * 6.), cos(t * 17. + seed.z * 6.)) * .55) * fall * step(0., seed.w - 1e-5);
-        spot.y = mix(from.y, .045 + seed.y * .03, fall);
+        float land = landAt(spot.xz).x;
+        spot.y = mix(from.y, land + .045 + seed.y * .03, fall);
         vec3 turn = vec3(seed.y * 1.2 - .6, seed.x * 40., seed.z * .8 - .4);
         turn += (1. - fall) * vec3(uTime * (1.4 + seed.y * 2.), uTime * (seed.z * 3. - 1.5), sin(uTime * 2.3 + seed.x * 9.) * .9);
         // The car's draught
         vec2 off = spot.xz - uCar.xz;
         float near = length(off);
-        float draught = smoothstep(2.7, .9, near) * step(uCar.y, 2.) * step(.99, fall);
+        float draught = smoothstep(2.7, .9, near) * step(uCar.y - land, 2.) * step(.99, fall);
         spot.xz += off / max(near, .05) * draught * (1.1 + seed.y);
         spot.y += draught * (.35 + seed.z * .9);
         turn += draught * vec3(6. * seed.y, 5. * seed.z, 4.);
@@ -54,7 +56,7 @@ export function buildLeaves(crowns: Crown[], perTree: number) {
     ],
     fragment: [
       ["#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nif (normal.y < 0.) normal = -normal;\nvec3 nonPerturbedNormal = normal;"],
-      CLOUD_LIGHT,
+      THIN(0.8), CLOUD_LIGHT,
     ],
   }), count);
   crowns.forEach((c, k) => {
@@ -183,7 +185,7 @@ export function buildGusts(count: number) {
   return mesh;
 }
 
-/** Fireflies by night, pollen by day, in a box that follows the camera */
+/** Dust and pollen that light up in the sunbeams, and at night fireflies among them, in a box that follows the car */
 export function buildMotes(count: number) {
   const r = seeded(21);
   const g = new THREE.InstancedBufferGeometry();
@@ -192,23 +194,27 @@ export function buildMotes(count: number) {
   g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, r), 4));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: shared, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: HEAD + /* glsl */ `
+    vertexShader: HEAD + BEAMS + /* glsl */ `
       attribute vec4 seed;
       varying vec2 vUv; varying vec3 vGlow;
       void main() {
         vUv = position.xy;
+        // Two in five are fireflies
+        float fly = uNight * step(fract(seed.x * 91.7), .4);
         const vec2 box = vec2(56., 44.);
         vec2 middle = uCar.xz;
         vec2 cell = seed.xy * box + vec2(sin(uTime * .31 + seed.z * 40.), cos(uTime * .27 + seed.w * 40.)) * 2.2 + uTime * vec2(.35, .12) * (1. - uNight);
         vec2 at = cell + box * floor((middle - cell) / box + .5);
         float green = texture2D(uField, areaUv(at)).r;
-        float y = mix(.5 + seed.z * 4.5, .35 + seed.z * 1.7, uNight) + sin(uTime * .9 + seed.w * 30.) * .3;
+        float y = mix(.4 + seed.z * 5., .35 + seed.z * 1.7, fly) + sin(uTime * .9 + seed.w * 30.) * .3 + landAt(at).x;
         vec2 rim = abs(at - middle) / box;
         float show = smoothstep(.5, .4, max(rim.x, rim.y));
         float blink = pow(.5 + .5 * sin(uTime * (1.1 + seed.w * 1.4) + seed.x * 60.), 3.);
-        vGlow = mix(vec3(1., .82, .5) * .07 * cloudShade(at), vec3(3.4, 3.1, .55) * (1. - max(max(uRain, uSnow), uCover) * .9) * blink * (.25 + green), uNight) * show;
+        vec3 spot = vec3(at.x, y, at.y);
+        vec3 dust = uSunColor * (.018 + .42 * haze(spot) * beams(spot)) * cloudShade(at) * (1. - uRain) + lampLight(at) * .5;
+        vGlow = mix(dust * (.4 + .6 * sin(uTime * (.7 + seed.w) + seed.z * 50.)), vec3(3.4, 3.1, .55) * (1. - max(max(uRain, uSnow), uCover) * .9) * blink * (.25 + green), fly) * show;
         vec4 p = viewMatrix * vec4(at.x, y, at.y, 1.);
-        p.xy += position.xy * mix(.022, .085, uNight) * (.7 + seed.w * .6);
+        p.xy += position.xy * mix(.024, .085, fly) * (.7 + seed.w * .6);
         gl_Position = projectionMatrix * p;
       }`,
     fragmentShader: HEAD + /* glsl */ `
@@ -254,7 +260,7 @@ export function buildButterflies(count: number) {
         vec2 way = normalize(next - at + 1e-4), side = vec2(way.y, -way.x);
         float size = .25 * (.8 + seed.w * .5) * show;
         vec3 p = vec3(position.x * cos(flap), abs(position.x) * sin(flap), position.z) * size;
-        vec3 world = vec3(at.x, .9 + seed.z * 1.1 + sin(t * 2.3) * .3 + abs(flap) * -.05, at.y) + vec3(side.x, 0., side.y) * p.x + vec3(0., 1., 0.) * p.y + vec3(way.x, 0., way.y) * p.z;
+        vec3 world = vec3(at.x, landAt(at).x + .9 + seed.z * 1.1 + sin(t * 2.3) * .3 + abs(flap) * -.05, at.y) + vec3(side.x, 0., side.y) * p.x + vec3(0., 1., 0.) * p.y + vec3(way.x, 0., way.y) * p.z;
         vWing = vec2(abs(position.x), position.z);
         vTint = seed.x < .3 ? vec3(.95, .33, .04) : seed.x < .55 ? vec3(.98, .72, .10) : seed.x < .8 ? vec3(.93, .90, .84) : vec3(.12, .42, .85);
         vGlow = uSunColor * .3 * cloudShade(at) + .35;

@@ -26,7 +26,7 @@ export class HeadBeams {
       void main() {
         // Thick in the middle, nothing at the rim, and gone before it cuts into the ground
         float body = pow(abs(dot(normalize(vN), normalize(vView))), 2.2);
-        float fade = pow(1. - vFar, 2.4) * smoothstep(0., .03, vFar) * smoothstep(-.05, .75, vAt.y);
+        float fade = pow(max(1. - vFar, 0.), 2.4) * smoothstep(0., .03, vFar) * smoothstep(-.05, .75, vAt.y);
         float drift = texture2D(uNoise, vAt.xz * .06 + vec2(uTime * .012, vAt.y * .11 - uTime * .006)).r;
         float grain = texture2D(uNoise, vAt.xz * .31 + vec2(vAt.y * .4 + uTime * .03, -uTime * .02)).r;
         float thick = .24 + .3 * uRain + .2 * uSnow;

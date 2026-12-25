@@ -1,7 +1,8 @@
 // Light of all the small lamps on the island, painted into one picture seen from above.
 // Every material reads it, so forty lanterns cost the same as one.
 import * as THREE from "three";
-import { halves, shared } from "./shaders";
+import { halves } from "./noise";
+import { shared } from "./shaders";
 import { AREA } from "./terrain";
 
 export interface Lamp { x: number; z: number; reach: number; color: string; power: number }

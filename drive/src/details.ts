@@ -4,7 +4,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { Batch, at, blob, box, cyl, loft, rod } from "./geo";
-import { BENCHES, BUOYS, CRATES, groundHeight, LANTERNS, LEGACY, PIER, places } from "./layout";
+import { BENCHES, BRIDGES, BUOYS, CRATES, groundHeight, LANTERNS, LEGACY, PIER, places } from "./layout";
 import type { Lamp } from "./lamps";
 import { C } from "./palette";
 import { Props } from "./props";
@@ -49,7 +49,12 @@ export class Details {
     const glass = new Batch();
     const spots: [number, number, number][] = [
       ...LANTERNS.map(([x, z]): [number, number, number] => [x, groundHeight(x, z), z]),
-      ...[56, 65, 74, 83].map((z, i): [number, number, number] => [PIER.x + (i % 2 ? 1 : -1) * (PIER.half - 0.12), PIER.top, z]),
+      ...[5.5, 14.5, 23.5, 32.5].map((d, i): [number, number, number] => [PIER.x + (i % 2 ? 1 : -1) * (PIER.half - 0.12), PIER.top, PIER.from + d]),
+      // Where a road goes over the river
+      ...BRIDGES.filter((b) => b.road).flatMap((b) => [-1, 1].map((s): [number, number, number] => {
+        const [x, z] = [b.x + s * (b.half + 0.5), b.z + s * (b.length / 2 + 0.4)];
+        return [x, groundHeight(x, z), z];
+      })),
     ];
     spots.forEach(([x, y, z], i) => {
       const turn = site.random() * 0.5 - 0.25 + (i % 2 ? Math.PI : 0);
@@ -201,7 +206,7 @@ export class Details {
     const boat = new THREE.Mesh(hull.merged()[0], wood);
     boat.castShadow = boat.receiveShadow = true;
     this.boat.add(boat);
-    this.boat.position.set(PIER.x - 4.2, -0.95, 71);
+    this.boat.position.set(PIER.x - 4.2, -0.95, PIER.from + 20.5);
     this.boat.rotation.y = 0.25;
     site.group.add(this.boat);
 
@@ -272,7 +277,7 @@ function gulls() {
   for (const s of [-1, 1]) points.push(0, 0, -0.18, s * 0.75, 0, -0.26, 0, 0, 0.2, s * 0.75, 0, -0.26, s * 0.75, 0, 0.1, 0, 0, 0.2, s * 0.75, 0, -0.26, s * 1.7, 0, 0.16, s * 0.75, 0, 0.1);
   g.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
   const birds: number[] = [];
-  for (const [x, z, r, y] of [[42, 60, 16, 11], [40, 62, 13, 12.5], [47, 58, 19, 13], [-48, 52, 15, 12], [-45, 55, 18, 13.5], [66, -30, 14, 12], [-66, -24, 15, 13], [-62, -28, 12, 11.5]]) birds.push(x, y, z, r);
+  for (const [x, z, r, y] of [[42, 80, 16, 11], [40, 82, 13, 12.5], [47, 78, 19, 13], [-58, 72, 15, 12], [-55, 75, 18, 13.5], [80, -46, 14, 12], [-80, -34, 15, 13], [-76, -38, 12, 11.5], [-64, 29, 11, 10], [8, 30, 13, 12]]) birds.push(x, y, z, r);
   g.setAttribute("path", new THREE.InstancedBufferAttribute(new Float32Array(birds), 4));
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: shared, side: THREE.DoubleSide,

@@ -70,7 +70,7 @@ void main() {
   vec2 cell = vec2(random(seed.xy + n * .37), random(seed.yx + n * .73)) * box;
   vec2 at = cell + box * floor((uCar.xz - cell) / box + .5);
   vec2 q = at + vUv * (.10 + .14 * seed.w);
-  vLight = (uLow * .5 + uAmbient * .3 + lampLight(at) * .7) * step(seed.x, uRain) * step(shore(at), 3.);
+  vLight = (uLow * .5 + uAmbient * .3 + lampLight(at) * .7) * step(seed.x, uRain) * step(shoreAt(at).x, 3.);
   gl_Position = projectionMatrix * viewMatrix * vec4(q.x, .04, q.y, 1.);
 }`;
 

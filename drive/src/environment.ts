@@ -5,6 +5,8 @@ import { HOURS, MOODS, type Mood } from "./moods";
 import { rainAt, rainbowAt } from "./rain";
 import { snowAt } from "./snow";
 import { HEAD, shared } from "./shaders";
+import { shadowBlur } from "./softShadows";
+import { AREA } from "./terrain";
 
 /** Seconds for one whole day */
 const DAY_LENGTH = 420;
@@ -29,7 +31,8 @@ varying vec3 w;
 uniform vec3 uShallow, uDeep, uFoam;
 void main() {
   vec2 p = w.xz;
-  float d = shore(p);
+  vec4 sea = shoreAt(p);
+  float d = sea.x, river = min(1., length(sea.zw));
   float depth = max(0., SLOPE * min(d, 24.) + w.y);
   vec3 view = normalize(cameraPosition - w);
   float away = distance(cameraPosition, w) * (1. - .72 * uAbove);
@@ -37,6 +40,16 @@ void main() {
   vec2 slope = (texture2D(uNoise, p * .031 + uTime * vec2(.010, .006)).rg - .5) * 1.1
              + (texture2D(uNoise, p * .083 - uTime * vec2(.013, .017)).gr - .5) * .8
              + (texture2D(uNoise, p * .27 + uTime * vec2(.03, -.021)).rg - .5) * .35;
+  float churn = 0.;
+  if (river > .01) {
+    // Two copies of the ripples drift downstream in turn, each fading out before it has stretched too far
+    float t = uTime * .2, k = abs(fract(t) * 2. - 1.);
+    vec2 a = p - sea.zw * fract(t) * 6.5, b = p - sea.zw * fract(t + .5) * 6.5 + 17.3;
+    vec4 low = mix(texture2D(uNoise, a * .13), texture2D(uNoise, b * .13), k), high = mix(texture2D(uNoise, a * .37), texture2D(uNoise, b * .37), k);
+    slope = mix(slope, (low.rg - .5) * 1.7 + (high.gr - .5) * 1.1, river);
+    // White water where it runs over the ford and along the banks
+    churn = river * smoothstep(.82, .22, depth) * smoothstep(.53, .68, high.g * .6 + low.b * .4);
+  }
   float calm = 1. - smoothstep(60., 220., away) * .7;
   vec2 rings = away < 70. && uRain > .01 ? rainRings(p) * smoothstep(70., 30., away) * .5 : vec2(0.);
   vec3 n = normalize(vec3(slope.x * .34 * calm + rings.x, 1., slope.y * .34 * calm + rings.y));
@@ -65,9 +78,9 @@ void main() {
   float roll = d + (rag - .5) * 7.;
   float wave = fract(roll * .115 + uTime * .075);
   float line = smoothstep(.0, .025, wave) * smoothstep(.12, .05, wave) * smoothstep(.42, .60, fine + rag * .35)
-             * smoothstep(22., 8., d);
+             * smoothstep(22., 8., d) * (1. - river);
   float lace = smoothstep(.10, .02, abs(texture2D(uNoise, p * .12 + uTime * .008).b - .42)) * smoothstep(1.1, .15, depth) * .35;
-  float foam = clamp(fringe + line * .85 + lace * fine, 0., 1.);
+  float foam = clamp(fringe + line * .85 + lace * fine + churn * .7, 0., 1.);
   col = mix(col, uFoam, foam);
 
   // Sun sparkle
@@ -119,6 +132,7 @@ type ColorKey = { [K in keyof Mood]: Mood[K] extends THREE.Color ? K : never }[k
 export class Environment {
   readonly sun = new THREE.DirectionalLight();
   readonly hemi = new THREE.HemisphereLight();
+  private soft = true;
   /** Current mix of the moods around the current hour */
   readonly mood: Mood = { ...MOODS.day };
   /** 0 = day, 1 = night: how much lamps should shine */
@@ -141,7 +155,7 @@ export class Environment {
   private half = SHADOW_HALF;
   private above = 0;
   private direction = new THREE.Vector3();
-  private water: THREE.Mesh;
+  readonly water: THREE.Mesh;
   private light = {
     uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
     uBow: { value: 0 },
@@ -160,7 +174,7 @@ export class Environment {
     cam.far = 130;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;
-    sun.shadow.radius = 2.2;
+    sun.shadow.radius = shadowBlur(cam, true);
     scene.add(sun, sun.target, this.hemi);
 
     const uniforms = { ...shared, ...this.light };
@@ -191,8 +205,10 @@ export class Environment {
     return this.wasNight;
   }
 
-  setShadowSize(size: number) {
+  setShadows(size: number, soft: boolean) {
     const { shadow } = this.sun;
+    this.soft = soft;
+    shadow.radius = shadowBlur(shadow.camera, soft);
     if (shadow.mapSize.x === size) return;
     shadow.mapSize.setScalar(size);
     shadow.map?.dispose();
@@ -210,6 +226,32 @@ export class Environment {
     cam.right = cam.top = half;
     cam.far = 130 + above * 150;
     cam.updateProjectionMatrix();
+    this.sun.shadow.radius = shadowBlur(cam, this.soft);
+    this.apply();
+  }
+
+  /** Photographs the colours of the low things on the island from above, without any light or shade.
+   *  Sunlight that falls there goes on, coloured, to whatever faces it (groundBounce in shaders.ts) */
+  bakeBounce(renderer: THREE.WebGLRenderer) {
+    const { scene, sun, hemi, water, fog } = this;
+    const camera = new THREE.OrthographicCamera(-AREA.hx, AREA.hx, AREA.hz, -AREA.hz, 0.1, 8);
+    camera.position.y = 1.3;
+    camera.up.set(0, 0, -1);
+    camera.lookAt(0, 0, 0);
+    const target = new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const { far } = fog;
+    sun.intensity = shared.uNight.value = scene.environmentIntensity = 0;
+    hemi.color.set("#fff");
+    hemi.groundColor.set("#fff");
+    hemi.intensity = Math.PI;
+    fog.far = 1e6;
+    water.visible = false;
+    renderer.setRenderTarget(target);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+    water.visible = true;
+    fog.far = far;
+    shared.uBounce.value = target.texture;
     this.apply();
   }
 
@@ -258,6 +300,7 @@ export class Environment {
       m.ambientI *= 1 + 0.18 * rain;
       m.reflect *= 1 + 0.35 * rain;
       m.clouds *= 1 - 0.6 * rain;
+      m.rays *= 1 - 0.85 * rain;
     }
     if (snow > 0) {
       GREY.copy(SNOW_GREY).lerp(SNOW_NIGHT, m.lamps);
@@ -266,6 +309,7 @@ export class Environment {
       m.deep.lerp(GREY.multiplyScalar(0.5), 0.25 * snow);
       m.sunI *= 1 - (0.45 - 0.25 * m.lamps) * snow;
       m.clouds *= 1 - 0.7 * snow;
+      m.rays *= 1 - 0.7 * snow;
     }
     const cover = shared.uCover.value;
     m.bounce.lerp(SNOW_BOUNCE, 0.7 * cover);
@@ -290,7 +334,8 @@ export class Environment {
     this.sun.color.copy(m.sun);
     this.sun.intensity = m.sunI;
     this.hemi.color.copy(m.ambient);
-    this.hemi.groundColor.copy(m.bounce);
+    // The rest of the light from below is worked out for every spot, from the colours that lie there
+    this.hemi.groundColor.copy(m.bounce).multiplyScalar(0.55);
     this.hemi.intensity = m.ambientI;
     this.direction.copy(m.from).multiplyScalar(62 + (this.half - SHADOW_HALF) * 1.3);
     shared.uSunDir.value.copy(m.from);

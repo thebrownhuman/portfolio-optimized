@@ -5,7 +5,7 @@ export class Sounds {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
-  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode; gale: GainNode; waves: GainNode; hiss: GainNode } | null = null;
+  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode; gale: GainNode; waves: GainNode; hiss: GainNode; fall: GainNode; purl: GainNode } | null = null;
   private crickets: GainNode[] = [];
   /** Seconds until the next bird sings */
   private song = 2;
@@ -61,7 +61,7 @@ export class Sounds {
       src.start();
       return g;
     };
-    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass"), gale: loop(520, "bandpass"), waves: loop(420, "lowpass"), hiss: loop(2600, "bandpass") };
+    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass"), gale: loop(520, "bandpass"), waves: loop(420, "lowpass"), hiss: loop(2600, "bandpass"), fall: loop(900, "lowpass"), purl: loop(2100, "bandpass") };
 
     // Two crickets: a high tone that is chopped into chirps, and the chirps into groups
     this.crickets = [[4350, 17, 0.8, -0.6], [4720, 15, 0.57, 0.55]].map(([pitch, rate, group, side]) => {
@@ -158,6 +158,14 @@ export class Sounds {
   shutter() {
     this.burst(3200, 2, 0.05, 0.3);
     this.burst(2100, 2, 0.07, 0.26, "bandpass", 0.09);
+  }
+
+  /** Roar of the waterfall and babble of the brook, 0 to 1: how close they are */
+  fresh(fall: number, brook: number) {
+    if (!this.engine) return;
+    const t = this.ctx!.currentTime;
+    this.engine.fall.gain.setTargetAtTime(fall * fall * 0.2, t, 0.3);
+    this.engine.purl.gain.setTargetAtTime((fall * fall * 0.03 + brook * brook * 0.022) * (0.75 + 0.25 * Math.sin(t * 5.3) * Math.sin(t * 3.1)), t, 0.12);
   }
 
   /** Howl of the whirlwind, 0 to 1 */

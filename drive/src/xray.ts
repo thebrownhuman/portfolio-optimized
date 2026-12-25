@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { CarModel } from "./carModel";
 import { Kit, type Finish } from "./carPaint";
+import { SUITCASE } from "./carBody";
 import { at, blob, box, cyl, rod } from "./geo";
 
 /** Size of the picture in metres */
@@ -12,6 +13,8 @@ const VIEW = { width: 6, height: 3 };
 const MIDDLE = { y: 0.62, z: -0.08 };
 /** He sits on the right, as everybody does at home */
 const SEAT = -0.32;
+/** The roof is low: everybody sits deep in the car */
+const LOW = 0.12;
 const MUGS = 10;
 
 function machine() {
@@ -37,16 +40,14 @@ function machine() {
   add(rod([0.12, 0.04, 0.2], [0.12, -0.2, 1.0], 0.026, 8), "steel");
   add(rod([-0.24, 0.02, 0.7], [-0.4, -0.04, -0.6], 0.028, 8), "steel");
   add(cyl(0.085, 0.085, 0.42, 14), "steel", at(-0.41, -0.05, -0.85, 0, 1, Math.PI / 2));
-  // Coil springs
-  for (const z of [1.05, -1.05]) for (const s of [-1, 1]) for (let i = 0; i < 6; i++) add(new THREE.TorusGeometry(0.09, 0.012, 6, 16), "steel", at(s * 0.45, -0.17 + i * 0.05, z, 0, 1, Math.PI / 2 + 0.14));
   // Steering
-  add(new THREE.TorusGeometry(0.16, 0.017, 8, 26), "steel", at(SEAT, 0.76, 0.16, 0, 1, -0.5));
-  add(rod([SEAT, 0.76, 0.16], [SEAT + 0.05, 0.4, 0.8], 0.018), "steel");
+  add(new THREE.TorusGeometry(0.16, 0.017, 8, 26), "steel", at(SEAT, 0.66, 0.16, 0, 1, -0.5));
+  add(rod([SEAT, 0.66, 0.16], [SEAT + 0.05, 0.36, 0.8], 0.018), "steel");
   // Seats
   for (const s of [-1, 1]) {
-    add(new RoundedBoxGeometry(0.42, 0.13, 0.46, 3, 0.05), "cloth", at(s * 0.32, 0.29, -0.2));
-    add(new RoundedBoxGeometry(0.42, 0.56, 0.12, 3, 0.05), "cloth", at(s * 0.32, 0.62, -0.5, 0, 1, -0.16));
-    add(new RoundedBoxGeometry(0.22, 0.14, 0.09, 3, 0.04), "cloth", at(s * 0.32, 0.99, -0.56, 0, 1, -0.16));
+    add(new RoundedBoxGeometry(0.42, 0.13, 0.46, 3, 0.05), "cloth", at(s * 0.32, 0.29 - LOW, -0.2));
+    add(new RoundedBoxGeometry(0.42, 0.56, 0.12, 3, 0.05), "cloth", at(s * 0.32, 0.62 - LOW, -0.5, 0, 1, -0.16));
+    add(new RoundedBoxGeometry(0.22, 0.14, 0.09, 3, 0.04), "cloth", at(s * 0.32, 0.99 - LOW, -0.56, 0, 1, -0.16));
   }
   return k.build();
 }
@@ -73,19 +74,20 @@ function bones() {
     bone([x + s * 0.1, 0.5, 0.08], [x + s * 0.1, 0.17, 0.32], 0.018);
     k.add(new RoundedBoxGeometry(0.06, 0.045, 0.2, 2, 0.02), "#fff", "satin", at(x + s * 0.1, 0.12, 0.38, 0, 1, -0.35));
   }
-  return k.build();
+  return k.build().translate(0, -LOW, 0);
 }
 
 /** In the suitcase: a laptop, clothes, and the rubber duck that hears about every bug first */
 function luggage() {
   const k = new Kit();
-  k.add(box(0.36, 0.018, 0.26), "#fff", "steel", at(0.2, 1.47, -0.6, 0.12));
-  k.add(box(0.36, 0.012, 0.26), "#fff", "steel", at(0.2, 1.495, -0.6, 0.12));
-  k.add(new RoundedBoxGeometry(0.4, 0.07, 0.14, 2, 0.03), "#fff", "cloth", at(0.2, 1.56, -0.72, 0.12));
-  k.add(blob(0.07, 3), "#fff", "cloth", at(0.2, 1.565, -0.53, 0, [0.85, 0.72, 1.15]));
-  k.add(blob(0.045, 3), "#fff", "cloth", at(0.2, 1.63, -0.485));
-  k.add(new THREE.ConeGeometry(0.02, 0.045, 8), "#fff", "cloth", at(0.2, 1.625, -0.43, 0, 1, Math.PI / 2));
-  k.add(new THREE.ConeGeometry(0.03, 0.06, 8), "#fff", "cloth", at(0.2, 1.6, -0.61, 0, 1, -0.9));
+  const put = (g: THREE.BufferGeometry, finish: Finish, m: THREE.Matrix4) => k.add(g, "#fff", finish, m.premultiply(at(...SUITCASE)));
+  for (const z of [0.055, 0.035]) put(box(0.4, 0.28, 0.012), "steel", at(0, -0.01, z));
+  put(new RoundedBoxGeometry(0.46, 0.09, 0.08, 2, 0.03), "cloth", at(0, -0.11, -0.03));
+  // The duck looks at whoever is scanning
+  put(blob(0.07, 3), "cloth", at(0.02, 0, -0.03, 0, [1.15, 0.72, 0.6]));
+  put(blob(0.045, 3), "cloth", at(0.065, 0.065, -0.03));
+  put(new THREE.ConeGeometry(0.02, 0.045, 8), "cloth", at(0.12, 0.06, -0.03, 0, 1, 0, -Math.PI / 2));
+  put(new THREE.ConeGeometry(0.03, 0.06, 8), "cloth", at(-0.06, 0.035, -0.03, 0, 1, 0, 0.9));
   return k.build();
 }
 

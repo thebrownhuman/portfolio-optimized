@@ -30,6 +30,8 @@ export class Kit {
 
   add(geometry: THREE.BufferGeometry, hex: string, finish: Finish, matrix?: THREE.Matrix4, smooth = 0.6) {
     const g = tint(toCreasedNormals(geometry, smooth), hex, matrix);
+    // The car has a paint shop of its own
+    g.deleteAttribute("skin").deleteAttribute("edge");
     const n = g.attributes.position.count;
     const data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) data.set(FINISH[finish], i * 3);
@@ -38,10 +40,11 @@ export class Kit {
     return this;
   }
 
-  /** grain: longest edge in metres, for pieces that must be able to bend */
-  build(grain = 0) {
+  /** grain: longest edge in metres, for pieces that must be able to bend. stiff: what is added to them and is too solid to bend */
+  build(grain = 0, stiff?: Kit) {
     const g = mergeGeometries(this.list)!;
-    const done = grain ? split(g, grain) : g;
+    const soft = grain ? split(g, grain) : g;
+    const done = stiff ? mergeGeometries([soft, ...stiff.list])! : soft;
     done.setAttribute("wear", new THREE.BufferAttribute(new Float32Array(done.attributes.position.count), 1));
     return done;
   }
@@ -60,12 +63,14 @@ export class CarPaint {
   constructor() {
     this.material = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04, roughness: 1, metalness: 1 }), "car", {
       uniforms: { uMud: this.mud, uDamp: this.wet, uWhite: this.white, uBody: this.body, uBodyMetal: this.metal },
-      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear, vTop; varying vec2 vGround;\n",
+      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear, vTop; varying vec2 vGround; varying float vOver;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec3 finish; attribute float wear;"],
         ["#include <begin_vertex>", `#include <begin_vertex>
           vSpot = position; vFinish = finish; vWear = wear;
-          vGround = (modelMatrix * vec4(position, 1.)).xz;
+          vec4 inWorld = modelMatrix * vec4(position, 1.);
+          vGround = inWorld.xz;
+          vOver = inWorld.y - landAt(vGround).x;
           vTop = normalize(mat3(modelMatrix) * normal).y;`],
       ],
       fragment: [
@@ -109,7 +114,7 @@ export class CarPaint {
           material.clearcoat *= finishNow.z;`],
         ["#include <lights_fragment_end>", `#include <lights_fragment_end>
           { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; clearcoatSpecularDirect *= shade;
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (lampLight(vGround) + groundBounce(vec3(vGround.x, vOver, vGround.y), inverseTransformDirection(normal, viewMatrix)));
             float scan = abs(vGround.y - uScan.x);
             reflectedLight.indirectDiffuse += vec3(.12, 1.5, 2.4) * uScan.y * (smoothstep(.05, .01, scan) * 1.6 + exp(-scan * 7.) * .22); }`],
       ],

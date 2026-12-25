@@ -1,7 +1,7 @@
 // Birds that sit about on the signs and on the road. They fly up when the car comes too fast or
 // somebody uses the horn, circle a few times and settle down again.
 import * as THREE from "three";
-import { ARCH_Z, BILLBOARD_Z, CROSS_Z, PROJECT_X, RING } from "./layout";
+import { ARCH_Z, BILLBOARD_Z, BOOKS, CROSS_Z, LINK_Z, PROJECT_X, RING } from "./layout";
 import { seeded } from "./noise";
 import { rod, tint } from "./geo";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -42,10 +42,10 @@ const HOMES: { perches: Vec3[]; ground: boolean; birds: number }[] = [
   row(-RING.hx, 7.4, ARCH_Z[1], 9, 8, 5),
   row(-23, 4.95, -11, 5.6, 6, 3),
   row(23, 7.3, -16.2, 5.4, 6, 3),
-  row(-16.4, 2.9, 21.6, 3.8, 5, 2),
+  row(BOOKS.x + 6.6, 2.9, BOOKS.z + 0.6, 3.8, 5, 2),
   // On the road ahead of where the player starts, and between the link blocks on the boardwalk
   { perches: [[15, 0, 8.6], [16.4, 0, 11.6], [17.2, 0, 9.4], [18.5, 0, 10.8], [19.4, 0, 8.2], [20.3, 0, 12], [21.6, 0, 9.9], [22.4, 0, 11.3], [23.6, 0, 8.8]].map(([x, y, z]): Vec3 => [x, y, z - 10 + CROSS_Z]), ground: true, birds: 7 },
-  { perches: [[4.4, 0.05, 42.6], [5.6, 0.05, 44.2], [6.9, 0.05, 43], [7.6, 0.05, 45.1], [5.1, 0.05, 45.8], [6.4, 0.05, 41.6]], ground: true, birds: 4 },
+  { perches: [[4.4, 0.05, 42.6], [5.6, 0.05, 44.2], [6.9, 0.05, 43], [7.6, 0.05, 45.1], [5.1, 0.05, 45.8], [6.4, 0.05, 41.6]].map(([x, y, z]): Vec3 => [x, y, z - 42 + LINK_Z]), ground: true, birds: 4 },
 ];
 
 export function newFlocks(random: () => number): Flock[] {

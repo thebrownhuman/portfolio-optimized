@@ -4,7 +4,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { Site } from "./details";
 import { Batch, at, blob, box, cyl, loft, rock, rod } from "./geo";
-import { BUOYS, CHEST, LIGHTHOUSE, PIER, WRECK, coast, groundHeight } from "./layout";
+import { BUOYS, CHEST, LIGHTHOUSE, PIER, WRECK, coast, groundHeight, outerCoast } from "./layout";
 import { C } from "./palette";
 import { HEAD, shared, surface } from "./shaders";
 
@@ -21,7 +21,7 @@ function course(away: number, points = 180) {
   let radius = Array.from({ length: points }, (_, i) => {
     const [c, s] = [Math.cos((i / points) * Math.PI * 2), Math.sin((i / points) * Math.PI * 2)];
     let d = 40;
-    while (coast(c * d, s * d) < away || (Math.abs(c * d - PIER.x) < 12 && s > 0 && s * d < PIER.to + 12)) d += 1;
+    while (outerCoast(c * d, s * d) < away || (Math.abs(c * d - PIER.x) < 12 && s > 0 && s * d < PIER.to + 12)) d += 1;
     return d;
   });
   // Round off the corners, always towards the open sea
@@ -354,12 +354,12 @@ export class Coast {
     for (let i = 0; i < 40; i++) {
       const [a, d] = [Math.random() * Math.PI * 2, 9 + Math.random() * 28];
       p.set(car.x + Math.cos(a) * d, 0, car.z + Math.sin(a) * d);
-      const off = coast(p.x, p.z);
+      const off = outerCoast(p.x, p.z);
       if (off < 6 || off > 17) continue;
       seen.copy(p).project(camera);
       if (Math.abs(seen.x) > 0.75 || Math.abs(seen.y) > 0.75 || seen.z > 1) continue;
-      if (BUOYS.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 8) || (Math.abs(p.x - PIER.x) < 9 && p.z > 50 && p.z < PIER.to + 8)) continue;
-      const out = new THREE.Vector3(coast(p.x + 1, p.z) - coast(p.x - 1, p.z), 0, coast(p.x, p.z + 1) - coast(p.x, p.z - 1)).normalize();
+      if (BUOYS.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 8) || (Math.abs(p.x - PIER.x) < 9 && p.z > PIER.from - 6 && p.z < PIER.to + 8)) continue;
+      const out = new THREE.Vector3(outerCoast(p.x + 1, p.z) - outerCoast(p.x - 1, p.z), 0, outerCoast(p.x, p.z + 1) - outerCoast(p.x, p.z - 1)).normalize();
       const way = new THREE.Vector3(-out.z, 0, out.x).multiplyScalar(Math.random() < 0.5 ? -1 : 1);
       this.pod.forEach((d, k) => {
         d.way.copy(way);
@@ -396,7 +396,7 @@ export class Coast {
     }
 
     const drift = time * 0.016 + 0.6;
-    this.balloon.position.set(Math.sin(drift) * 66, 15 + Math.sin(time * 0.17) * 1.2, -66 + Math.sin(drift * 2) * 9);
+    this.balloon.position.set(Math.sin(drift) * 70, 15 + Math.sin(time * 0.17) * 1.2, -84 + Math.sin(drift * 2) * 9);
     this.balloon.rotation.set(Math.sin(time * 0.4) * 0.02, time * 0.05, Math.sin(time * 0.33) * 0.03);
     const burn = Math.max(0, Math.sin(time * 0.45)) ** 6;
     this.burner.color.setRGB(9, 3.6, 0.9).multiplyScalar(0.3 + burn);

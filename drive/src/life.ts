@@ -139,7 +139,7 @@ export class Life {
   /** Bulbs and pennants over the links */
   private boardwalk(cloth: Cloth, bulbs: Bulb[]) {
     const posts = [-30, -18, -6, 6, 18, 30];
-    const [y, z] = [5.1, 38.3];
+    const [y, z] = [5.1, LINK_Z - 3.7];
     for (const x of posts) {
       this.site.statics.add(cyl(0.1, 0.14, y + 0.2, 9), C.wood, at(x, (y + 0.2) / 2, z)).add(new THREE.SphereGeometry(0.17, 10, 8), C.yellow, at(x, y + 0.28, z));
       this.site.fixed(RAPIER.ColliderDesc.cylinder(y / 2, 0.14), x, y / 2, z);

@@ -99,6 +99,8 @@ export class UI {
   failed() {
     const go = $<HTMLButtonElement>("go");
     go.textContent = "3D is not available here";
+    // The game may have stopped halfway, so nothing in it can be told about open dialogs
+    this.hooks.dialog = () => {};
     this.open("resume");
   }
 

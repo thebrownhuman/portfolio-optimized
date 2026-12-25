@@ -1,8 +1,10 @@
 // What happens to the picture after the scene is drawn: shade in the corners (ambient
-// occlusion), glow around lamps, soft edges like a photo of a model, then the final colours.
+// occlusion), light that bounces from thing to thing (global illumination), glow around lamps, soft edges like a photo of a model, then the final colours.
 import * as THREE from "three";
 import type { Mood } from "./moods";
 import type { Lens } from "./photo";
+import { RAYS, raysUniforms } from "./rays";
+import { shared } from "./shaders";
 
 const LEVELS = 6;
 
@@ -38,9 +40,10 @@ class Pass {
 const target = (type: THREE.TextureDataType, format: THREE.PixelFormat = THREE.RGBAFormat) =>
   new THREE.WebGLRenderTarget(1, 1, { type, format, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
 
-/** Corners, seams and the ground under things get less light from the sky */
+/** Corners, seams and the ground under things get less light from the sky (alpha), but some from
+ *  whatever stands around them, in its colour (rgb) */
 const SHADE = /* glsl */ `
-uniform sampler2D tDepth;
+uniform sampler2D tDepth, tScene;
 uniform vec2 uTan, uSize, uRange;
 uniform float uReach;
 vec3 spot(vec2 uv) {
@@ -51,7 +54,7 @@ vec3 spot(vec2 uv) {
 void main() {
   vec3 p = spot(vUv);
   float z = -p.z;
-  gl_FragColor = vec4(1., z / uRange.y, 0., 1.);
+  gl_FragColor = vec4(0., 0., 0., 1.);
   float wide = uReach / (z * uTan.y) * .5;
   if (z > uRange.y * .95 || wide * uSize.y < 1.2) return;
   // Of the two neighbours on each side, the nearer one belongs to the same surface
@@ -70,23 +73,37 @@ void main() {
     float f = max(0., uReach * uReach - vv);
     sum += f * f * f * max(0., (dot(v, n) - .02 - z * .0012) / (vv + .02));
   }
-  gl_FragColor.r = clamp(1. - sum * 4.2 / (pow(uReach, 5.) * COUNT), 0., 1.);
+  // Every point in reach is a small lamp of its own colour
+  vec3 light = vec3(0.);
+  const float LAMPS = 8.;
+  for (float i = 0.; i < LAMPS; i++) {
+    float t = (i + .35) / LAMPS;
+    float a = spin + 1.7 + t * 6.2832 * 7.;
+    vec2 uv = vUv + vec2(cos(a) * uTan.y / uTan.x, sin(a)) * wide * t * 2.4;
+    if (abs(uv.x - .5) > .5 || abs(uv.y - .5) > .5) continue;
+    vec3 v = spot(uv) - p;
+    float vv = dot(v, v), facing = dot(v, n) / sqrt(vv + 1e-4) - .08;
+    // Points far out stand for a larger area
+    if (facing > 0.) light += min(textureLod(tScene, uv, 0.).rgb, 5.) * facing * t / (.25 + vv);
+  }
+  gl_FragColor = vec4(light / LAMPS * uReach * uReach * 1.5, clamp(1. - sum * 4.2 / (pow(uReach, 5.) * COUNT), 0., 1.));
 }`;
 
 const SMOOTH = /* glsl */ `
-uniform sampler2D tMap;
-uniform vec2 uStep;
+uniform sampler2D tMap, tDepth;
+uniform vec2 uStep, uRange;
+float far(vec2 uv) { return uRange.x * uRange.y / (uRange.y - textureLod(tDepth, uv, 0.).r * (uRange.y - uRange.x)); }
 void main() {
-  vec2 c = texture2D(tMap, vUv).rg;
-  float sum = c.r * .2, w = .2;
+  float z = far(vUv), w = .2;
+  vec4 sum = texture2D(tMap, vUv) * .2;
   for (float i = -3.; i <= 3.; i++) {
     if (i == 0.) continue;
-    vec2 s = texture2D(tMap, vUv + uStep * i).rg;
-    float k = (.17 - abs(i) * .025) * max(0., 1. - abs(s.g - c.g) / c.g * 28.);
-    sum += s.r * k;
+    vec2 at = vUv + uStep * i;
+    float k = (.17 - abs(i) * .025) * max(0., 1. - abs(far(at) - z) / z * 28.);
+    sum += texture2D(tMap, at) * k;
     w += k;
   }
-  gl_FragColor = vec4(sum / w, c.g, 0., 1.);
+  gl_FragColor = sum / w;
 }`;
 
 const SHRINK = /* glsl */ `
@@ -123,10 +140,10 @@ void main() {
 }`;
 
 const FINAL = /* glsl */ `
-uniform sampler2D tScene, tShade, tGlow;
+uniform sampler2D tScene, tShade, tGlow, tRays;
 uniform vec2 uSize;
 uniform float uGlow, uShade, uSoft, uTime;
-uniform vec3 uShadeColor;
+uniform vec3 uShadeColor, uDark, uBright;
 #ifdef LENS
 uniform sampler2D tDepth;
 uniform vec2 uRange;
@@ -171,42 +188,56 @@ void main() {
     }
     c = sum / 20.;
   }
-  float shade = mix(1., texture2D(tShade, vUv).r, uShade);
+  vec4 around = texture2D(tShade, vUv);
+  float shade = mix(1., around.a, uShade);
 #ifdef LENS
   // The shade is sharp, so it may not lie on top of something blurred
   shade = mix(shade, 1., smoothstep(0., uSize.y * .006, own.y));
 #endif
-  c *= mix(uShadeColor, vec3(1.), shade);
-  c += texture2D(tGlow, vUv).rgb * uGlow;
+  // What this surface keeps of the light: its own colour, guessed from how it looks
+  vec3 keeps = c / (max(c.r, max(c.g, c.b)) + .22);
+  c = c * mix(uShadeColor, vec3(1.), shade) + keeps * around.rgb * uShade;
+  c += texture2D(tRays, vUv).rgb;
+  // Strong light spreads inside the film and comes back a little redder
+  c += texture2D(tGlow, vUv).rgb * uGlow * vec3(1.12, .97, .9);
   vec2 q = vUv - .5;
   c *= 1. - smoothstep(.12, .62, dot(q, q)) * .55;
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  // A last touch of contrast, and noise finer than one step of colour against bands in the sky
   vec3 o = gl_FragColor.rgb;
   float l = dot(o, vec3(.299, .587, .114));
-  o = mix(vec3(l), o, 1.06);
-  o = mix(o, o * o * (3. - 2. * o), .16);
+  // The grade: shadows lean one way, highlights the other, more contrast, and black is never quite black
+  o *= mix(uDark, uBright, smoothstep(.05, .75, l));
+  o = mix(vec3(l), o, 1.08);
+  o = mix(o, o * o * (3. - 2. * o), .24);
+  o = o * .988 + .012 * uDark;
 #ifdef LENS
   o = mix(o, vec3(dot(o, vec3(.299, .587, .114))), uMono) * uTint;
   o = mix(o, o * o * (3. - 2. * o), uContrast);
   o = uFade + o * (1. - uFade * 1.4);
 #endif
-  gl_FragColor.rgb = o + (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+  // Grain, strongest between black and white. It also breaks up bands in the sky
+  float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime) * 61., vec2(12.9898, 78.233))) * 43758.5453) - .5;
+  gl_FragColor.rgb = o + grain * (.004 + .024 * l * (1. - l));
 }`;
 
 export class Post {
   /** Shade in the corners costs the most, so it can be left out */
   shade = true;
+  /** Sunlight and lamplight that shows in the air */
+  rays = true;
   private picture: THREE.WebGLRenderTarget;
   private depth = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-  private shadeA = target(THREE.HalfFloatType, THREE.RGFormat);
-  private shadeB = target(THREE.HalfFloatType, THREE.RGFormat);
+  private shadeA = target(THREE.HalfFloatType);
+  private shadeB = target(THREE.HalfFloatType);
+  private airA = target(THREE.HalfFloatType);
+  private airB = target(THREE.HalfFloatType);
   private glow = Array.from({ length: LEVELS }, () => target(THREE.HalfFloatType));
-  private white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  private unshaded = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   private shading: Pass;
   private smooth: Pass;
+  private air: Pass;
   private first: Pass;
   private shrink: Pass;
   private grow: Pass;
@@ -215,24 +246,37 @@ export class Post {
   private photo: Pass;
   private size = new THREE.Vector2();
 
-  constructor(private renderer: THREE.WebGLRenderer, samples: number) {
-    this.white.needsUpdate = true;
+  constructor(private renderer: THREE.WebGLRenderer, samples: number, sun: THREE.DirectionalLight) {
+    this.unshaded.needsUpdate = true;
     this.picture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthTexture: this.depth });
     const v = () => ({ value: new THREE.Vector2() });
-    this.shading = new Pass(SHADE, { tDepth: { value: this.depth }, uTan: v(), uSize: v(), uRange: v(), uReach: { value: 1 } });
-    this.smooth = new Pass(SMOOTH, { tMap: { value: null }, uStep: v() });
+    this.shading = new Pass(SHADE, { tDepth: { value: this.depth }, tScene: { value: this.picture.texture }, uTan: v(), uSize: v(), uRange: v(), uReach: { value: 1 } });
+    this.smooth = new Pass(SMOOTH, { tMap: { value: null }, tDepth: { value: this.depth }, uStep: v(), uRange: v() });
+    this.air = new Pass(RAYS, {
+      ...shared, ...raysUniforms(sun), tDepth: { value: this.depth }, uEye: { value: new THREE.Matrix4() }, uTan: v(), uRange: v(), uSteps: { value: 14 }, uStrength: { value: 0 },
+    });
     this.first = new Pass(SHRINK, { tMap: { value: this.picture.texture }, uTexel: v(), uThreshold: { value: 1 } }, { defines: { FIRST: "" } });
     this.shrink = new Pass(SHRINK, { tMap: { value: null }, uTexel: v(), uThreshold: { value: 0 } });
     this.grow = new Pass(GROW, { tMap: { value: null }, uTexel: v() }, { blending: THREE.AdditiveBlending });
     const last = {
-      tScene: { value: this.picture.texture }, tShade: { value: this.white }, tGlow: { value: this.glow[0].texture }, uSize: v(),
+      tScene: { value: this.picture.texture }, tShade: { value: this.unshaded }, tGlow: { value: this.glow[0].texture }, tRays: { value: this.unshaded as THREE.Texture }, uSize: v(),
       uGlow: { value: 0 }, uShade: { value: 1 }, uSoft: { value: 1 }, uTime: { value: 0 }, uShadeColor: { value: new THREE.Color() },
+      uDark: { value: new THREE.Color() }, uBright: { value: new THREE.Color() },
     };
     this.final = new Pass(FINAL, last);
     this.photo = new Pass(FINAL, {
       ...last, tDepth: { value: this.depth }, uRange: v(), uFocus: { value: 1 }, uOpen: { value: 0 }, uFine: { value: 1 },
       uTint: { value: new THREE.Vector3() }, uMono: { value: 0 }, uFade: { value: 0 }, uContrast: { value: 0 },
     }, { defines: { LENS: "" } });
+  }
+
+  /** Takes the grain out, but not across the edges of things. The result ends up where it was */
+  private blur(a: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget) {
+    for (const [from, to, x, y] of [[a, b, 1, 0], [b, a, 0, 1]] as const) {
+      this.smooth.uniforms.tMap.value = from.texture;
+      this.smooth.uniforms.uStep.value.set(x / from.width, y / from.height);
+      this.smooth.draw(this.renderer, to);
+    }
   }
 
   private fit() {
@@ -244,6 +288,8 @@ export class Post {
     const [hw, hh] = [Math.ceil(w / 2), Math.ceil(h / 2)];
     this.shadeA.setSize(hw, hh);
     this.shadeB.setSize(hw, hh);
+    this.airA.setSize(hw, hh);
+    this.airB.setSize(hw, hh);
     this.glow.forEach((t, i) => t.setSize(Math.max(2, Math.ceil(hw / 2 ** i)), Math.max(2, Math.ceil(hh / 2 ** i))));
     this.shading.uniforms.uSize.value.set(hw, hh);
     this.final.uniforms.uSize.value.set(w, h);
@@ -256,7 +302,7 @@ export class Post {
     this.fit();
     renderer.setRenderTarget(this.picture);
     const work: Promise<unknown>[] = [renderer.compileAsync(scene, camera)];
-    for (const pass of [this.shading, this.smooth, this.first, this.shrink, this.grow]) work.push(pass.compile(renderer, this.shadeA));
+    for (const pass of [this.shading, this.smooth, this.air, this.first, this.shrink, this.grow]) work.push(pass.compile(renderer, this.shadeA));
     for (const pass of [this.final, this.photo]) work.push(pass.compile(renderer, null));
     renderer.setRenderTarget(null);
     await Promise.all(work);
@@ -268,18 +314,26 @@ export class Post {
     renderer.setRenderTarget(this.picture);
     renderer.render(scene, camera);
 
-    if (this.shade) {
-      const u = this.shading.uniforms;
-      const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    for (const { uniforms: u } of [this.shading, this.air]) {
       u.uTan.value.set(t * camera.aspect, t);
       u.uRange.value.set(camera.near, camera.far);
-      u.uReach.value = 1.15 + above * 2.5;
+    }
+    this.smooth.uniforms.uRange.value.set(camera.near, camera.far);
+    if (this.shade) {
+      this.shading.uniforms.uReach.value = 1.15 + above * 2.5;
       this.shading.draw(renderer, this.shadeA);
-      for (const [from, to, x, y] of [[this.shadeA, this.shadeB, 1, 0], [this.shadeB, this.shadeA, 0, 1]] as const) {
-        this.smooth.uniforms.tMap.value = from.texture;
-        this.smooth.uniforms.uStep.value.set(x / from.width, y / from.height);
-        this.smooth.draw(renderer, to);
-      }
+      this.blur(this.shadeA, this.shadeB);
+    }
+    const rays = this.rays && above < 0.5;
+    if (rays) {
+      const u = this.air.uniforms;
+      u.uEye.value.copy(camera.matrixWorld);
+      // A photo may look far along the ground, and has the time
+      u.uSteps.value = lens ? 40 : 12;
+      u.uStrength.value = mood.rays * (1 - above * 2) * (lens ? 0.3 : 1);
+      this.air.draw(renderer, this.airA);
+      this.blur(this.airA, this.airB);
     }
 
     this.first.uniforms.uTexel.value.set(1 / this.size.x, 1 / this.size.y);
@@ -302,8 +356,11 @@ export class Post {
     renderer.autoClear = clear;
 
     const f = this.final.uniforms;
-    f.tShade.value = this.shade ? this.shadeA.texture : this.white;
+    f.tShade.value = this.shade ? this.shadeA.texture : this.unshaded;
+    f.tRays.value = rays ? this.airA.texture : this.unshaded;
     f.uGlow.value = mood.glow;
+    f.uDark.value.copy(mood.dark);
+    f.uBright.value.copy(mood.bright);
     f.uSoft.value = soft;
     f.uTime.value = time % 1;
     // The shade keeps a little of the sky's colour

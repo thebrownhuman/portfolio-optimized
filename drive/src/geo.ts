@@ -3,8 +3,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { RoundRect } from "./layout";
+import { skinOf, stuffOf } from "./skin";
 
-type Vec3 = [number, number, number];
+export type Vec2 = [number, number];
+export type Vec3 = [number, number, number];
 
 export const at = (x = 0, y = 0, z = 0, ry = 0, scale: number | Vec3 = 1, rx = 0, rz = 0) =>
   new THREE.Matrix4().compose(
@@ -14,6 +16,8 @@ export const at = (x = 0, y = 0, z = 0, ry = 0, scale: number | Vec3 = 1, rx = 0
   );
 
 const color = new THREE.Color();
+const size = new THREE.Vector3();
+let pieces = 0;
 
 /** Loose triangles with nothing but positions and normals */
 function loose({ index, attributes }: THREE.BufferGeometry) {
@@ -36,7 +40,7 @@ function loose({ index, attributes }: THREE.BufferGeometry) {
   return g;
 }
 
-/** Same geometry with one flat colour per vertex, ready to merge */
+/** Same geometry with one flat colour per vertex, its grain and its edges, ready to merge */
 export function tint(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE.Matrix4, flat = false) {
   const g = loose(geometry);
   if (matrix) g.applyMatrix4(matrix);
@@ -51,6 +55,12 @@ export function tint(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE
     colors[i + 2] = b;
   }
   g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  if (matrix) size.setFromMatrixScale(matrix);
+  else size.set(1, 1, 1);
+  // Steps of the golden ratio: neighbours never look alike
+  const { skin, edge } = skinOf(geometry, g.attributes.position.array, size, stuffOf(hex), (pieces++ * 0.618034) % 1);
+  g.setAttribute("skin", new THREE.BufferAttribute(skin, 4));
+  g.setAttribute("edge", new THREE.BufferAttribute(edge, 4));
   return g;
 }
 
@@ -150,6 +160,53 @@ export function loft(sections: Section[], steps = 3) {
   return g;
 }
 
+/** Plate cut from a sheet, its edges broken: outline in x/y, thickness along +z */
+export function plate(outline: Vec2[], depth: number, bevel = 0, holes: Vec2[][] = []) {
+  const points = (list: Vec2[]) => list.map(([x, y]) => new THREE.Vector2(x, y));
+  const shape = new THREE.Shape(points(outline));
+  shape.holes.push(...holes.map((h) => new THREE.Path(points(h))));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1, curveSegments: 1 });
+  return g.translate(0, 0, bevel);
+}
+
+/** Puts a drawing on a plane: where its origin goes, and which way its x and y run */
+export function onto(origin: Vec3, right: Vec3, up: Vec3) {
+  const [x, y] = [right, up].map((v) => new THREE.Vector3(...v).normalize());
+  return new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)).setPosition(...origin);
+}
+
+/**
+ * Body with flat faces and the same on both sides. half: the left outline of each cross-section from
+ * the floor up, sections run from back (-z) to front (+z). Only the bands from..to are made, 0 brings
+ * the floor along and the number of points closes the top
+ */
+export function hull(sections: { z: number; half: Vec2[] }[], from: number, to: number) {
+  const tris: number[] = [];
+  const quad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3) => tris.push(...a, ...b, ...c, ...a, ...c, ...d);
+  const spot = ({ z, half }: (typeof sections)[number], i: number, s = 1): Vec3 => (i < half.length ? [s * half[i][0], half[i][1], z] : spot({ z, half }, half.length * 2 - 1 - i, -s));
+  sections.forEach((back, k) => {
+    const n = back.half.length;
+    const front = sections[k + 1];
+    if (front) {
+      for (let i = from; i < to; i++) {
+        quad(spot(back, i), spot(back, i + 1), spot(front, i + 1), spot(front, i));
+        if (i < n - 1) quad(spot(front, i, -1), spot(front, i + 1, -1), spot(back, i + 1, -1), spot(back, i, -1));
+      }
+      if (from === 0) quad(spot(back, 0, -1), spot(back, 0), spot(front, 0), spot(front, 0, -1));
+    }
+    if (k > 0 && front) return;
+    for (let i = from; i < Math.min(to, n - 1); i++) {
+      const [a, b, c, d] = [spot(back, i), spot(back, i + 1), spot(back, i + 1, -1), spot(back, i, -1)];
+      if (k) quad(a, b, c, d);
+      else quad(d, c, b, a);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(tris, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Wheel arch: half ring in the y/z plane, extruded along x */
 export function arch(inner: number, outer: number, width: number, start = 0, end = Math.PI) {
   const shape = new THREE.Shape();
@@ -173,13 +230,17 @@ export function roundRectShape({ hx, hz, r }: RoundRect) {
   return s;
 }
 
-export const grow = (s: RoundRect, by: number): RoundRect => ({ hx: s.hx + by, hz: s.hz + by, r: s.r + by });
+export const grow = <T extends RoundRect>(s: T, by: number): T => ({ ...s, hx: s.hx + by, hz: s.hz + by, r: s.r + by });
 
 /** Shape laid flat on the ground, facing up */
 export const flat = (shape: THREE.Shape, segments = 14) => new THREE.ShapeGeometry(shape, segments).rotateX(-Math.PI / 2);
 
 /** Point and direction on a rounded rectangle's outline; distance in metres from (hx, 0) */
-export function alongRoundRect(s: RoundRect, distance: number) {
+export function alongRoundRect(s: RoundRect & { x?: number; z?: number }, distance: number) {
+  const p = outline(s, distance);
+  return { ...p, x: p.x + (s.x ?? 0), z: p.z + (s.z ?? 0) };
+}
+function outline(s: RoundRect, distance: number) {
   const { hx, hz, r } = s;
   const sideZ = 2 * (hz - r);
   const sideX = 2 * (hx - r);
@@ -208,12 +269,27 @@ export function alongRoundRect(s: RoundRect, distance: number) {
 }
 
 /** Boulder: a ball pushed in by random planes, with sun-bleached top and earthy foot */
+/** A block broken out of layered stone: flat top and bottom, steep sides, sharper edges than a boulder */
+export function crag(random: () => number, hex: string, matrix: THREE.Matrix4) {
+  const sides = Array.from({ length: 7 }, (_, i) => {
+    const a = ((i + random() * 0.7) / 7) * Math.PI * 2;
+    return { n: new THREE.Vector3(Math.cos(a), (random() - 0.4) * 0.5, Math.sin(a)).normalize(), d: 0.5 + random() * 0.22 };
+  });
+  const flat = [1, -1].map((y) => ({ n: new THREE.Vector3((random() - 0.5) * 0.35, y, (random() - 0.5) * 0.35).normalize(), d: 0.44 + random() * 0.1 }));
+  const chips = Array.from({ length: 3 }, () => ({ n: new THREE.Vector3(random() * 2 - 1, random(), random() * 2 - 1).normalize(), d: 0.62 + random() * 0.12 }));
+  return cut(new THREE.IcosahedronGeometry(1, 7), [...sides, ...flat, ...chips], hex, matrix);
+}
+
 export function rock(random: () => number, hex: string, matrix: THREE.Matrix4) {
-  const g = new THREE.IcosahedronGeometry(1, 3);
   const cuts = Array.from({ length: 11 }, () => {
     const n = new THREE.Vector3(random() * 2 - 1, random() * 1.6 - 0.5, random() * 2 - 1).normalize();
     return { n, d: 0.62 + random() * 0.3 };
   });
+  return cut(new THREE.IcosahedronGeometry(1, 3), cuts, hex, matrix);
+}
+
+/** Pushes everything outside the planes back onto them */
+function cut(g: THREE.BufferGeometry, cuts: { n: THREE.Vector3; d: number }[], hex: string, matrix: THREE.Matrix4) {
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
