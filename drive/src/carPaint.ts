@@ -62,12 +62,14 @@ export class CarPaint {
   constructor() {
     this.material = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04, roughness: 1, metalness: 1 }), "car", {
       uniforms: { uMud: this.mud, uDamp: this.wet, uWhite: this.white, uBody: this.body, uBodyMetal: this.metal },
-      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear, vTop; varying vec2 vGround;\n",
+      head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear, vTop; varying vec2 vGround; varying float vOver;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec3 finish; attribute float wear;"],
         ["#include <begin_vertex>", `#include <begin_vertex>
           vSpot = position; vFinish = finish; vWear = wear;
-          vGround = (modelMatrix * vec4(position, 1.)).xz;
+          vec4 inWorld = modelMatrix * vec4(position, 1.);
+          vGround = inWorld.xz;
+          vOver = inWorld.y - landAt(vGround).x;
           vTop = normalize(mat3(modelMatrix) * normal).y;`],
       ],
       fragment: [
@@ -111,7 +113,7 @@ export class CarPaint {
           material.clearcoat *= finishNow.z;`],
         ["#include <lights_fragment_end>", `#include <lights_fragment_end>
           { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; clearcoatSpecularDirect *= shade;
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (lampLight(vGround) + groundBounce(vec3(vGround.x, vOver, vGround.y), inverseTransformDirection(normal, viewMatrix)));
             float scan = abs(vGround.y - uScan.x);
             reflectedLight.indirectDiffuse += vec3(.12, 1.5, 2.4) * uScan.y * (smoothstep(.05, .01, scan) * 1.6 + exp(-scan * 7.) * .22); }`],
       ],

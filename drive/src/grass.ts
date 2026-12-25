@@ -31,7 +31,7 @@ export class Grass {
 
     const material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), "grass", {
       uniforms: { uCenter: this.center, uSpread: { value: SPREAD } },
-      head: "varying vec2 vGround; varying vec3 vBlade, vLie;\n",
+      head: "#define SHADOW_TAPS 6.\n#define SHADOW_LOOKS 5.\nvarying vec2 vGround; varying vec3 vBlade, vLie;\n",
       vertex: [
         ["#include <common>", "#include <common>\nuniform vec2 uCenter, uSpread;"],
         ["#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0., 1., 0.);"],

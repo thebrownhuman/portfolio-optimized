@@ -22,6 +22,7 @@ import { Post } from "./post";
 import { LEVELS, Pace, startLevel } from "./quality";
 import { Rain } from "./rain";
 import { Snow } from "./snow";
+import { softenShadows } from "./softShadows";
 import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
 import { shared, shareLand } from "./shaders";
@@ -85,8 +86,7 @@ export async function startGame(ui: UI) {
   const [daySky] = await coming;
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  softenShadows(renderer);
   renderer.info.autoReset = false;
   const gl = renderer.getContext();
   const chip = gl.getExtension("WEBGL_debug_renderer_info");
@@ -132,9 +132,9 @@ export async function startGame(ui: UI) {
 
   /** Draws as much as this machine can keep up with */
   function applyLevel() {
-    const { ratio, share, shadow, shade } = LEVELS[pace.level];
+    const { ratio, share, shadow, penumbra, shade } = LEVELS[pace.level];
     renderer.setPixelRatio(Math.min(devicePixelRatio, ratio));
-    environment.setShadowSize(shadow);
+    environment.setShadows(shadow, penumbra);
     grass.setShare(share);
     rain.setShare(share);
     snow.setShare(share);
@@ -785,6 +785,9 @@ export async function startGame(ui: UI) {
 
   // Compile shaders and upload everything before the start button lights up
   await post.compile(scene, rig.camera);
+  car.group.visible = false;
+  environment.bakeBounce(renderer);
+  car.group.visible = true;
   frame(STEP);
   xray.render(found, 0);
   warmUp();

@@ -35,6 +35,8 @@ export const shared = {
   /** Piece of ground drawn with real bumps: middle x, middle z, half sizes */
   uNear: { value: new THREE.Vector4() },
   /** Red: ground pressed down by tyres. Green: rubber on the road */
+  /** Colours of the island from above, for light that bounces off the ground */
+  uBounce: { value: null as THREE.Texture | null },
   uTracks: { value: null as THREE.Texture | null },
   uCar: { value: new THREE.Vector3(0, 1, 0) },
   /** 0 to 1, how dark cloud shadows are */
@@ -78,7 +80,7 @@ export function shareLand({ field, noise, turbulence, lift }: Land) {
 }
 
 export const HEAD = /* glsl */ `
-uniform sampler2D uNoise, uTurb, uField, uLand, uTracks, uLamps;
+uniform sampler2D uNoise, uTurb, uField, uLand, uTracks, uLamps, uBounce;
 uniform float uTime, uClouds, uNight, uAbove, uRain, uWet, uSnow, uCover;
 uniform vec2 uScan;
 uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uWhirl, uLow, uHigh;
@@ -144,6 +146,15 @@ vec3 lampLight(vec2 p) {
   // The camp fire flickers
   l *= 1. + .17 * sin(uTime * 9. + sin(uTime * 6.1) * 2.4) * smoothstep(11., 2., distance(p, vec2(${FIRE.x.toFixed(1)}, ${FIRE.z.toFixed(1)})));
   return l + beamLight(p) + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06) + vec3(3.2, 4.1, 7.) * uBolt.z / (1. + dot(b, b) * .016);
+}
+/** Sunlight that the ground around a spot throws back at it, in the colour of that ground */
+vec3 groundBounce(vec3 at, vec3 n) {
+  float high = max(.25, at.y);
+  vec2 uv = areaUv(at.xz + n.xz * (high * .8 + .3));
+  // Higher up more of the ground is in sight, so its colours mix
+  vec3 c = textureLod(uBounce, vec2(uv.x, 1. - uv.y), clamp(log2(high * ${(256 / 80).toFixed(1)}), 0., 6.)).rgb;
+  c = mix(c, vec3(.7), uCover * .8);
+  return c * uSunColor * max(0., uSunDir.y) * cloudShade(at.xz) * (.5 - .5 * n.y) * (1. - uAbove);
 }
 /** How much snow lies at a spot. It comes and goes in patches, and never stays by the camp fire */
 float snowOn(vec2 p) {
@@ -347,7 +358,10 @@ export function solid<T extends THREE.MeshStandardMaterial>(material: T, key: st
       ["#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nfloat relief = 0., bare = 0.;${worn ? STUFFS : ""}${WEATHER(grime)}`],
       ["#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, bare);"],
       ...(worn ? [["#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = bumped(-vViewPosition, normal, relief);"] as Swap] : []),
-      CLOUD_LIGHT, ...extra,
+      CLOUD_LIGHT,
+      ["#include <lights_fragment_end>", `#include <lights_fragment_end>
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * (1. - metalnessFactor) * groundBounce(vWorld, inverseTransformDirection(normal, viewMatrix));`],
+      ...extra,
     ],
     uniforms,
   });

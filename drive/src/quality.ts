@@ -3,20 +3,21 @@
 export interface Level {
   /** Most pixels per CSS pixel */
   ratio: number;
-  /** Glow, soft edges and shade in the corners (post.ts) */
+  /** Glow, soft edges, and shade and bounced light in the corners (post.ts) */
   post: boolean; shade: boolean; soft: number;
   /** Share of grass, leaves and rain */
   share: number;
-  shadow: number;
+  /** Size of the shadow map, and whether shadows blur with distance */
+  shadow: number; penumbra: boolean;
 }
 
 export const LEVELS: Level[] = [
-  { ratio: 2, post: true, shade: true, soft: 1, share: 1, shadow: 4096 },
-  { ratio: 1.5, post: true, shade: true, soft: 1, share: 0.7, shadow: 4096 },
-  { ratio: 1.25, post: true, shade: false, soft: 1, share: 0.5, shadow: 2048 },
-  { ratio: 1, post: true, shade: false, soft: 0, share: 0.35, shadow: 2048 },
-  { ratio: 1, post: false, shade: false, soft: 0, share: 0.25, shadow: 1024 },
-  { ratio: 0.75, post: false, shade: false, soft: 0, share: 0.18, shadow: 1024 },
+  { ratio: 2, post: true, shade: true, soft: 1, share: 1, shadow: 4096, penumbra: true },
+  { ratio: 1.5, post: true, shade: true, soft: 1, share: 0.7, shadow: 4096, penumbra: true },
+  { ratio: 1.25, post: true, shade: false, soft: 1, share: 0.5, shadow: 2048, penumbra: false },
+  { ratio: 1, post: true, shade: false, soft: 0, share: 0.35, shadow: 2048, penumbra: false },
+  { ratio: 1, post: false, shade: false, soft: 0, share: 0.25, shadow: 1024, penumbra: false },
+  { ratio: 0.75, post: false, shade: false, soft: 0, share: 0.18, shadow: 1024, penumbra: false },
 ];
 
 /** A first guess from the name of the graphics chip */
