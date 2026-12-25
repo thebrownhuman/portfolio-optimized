@@ -57,6 +57,8 @@ export const shared = {
   uBolt: { value: new THREE.Vector3() },
   /** Beam of the lighthouse: direction x and z, strength */
   uBeam: { value: new THREE.Vector3(1, 0, 0) },
+  /** Light of the body scanner on the car: where it is on the z axis, and how strong */
+  uScan: { value: new THREE.Vector2() },
   /** Whirlwind: x, z, strength */
   uWhirl: { value: new THREE.Vector3() },
   /** Light in the shade, for things three does not light */
@@ -66,6 +68,7 @@ export const shared = {
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;
 uniform float uTime, uClouds, uNight, uAbove, uRain, uWet, uSnow, uCover;
+uniform vec2 uScan;
 uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uWhirl, uLow, uHigh;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};

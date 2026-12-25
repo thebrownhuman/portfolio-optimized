@@ -109,7 +109,9 @@ export class CarPaint {
           material.clearcoat *= finishNow.z;`],
         ["#include <lights_fragment_end>", `#include <lights_fragment_end>
           { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; clearcoatSpecularDirect *= shade;
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround); }`],
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * lampLight(vGround);
+            float scan = abs(vGround.y - uScan.x);
+            reflectedLight.indirectDiffuse += vec3(.12, 1.5, 2.4) * uScan.y * (smoothstep(.05, .01, scan) * 1.6 + exp(-scan * 7.) * .22); }`],
       ],
     });
   }

@@ -42,6 +42,7 @@ On a phone there is a stick and buttons. A gamepad works too.
 - `src/coast.ts`: lighthouse, wreck, treasure islet, boats and dolphins. `src/crabs.ts`: the crabs on the beach.
 - `src/lap.ts`, `src/ghost.ts`: the lap timer, and your best lap driven again as a ghost.
 - `src/photo.ts`: photo mode: the stopped world, the lens, the looks and the postcard.
+- `src/scanner.ts`, `src/xray.ts`, `src/checkup.ts`: the body scanner: the ring and its screen, the X-ray of the car, and the findings.
 - `src/headBeams.ts`: the light you see in the air ahead of the lamps.
 - `src/goals.ts`: the goals and the car paints they earn.
 - `src/shaders.ts`, `src/post.ts`: shared light code, and the glow, corner shade, soft edges and colour pass.

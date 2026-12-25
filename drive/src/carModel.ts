@@ -148,17 +148,17 @@ interface PartPlan { name: string; mass: number; build: (k: Kit) => void }
 
 /** Things bolted or strapped on: these can fly off */
 const PARTS: PartPlan[] = [
-  { name: "roll", mass: 5, build: (k) => {
+  { name: "sleeping bag", mass: 5, build: (k) => {
     k.add(cyl(0.15, 0.15, 0.95, 18), C.teal, "cloth", at(0, 1.57, -1.1, 0, 1, 0, Math.PI / 2));
     for (const x of [-0.28, 0.28]) k.add(cyl(0.157, 0.157, 0.05, 18), C.cream, "cloth", at(x, 1.57, -1.1, 0, 1, 0, Math.PI / 2));
   } },
-  { name: "case", mass: 14, build: (k) => {
+  { name: "suitcase", mass: 14, build: (k) => {
     k.add(box(0.5, 0.26, 0.42), C.wood, "satin", at(0.2, 1.55, -0.6, 0.12));
     k.add(box(0.52, 0.05, 0.44), C.woodLight, "satin", at(0.2, 1.68, -0.6, 0.12));
     for (const x of [0.06, 0.34]) k.add(box(0.04, 0.31, 0.445), "#4a2c1d", "cloth", at(x, 1.56, -0.6 - (x - 0.2) * 0.12, 0.12));
     k.add(box(0.1, 0.05, 0.03), STEEL, "chrome", at(0.226, 1.62, -0.378, 0.12));
   } },
-  { name: "can", mass: 9, build: (k) => {
+  { name: "fuel can", mass: 9, build: (k) => {
     k.add(new RoundedBoxGeometry(0.2, 0.3, 0.34, 3, 0.035), C.coral, "satin", at(-0.3, 1.56, -0.62));
     k.add(cyl(0.03, 0.03, 0.05, 10), PLASTIC, "plastic", at(-0.3, 1.73, -0.52));
     for (const s of [-1, 1]) k.add(box(0.012, 0.03, 0.3), "#b83e24", "satin", at(-0.3 + s * 0.1, 1.56, -0.62, 0, 1, s * 0.7));
@@ -191,7 +191,7 @@ const PARTS: PartPlan[] = [
   } })),
 ];
 
-export interface LoosePart { mesh: THREE.Mesh; home: THREE.Vector3; half: THREE.Vector3; mass: number; on: boolean }
+export interface LoosePart { name: string; mesh: THREE.Mesh; home: THREE.Vector3; half: THREE.Vector3; mass: number; on: boolean }
 
 /** A lamp that can break. Bright ones glow through the bloom */
 interface Lamp { mesh: THREE.Mesh; at: THREE.Vector3; broken: boolean; tail: boolean }
@@ -205,7 +205,7 @@ export class CarModel {
   private panels: { metal: SheetMetal; mesh: THREE.Mesh; offset: THREE.Vector3 }[] = [];
   private bonnet: THREE.Mesh;
   private flap = { angle: 0, speed: 0, loose: 0 };
-  private lamps: Lamp[] = [];
+  readonly lamps: Lamp[] = [];
   private wheels: THREE.Group[] = [];
   private antenna = new THREE.Group();
   private brakeLight = new THREE.MeshBasicMaterial();
@@ -236,21 +236,21 @@ export class CarModel {
     this.group.add(bends(solid(shellGeometry())), this.bonnet);
 
     // Strapped-on parts turn around their own middle once they are off
-    const loose = (g: THREE.BufferGeometry, mass: number) => {
+    const loose = (name: string, g: THREE.BufferGeometry, mass: number) => {
       g.computeBoundingBox();
       const home = g.boundingBox!.getCenter(new THREE.Vector3());
       const half = g.boundingBox!.getSize(new THREE.Vector3()).multiplyScalar(0.5);
       const mesh = solid(g.translate(-home.x, -home.y, -home.z));
       mesh.position.copy(home);
       this.group.add(mesh);
-      const part = { mesh, home, half, mass, on: true };
+      const part = { name, mesh, home, half, mass, on: true };
       this.parts.push(part);
       return part;
     };
-    for (const { mass, build } of PARTS) {
+    for (const { name, mass, build } of PARTS) {
       const k = new Kit();
       build(k);
-      loose(k.build(), mass);
+      loose(name, k.build(), mass);
     }
 
     // Lights
@@ -287,7 +287,7 @@ export class CarModel {
     rear.rotation.y = Math.PI;
     this.group.add(rear);
     // The front plate leaves with the bull bar
-    const bull = this.parts[PARTS.findIndex((p) => p.name === "bull bar")];
+    const bull = this.parts.find((p) => p.name === "bull bar")!;
     plate.position.set(0, -0.005, 1.706).sub(bull.home);
     plate.scale.setScalar(0.85);
     bull.mesh.add(plate);
@@ -301,7 +301,7 @@ export class CarModel {
       this.wheels.push(pivot);
       this.group.add(pivot);
     }
-    loose(wheel.clone().scale(0.9, 0.9, 0.9).rotateY(Math.PI / 2).translate(0.14, 0.62, -1.69), 24);
+    loose("spare wheel", wheel.clone().scale(0.9, 0.9, 0.9).rotateY(Math.PI / 2).translate(0.14, 0.62, -1.69), 24);
 
     // Whip antenna with a pennant: bends with acceleration
     const mast = new Kit();

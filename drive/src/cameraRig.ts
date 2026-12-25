@@ -25,6 +25,8 @@ const ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(36, 1, 1, 520);
   readonly focus = new THREE.Vector3();
+  /** Something to watch that is not a place: where to look, and how much closer to go */
+  show: [x: number, y: number, z: number, closer: number] | null = null;
   zoom = 1;
   /** Where it looks from: 0 = from the south */
   yaw = YAW;
@@ -93,9 +95,10 @@ export class CameraRig {
       this.dragYaw *= 1 - ease(2.2, dt);
       this.dragPitch *= 1 - ease(2.2, dt);
     }
-    const frame = place && parked ? FRAMING[place.kind] : undefined;
+    const at = place && parked ? FRAMING[place.kind] : undefined;
+    const frame = at ? [place!.x + at[0], at[1], place!.z + at[2], at[3]] : this.show;
     this.goal.set(car.x + velocity.x * 0.26, car.y * 0.6 + 0.6, car.z + velocity.z * 0.26);
-    if (frame) this.goal.set(place!.x + frame[0], frame[1], place!.z + frame[2]);
+    if (frame) this.goal.set(frame[0], frame[1], frame[2]);
     this.focus.lerp(this.goal, ease(frame ? 2.4 : 5, dt));
 
     // Portrait screens see less to the sides: step back

@@ -8,6 +8,7 @@ import { Coast } from "./coast";
 import { Crabs } from "./crabs";
 import { Details } from "./details";
 import { SnowGlobe } from "./globe";
+import { Scanner } from "./scanner";
 import { buildFire } from "./fire";
 import { buildFlowers } from "./flowers";
 import { Foliage, palmGeometry, palmMaterial } from "./foliage";
@@ -25,12 +26,16 @@ import { canvasTexture, decal, drawIcon, letter, panel, setSignGlow, signText, w
 
 const LINK_COLORS: Record<string, string> = { email: C.coral, github: "#2b2f3a", linkedin: "#0a66c2", x: "#16141a", instagram: "#d6336c" };
 const JOB_COLORS = [C.teal, C.pink, C.coral];
+/** Written on the back of the billboards */
+const BACKS = ["// TODO: paint the back", "Works on my island", "Front end is on the other side", "404: picture not found", "git blame: the wind"];
 
 /** Spots the trees must leave alone: [x, z, radius] */
 const KEEP_FREE: [number, number, number][] = [
   ...LANTERNS.map(([x, z]): [number, number, number] => [x, z, 1]),
   ...BENCHES.map(([x, z]): [number, number, number] => [x, z, 1.6]),
   ...[...CRATES, ...LEGACY].map(([x, z]): [number, number, number] => [x, z, 2.4]),
+  // Way into the body scanner
+  [-58, 6, 2.4],
   [PIER.x, 56, 3], [PIER.x, 62, 3], [LIGHTHOUSE.x, LIGHTHOUSE.z, 7], [WRECK.x, WRECK.z, 8],
 ];
 
@@ -54,6 +59,7 @@ export class World {
   private details: Details;
   private coast: Coast;
   private crabs: Crabs;
+  readonly scanner: Scanner;
   readonly globe: SnowGlobe;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
@@ -106,6 +112,7 @@ export class World {
     this.coast = new Coast(site);
     this.crabs = new Crabs(site);
     this.globe = new SnowGlobe(site);
+    this.scanner = new Scanner(site);
     bakeLamps(this.lights);
 
     this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54), buildGusts(14));
@@ -137,6 +144,8 @@ export class World {
     this.block(w + 0.3, h + 0.3, 0.22, frame, x, y - h / 2 - 0.15, z, 0, false);
     for (const s of [-1, 1]) this.block(0.28, y - h / 2, 0.24, C.wood, x + s * (w / 2 - 0.5), 0, z);
     this.sign(w, h, texture, x, y, z + 0.12);
+    for (const s of [-1, 1]) this.statics.add(box(w, 0.2, 0.07), C.woodLight, at(x, y + s * h * 0.32, z - 0.15));
+    this.statics.add(rod([x - w * 0.42, y - h * 0.32, z - 0.16], [x + w * 0.42, y + h * 0.32, z - 0.16], 0.06, 6), C.woodLight);
   }
 
   private instanced(geometry: THREE.BufferGeometry, count: number) {
@@ -275,7 +284,7 @@ export class World {
       }
       this.block(12.6, 2.2, 1.0, color, x, 5.2, z, 0, false);
       this.fixed(RAPIER.ColliderDesc.cuboid(6.3, 1.1, 0.5), x, 6.3, z);
-      this.sign(12.2, 1.9, canvasTexture(1220, 190, (ctx, w, h) => {
+      const name = canvasTexture(1220, 190, (ctx, w, h) => {
         ctx.fillStyle = color;
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = C.cream;
@@ -283,7 +292,10 @@ export class World {
         write(ctx, job.when, 145, h / 2, 124, C.ink, 260);
         write(ctx, job.company, 330, h * 0.33, 84, "#fff8ea", w - 370, 800, "left");
         write(ctx, job.role, 330, h * 0.74, 58, "#fff8ea", w - 370, 600, "left");
-      }), x, 6.3, z + 0.52);
+      });
+      // Readable from both directions
+      this.sign(12.2, 1.9, name, x, 6.3, z + 0.52);
+      this.sign(12.2, 1.9, name, x, 6.3, z - 0.52, Math.PI);
     });
   }
 
@@ -306,7 +318,39 @@ export class World {
         write(ctx, project.title, 36, h / 2, 100, C.ink, w * 0.54, 800, "left");
         write(ctx, project.category, w - 36, h / 2, 54, C.ink, w * 0.38, 600, "right");
       }), x, 1.5 + 1.05, z + 0.22);
+      this.scaffold(x, z - 0.2, W + 0.5, 1.5, H + 2.3, BACKS[i % BACKS.length]);
     });
+  }
+
+  /** What holds a billboard up, for those who look behind it */
+  private scaffold(x: number, z: number, w: number, y: number, h: number, text: string) {
+    const steel = "#8b8594";
+    const add = (g: THREE.BufferGeometry, color: string, m?: THREE.Matrix4) => this.statics.add(g, color, m);
+    for (let i = 0; i < 6; i++) add(box(0.12, h - 0.3, 0.14), steel, at(x + (i / 5 - 0.5) * (w - 0.5), y + h / 2, z - 0.07));
+    for (const k of [0.07, 0.5, 0.93]) add(box(w - 0.2, 0.16, 0.12), steel, at(x, y + h * k, z - 0.2));
+    for (const s of [-1, 1]) {
+      const px = x + s * 3.8;
+      // Leaning struts on concrete feet, and a cross between them
+      add(rod([px, y + h * 0.93, z - 0.24], [px, 0.35, z - 2.5], 0.1, 8), steel);
+      add(rod([px, y + h * 0.5, z - 0.24], [px, 1.9, z - 2.02], 0.06, 6), steel);
+      this.block(0.9, 0.42, 0.9, "#a59d9c", px, 0, z - 2.5);
+      add(rod([px, y + h * 0.5, z - 1.18], [px - s * 7.6, 0.5, z - 2.42], 0.035, 6), steel);
+    }
+    // Ladder
+    for (const s of [-1, 1]) add(rod([x - 5.1 + s * 0.22, 0, z - 0.8], [x - 5.1 + s * 0.22, y + h, z - 0.3], 0.03, 6), C.yellow);
+    for (let i = 1; i < 22; i++) {
+      const k = i / 22;
+      add(rod([x - 5.32, k * (y + h), z - 0.8 + 0.5 * k], [x - 4.88, k * (y + h), z - 0.8 + 0.5 * k], 0.022, 5), C.yellow);
+    }
+    // Power box with its cable, and a plank somebody wrote on
+    add(new RoundedBoxGeometry(0.7, 0.95, 0.3, 2, 0.04), "#c9c2bb", at(x + 4.7, y + 1.4, z - 0.3));
+    add(rod([x + 4.7, y + 0.95, z - 0.3], [x + 4.7, 0, z - 0.3], 0.035, 6), C.ink);
+    add(box(6.3, 1.06, 0.08), C.woodLight, at(x, y + 2.55, z - 0.3, 0, 1, 0, 0.02));
+    this.sign(6.1, 0.9, canvasTexture(976, 144, (ctx, cw, ch) => {
+      ctx.fillStyle = C.woodLight;
+      ctx.fillRect(0, 0, cw, ch);
+      write(ctx, text, cw / 2, ch / 2, 92, C.ink, cw * 0.92, 700);
+    }), x, y + 2.55, z - 0.35, Math.PI).rotation.z = -0.02;
   }
 
   private contact() {

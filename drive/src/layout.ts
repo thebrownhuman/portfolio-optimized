@@ -112,8 +112,11 @@ export function pathDistance(x: number, z: number) {
 /** Places kept free of grass: [x, z, half width x, half depth z] */
 export const BARE: [number, number, number, number][] = [
   [23, 23, 16, 3.4], [57, 2, 4.4, 24], [66, 1, 3.6, 8], [0, 44.5, 34, 7], [-16, -7.8, 2.2, 2.2], [23, -12, 6, 2.6], [-31, -10, 2.4, 2.6],
-  [-13, 3.4, 3.4, 2.4], [-7, 18.5, 2.4, 2.4],
+  [-13, 3.4, 3.4, 2.4], [-7, 18.5, 2.4, 2.4], [-60, -1.6, 3.2, 5.2], [-53.4, -2.6, 2.4, 0.9],
 ];
+
+/** The body scanner, and its screen: x, z */
+export const SCANNER = { x: -60, z: -2, screenX: -53.4, screenZ: -2.6 };
 
 export const SPAWN = { x: -1.5, z: CROSS_Z, heading: Math.PI / 2 };
 
@@ -177,7 +180,7 @@ export const BENCHES: [number, number, number][] = [
 export const CRATES: [number, number][] = [[35, 54], [-36, 45], [51.5, 28.5], [37.5, -41]];
 
 /** Crates of legacy code. Do not touch */
-export const LEGACY: [number, number][] = [[-57, -33], [8.5, -27.5], [-58, 6], [35, -16], [50, -26]];
+export const LEGACY: [number, number][] = [[-57, -33], [8.5, -27.5], [-54, -9], [35, -16], [50, -26]];
 
 /** On its cape, sweeping the island with its beam at night */
 export const LIGHTHOUSE = { x: LANDS[0][0] + 1, z: LANDS[0][1] - 1 };

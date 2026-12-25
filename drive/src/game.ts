@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { Sounds } from "./audio";
 import { CameraRig } from "./cameraRig";
 import { CarModel, silhouette } from "./carModel";
+import { checkup } from "./checkup";
 import { links, projectUrl, projects } from "./content";
 import { Environment } from "./environment";
 import { Grass } from "./grass";
@@ -12,7 +13,7 @@ import { Input, type Action } from "./input";
 import { GhostCar, LapTape } from "./ghost";
 import { LapTimer } from "./lap";
 import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
-import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SCANNER, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { PhotoMode } from "./photo";
@@ -28,6 +29,7 @@ import { Tracks } from "./tracks";
 import type { PlaceAction, UI } from "./ui";
 import { GRAVITY, NO_INPUT, RIDE_HEIGHT, Vehicle } from "./vehicle";
 import { Whirl } from "./whirl";
+import { XRay } from "./xray";
 import { World } from "./world";
 
 const STEP = 1 / 60;
@@ -101,6 +103,8 @@ export async function startGame(ui: UI) {
   car.paint.spray(paint.hex, paint.metal);
   scene.add(car.group);
   const particles = new Particles(scene, calm);
+  const xray = new XRay(renderer, car);
+  world.scanner.connect(xray.target.texture);
   const rig = new CameraRig(canvas, calm);
   const map = new MapView(ui.map, calm);
   const post = new Post(renderer, 4);
@@ -537,9 +541,32 @@ export async function startGame(ui: UI) {
     return speed < 6;
   }
 
+  /** The body scanner beside the ring road */
+  function checkUp(dt: number, speed: number) {
+    const { scanner } = world;
+    const news = scanner.update(dt, carPosition, vehicle.heading(), playing ? speed : 99);
+    if (news === "knock") sounds.knock(knocks++);
+    else if (news === "start") sounds.tick();
+    else if (news === "fast") ui.toast("Too fast for a scan. Stop inside the ring");
+    else if (news === "left") ui.toast("Scan cancelled. Hold still next time");
+    else if (news === "done") {
+      const report = checkup({
+        damage: car.damage, lost: car.parts.filter((p) => !p.on).map((p) => p.name),
+        lamps: car.lamps.filter((l) => l.broken).length, found, coffees: world.coffees.length,
+      });
+      scanner.show(report);
+      sounds.result(report.well);
+      note("scan");
+    }
+    const looking = scanner.stage !== "idle";
+    if (looking) xray.render(found, scanner.turn);
+    rig.show = looking && speed < 2 ? [SCANNER.x + 3.6, 2.1, SCANNER.z, 0.47] : null;
+  }
+
   // Letters, walls and barrels build themselves up again behind the player's back
   setInterval(() => world.props.tidy(carPosition.x, carPosition.z, 62, ["letters", "keys", "bricks", "barrels", "benches", "wood-crates", "legacy"]), 1500);
 
+  let knocks = 0;
   let dustDue = 0;
   function trail(dt: number, boost: boolean) {
     if (vehicle.grounded < 2) return;
@@ -639,6 +666,7 @@ export async function startGame(ui: UI) {
     const v = vehicle.body.linvel();
     const parked = playing ? visit(Math.hypot(v.x, v.z)) : false;
     const lapTime = lap.running ? lap.time : null;
+    checkUp(dt, Math.hypot(v.x, v.z));
     if (playing) ui.lap(lapTime, lapTime !== null && lapTime > 1.5 ? tape.gap(carPosition.x, carPosition.z, v.x, v.z, lapTime) : null);
     ghost.update(lapTime === null ? null : Math.max(0, lapTime + (alpha - 1) * STEP), tape, carPosition);
     car.update(vehicle, wish.brake || (wish.throttle < 0 && vehicle.speed > 0.5), dt);
@@ -709,6 +737,7 @@ export async function startGame(ui: UI) {
 
   // Compile shaders and upload everything before the start button lights up
   frame(STEP);
+  xray.render(found, 0);
   warmUp();
 
   renderer.setAnimationLoop((now) => {

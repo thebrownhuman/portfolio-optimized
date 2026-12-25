@@ -142,6 +142,18 @@ export class Sounds {
     this.tone("triangle", 70, 190 + power * 90, 0.2, 0.22 + power * 0.14);
   }
 
+  /** The scanner at work: the knocking that everybody who lay in one knows */
+  knock(n: number) {
+    const f = [92, 92, 110, 92][n % 4];
+    this.tone("square", f, f * 0.94, 0.075, 0.07);
+    this.burst(f * 6, 3, 0.06, 0.16, "bandpass");
+  }
+
+  /** Two notes: up when all is well, down when it is not */
+  result(well: boolean) {
+    (well ? [784, 1175] : [523, 392]).forEach((f, i) => this.tone("sine", f, f, 0.32, 0.13, i * 0.17));
+  }
+
   /** Two clicks of a camera */
   shutter() {
     this.burst(3200, 2, 0.05, 0.3);
