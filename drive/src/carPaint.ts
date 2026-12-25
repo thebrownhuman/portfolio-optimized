@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { split, tint } from "./geo";
-import { patch } from "./shaders";
+import { patch, shared } from "./shaders";
 
 /** roughness, metal, lacquer */
 export const FINISH = {
@@ -51,7 +51,7 @@ export class CarPaint {
 
   constructor() {
     this.material = patch(new THREE.MeshPhysicalMaterial({ vertexColors: true, clearcoat: 1, clearcoatRoughness: 0.04, roughness: 1, metalness: 1 }), "car", {
-      uniforms: { uMud: this.mud, uWet: this.wet },
+      uniforms: { uMud: this.mud, uDamp: this.wet },
       head: "varying vec3 vSpot; varying vec3 vFinish; varying float vWear; varying vec2 vGround;\n",
       vertex: [
         ["#include <common>", "#include <common>\nattribute vec3 finish; attribute float wear;"],
@@ -60,7 +60,7 @@ export class CarPaint {
           vGround = (modelMatrix * vec4(position, 1.)).xz;`],
       ],
       fragment: [
-        ["#include <common>", "#include <common>\nuniform float uMud, uWet;\nvec3 finishNow;"],
+        ["#include <common>", "#include <common>\nuniform float uMud, uDamp;\nvec3 finishNow;"],
         ["#include <roughnessmap_fragment>", `
           finishNow = vFinish;
           {
@@ -82,8 +82,8 @@ export class CarPaint {
             vec3 earth = mix(vec3(.22, .115, .055), vec3(.42, .245, .125), b.r);
             diffuseColor.rgb = mix(mix(diffuseColor.rgb, earth, film * .7), earth * (.75 + .4 * b.a), mud);
             finishNow = mix(mix(finishNow, vec3(.8, 0., .1), film), vec3(.95, 0., 0.), mud);
-            finishNow.x = mix(finishNow.x, finishNow.x * .35, uWet);
-            diffuseColor.rgb *= 1. - uWet * .25 * finishNow.x;
+            finishNow.x = mix(finishNow.x, finishNow.x * .35, uDamp);
+            diffuseColor.rgb *= 1. - uDamp * .25 * finishNow.x;
           }
           float roughnessFactor = finishNow.x;`],
         ["#include <metalnessmap_fragment>", "float metalnessFactor = finishNow.y;"],
@@ -111,7 +111,8 @@ export class CarPaint {
       this.wet.value = 1;
       this.mud.value = Math.max(0, this.mud.value - dt * 0.9);
     } else {
-      this.wet.value = Math.max(0, this.wet.value - dt * 0.06);
+      this.wet.value = Math.max(shared.uRain.value, this.wet.value - dt * 0.06);
+      this.mud.value = Math.max(0, this.mud.value - dt * 0.05 * shared.uRain.value);
       // Wet cars pick up far more
       this.mud.value = Math.min(1, this.mud.value + dirt * (0.0016 + 0.004 * this.wet.value));
     }

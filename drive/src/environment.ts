@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { ISLAND, SEA_LEVEL } from "./layout";
 import { HOURS, MOODS, type Mood } from "./palette";
+import { rainAt } from "./rain";
 import { HEAD, shared } from "./shaders";
 
 /** Seconds for one whole day */
@@ -10,10 +11,11 @@ const NOON = 0.12;
 const MIDNIGHT = 0.68;
 const SHADOW_HALF = 38;
 
+const GREY = new THREE.Color();
+const NIGHT_GREY = new THREE.Color("#45467c");
+
 const SKY_LIGHT = /* glsl */ `
-uniform vec3 uLow, uHigh;
 const vec3 LOW_SUN = vec3(-.4167, .1687, -.8930);
-vec3 skyColor(vec3 n) { return mix(uLow, uHigh, smoothstep(.0, .5, n.y)); }
 `;
 
 const WATER = /* glsl */ `
@@ -30,7 +32,8 @@ void main() {
              + (texture2D(uNoise, p * .083 - uTime * vec2(.013, .017)).gr - .5) * .8
              + (texture2D(uNoise, p * .27 + uTime * vec2(.03, -.021)).rg - .5) * .35;
   float calm = 1. - smoothstep(60., 220., away) * .7;
-  vec3 n = normalize(vec3(slope.x * .34 * calm, 1., slope.y * .34 * calm));
+  vec2 rings = away < 70. && uRain > .01 ? rainRings(p) * smoothstep(70., 30., away) * .5 : vec2(0.);
+  vec3 n = normalize(vec3(slope.x * .34 * calm + rings.x, 1., slope.y * .34 * calm + rings.y));
 
   float thick = 1. - exp(-depth * .85);
   vec3 col = mix(uShallow, uDeep, thick);
@@ -85,12 +88,12 @@ void main() {
     // Flat cloud layer seen from below, with a lit edge
     vec2 q = n.xz / (n.y + .12);
     float a = texture2D(uNoise, q * .055 + uTime * .0006).r * .7 + texture2D(uNoise, q * .17 + uTime * .0011).r * .3;
-    float cover = smoothstep(.50, .72, a) * smoothstep(.015, .14, n.y) * (.75 - .5 * uNight);
+    float cover = smoothstep(.50 - .3 * uRain, .72 - .1 * uRain, a) * smoothstep(.015, .14, n.y) * (.75 - .5 * uNight);
     col = mix(col, mix(uLow * 1.12, vec3(1., .97, .93) * (1. - uNight * .85) * 1.1, smoothstep(.5, .85, a)), cover);
   }
   vec2 g = vec2(atan(n.x, n.z) * 70., n.y * 110.);
   float star = step(.988, random(floor(g))) * smoothstep(.5, .1, length(fract(g) - .5));
-  col += star * uNight * smoothstep(.03, .25, n.y) * 1.6 * (.6 + .4 * sin(uTime * 2. + g.x));
+  col += star * uNight * (1. - uRain) * smoothstep(.03, .25, n.y) * 1.6 * (.6 + .4 * sin(uTime * 2. + g.x));
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -105,6 +108,8 @@ export class Environment {
   readonly mood: Mood = { ...MOODS.day };
   /** 0 = day, 1 = night: how much lamps should shine */
   night = 0;
+  /** 0 = dry, 1 = pouring */
+  rain = 0;
   /** Called when day turns into night or back */
   onNight: (night: boolean) => void = () => {};
   private hour = 0.02;
@@ -112,10 +117,10 @@ export class Environment {
   private wasNight = false;
   private fog = new THREE.Fog(0, 80, 260);
   private half = SHADOW_HALF;
+  private above = 0;
   private direction = new THREE.Vector3();
   private water: THREE.Mesh;
   private light = {
-    uLow: { value: new THREE.Color() }, uHigh: { value: new THREE.Color() },
     uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
   };
   private reflections: Partial<Record<"day" | "night", THREE.Texture>> = {};
@@ -176,9 +181,7 @@ export class Environment {
     const half = SHADOW_HALF + (ISLAND.hx + 10 - SHADOW_HALF) * above;
     if (half === this.half) return;
     this.half = half;
-    shared.uAbove.value = above;
-    this.fog.near = 80 + above * 400;
-    this.fog.far = 260 + above * 900;
+    shared.uAbove.value = this.above = above;
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -half;
     cam.right = cam.top = half;
@@ -220,9 +223,23 @@ export class Environment {
       else if (p instanceof THREE.Vector3) m.from = p.clone().lerp(q as THREE.Vector3, k).normalize();
       else (m[key as "sunI"] as number) = THREE.MathUtils.lerp(p as number, q as number, k);
     }
+    // A shower: grey sky, little sun, haze close by
+    const rain = (this.rain = rainAt(t));
+    if (rain > 0) {
+      GREY.set("#8f93ad").lerp(NIGHT_GREY, m.lamps);
+      m.low.lerp(GREY, 0.62 * rain);
+      m.high.lerp(GREY.multiplyScalar(0.62), 0.7 * rain);
+      m.deep.lerp(GREY.multiplyScalar(0.45), 0.4 * rain);
+      m.sunI *= 1 - (0.72 - 0.45 * m.lamps) * rain;
+      m.ambientI *= 1 + 0.18 * rain;
+      m.reflect *= 1 + 0.35 * rain;
+      m.clouds *= 1 - 0.6 * rain;
+    }
+    this.fog.near = (80 - 40 * rain) * (1 - this.above) + 480 * this.above;
+    this.fog.far = (260 - 80 * rain) * (1 - this.above) + 1160 * this.above;
     this.fog.color.copy(m.low);
-    this.light.uLow.value.copy(m.low);
-    this.light.uHigh.value.copy(m.high);
+    shared.uLow.value.copy(m.low);
+    shared.uHigh.value.copy(m.high);
     this.light.uShallow.value.copy(m.shallow);
     this.light.uDeep.value.copy(m.deep);
     this.light.uFoam.value.copy(m.foam);

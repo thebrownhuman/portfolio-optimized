@@ -38,6 +38,12 @@ export const shared = {
   uNight: { value: 0 },
   /** 0 = camera near the ground, 1 = map seen from high above */
   uAbove: { value: 0 },
+  /** How hard it rains, and how wet that has made the ground */
+  uRain: { value: 0 },
+  uWet: { value: 0 },
+  /** Sky at the horizon and overhead */
+  uLow: { value: new THREE.Color() },
+  uHigh: { value: new THREE.Color() },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunColor: { value: new THREE.Color() },
   /** Light of the small lamps, seen from above */
@@ -50,8 +56,8 @@ export const shared = {
 
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;
-uniform float uTime, uClouds, uNight, uAbove;
-uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash;
+uniform float uTime, uClouds, uNight, uAbove, uRain, uWet;
+uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uLow, uHigh;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
@@ -61,6 +67,21 @@ float shore(vec2 p) {
   return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${ISLAND.r.toFixed(1)};
 }
 float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 skyColor(vec3 n) { return mix(uLow, uHigh, smoothstep(.0, .5, n.y)); }
+/** Slope of the rings that raindrops leave on water */
+vec2 rainRings(vec2 p) {
+  vec2 sum = vec2(0.);
+  for (float i = 0.; i < 3.; i++) {
+    vec2 q = p * (1.15 + i * .4) + i * 7.3;
+    vec2 id = floor(q);
+    float t = uTime * (1.1 + i * .17) + random(id + i) * 5.;
+    vec2 f = fract(q) - .5 - (vec2(random(id + floor(t)), random(id.yx + floor(t) * 1.7)) - .5) * .5;
+    t = fract(t);
+    float r = length(f), off = r - t * .36;
+    sum += f / max(r, .01) * sin(off * 70.) * smoothstep(.07, .0, abs(off)) * (1. - t) * smoothstep(.0, .1, t);
+  }
+  return sum * uRain;
+}
 /** Colour of a meadow at a spot: the same for the blades and for the soil under them */
 vec3 meadow(vec2 p) {
   float a = texture2D(uNoise, p * .011).r;

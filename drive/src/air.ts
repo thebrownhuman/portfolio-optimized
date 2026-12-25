@@ -99,7 +99,7 @@ export function buildMotes(count: number) {
         vec2 rim = abs(at - middle) / box;
         float show = smoothstep(.5, .4, max(rim.x, rim.y));
         float blink = pow(.5 + .5 * sin(uTime * (1.1 + seed.w * 1.4) + seed.x * 60.), 3.);
-        vGlow = mix(vec3(1., .82, .5) * .07 * cloudShade(at), vec3(3.4, 3.1, .55) * blink * (.25 + green), uNight) * show;
+        vGlow = mix(vec3(1., .82, .5) * .07 * cloudShade(at), vec3(3.4, 3.1, .55) * (1. - uRain * .85) * blink * (.25 + green), uNight) * show;
         vec4 p = viewMatrix * vec4(at.x, y, at.y, 1.);
         p.xy += position.xy * mix(.022, .085, uNight) * (.7 + seed.w * .6);
         gl_Position = projectionMatrix * p;

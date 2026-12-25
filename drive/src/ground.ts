@@ -97,13 +97,28 @@ const COLOR = /* glsl */ `
   }
   // Broken kerb of darker, damp earth beside the asphalt
   base *= 1. - .28 * smoothstep(.9, .05, abs(field.g - .1)) * (1. - tar);
+
+  // Rain soaks everything, and fills the hollows
+  float pool = 0.;
+  vec2 rings = vec2(0.);
+  if (uWet > .01) {
+    base *= 1. - .42 * uWet * (1. - wet);
+    rough = mix(rough, rough * .55, uWet);
+    // A blurred copy of the noise gives round puddles instead of speckles
+    float hollow = textureLod(uNoise, p * vec2(.036, .052), 3.).r * .7 + textureLod(uNoise, p * .11 + .4, 3.).g * .3 + .03 * tar - .25 * sandy - .3 * green + (n3.r - .5) * .012 + groove * .03;
+    pool = smoothstep(.67 - .085 * uWet, .687 - .085 * uWet, hollow) * uWet * step(-.3, vHigh) * step(vHigh, .02);
+    base *= 1. - .55 * pool;
+    rough = mix(rough, .06, pool);
+    relief = mix(relief, 0., pool);
+    if (pool > .01 && uRain > .01) rings = rainRings(p) * pool;
+  }
   diffuseColor.rgb = base;
 `;
 
 export function buildGround(cell: number) {
   const material = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), "ground", {
-    head: "varying vec2 vGround;\n",
-    vertex: [["#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz;"]],
+    head: "varying vec2 vGround; varying float vHigh;\n",
+    vertex: [["#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz; vHigh = position.y;"]],
     fragment: [
       ["#include <common>", `#include <common>
         vec3 bumped(vec3 at, vec3 n, float h) {
@@ -115,6 +130,18 @@ export function buildGround(cell: number) {
       ["#include <roughnessmap_fragment>", "float roughnessFactor = rough;"],
       ["#include <normal_fragment_maps>", "normal = bumped(-vViewPosition, normal, relief);"],
       CLOUD_LIGHT,
+      ["#include <opaque_fragment>", `
+        if (pool > .0) {
+          // The sky and nearby lamps in a puddle
+          vec3 eye = normalize(cameraPosition - vec3(p.x, vHigh, p.y));
+          vec3 up = normalize(vec3(rings.x * .55 + (n3.g - .5) * .03, 1., rings.y * .55 + (n3.a - .5) * .03));
+          vec3 bounce = reflect(-eye, up);
+          float shine = .06 + .94 * pow(1. - max(dot(up, eye), 0.), 4.);
+          vec2 beyond = p + bounce.xz / max(bounce.y, .2) * 2.6;
+          vec3 mirror = skyColor(vec3(bounce.x, bounce.y * .6, bounce.z)) + lampLight(beyond) * .8;
+          outgoingLight = mix(outgoingLight, mirror, clamp(shine + .22, 0., .9) * pool);
+        }
+        #include <opaque_fragment>`],
     ],
   });
   const mesh = new THREE.Mesh(groundGeometry(cell), material);

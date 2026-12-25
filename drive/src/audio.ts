@@ -5,7 +5,7 @@ export class Sounds {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
-  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode } | null = null;
+  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode } | null = null;
   private lastHit = 0;
   muted: boolean;
 
@@ -58,12 +58,16 @@ export class Sounds {
       src.start();
       return g;
     };
-    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass") };
+    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass") };
   }
 
   setMuted(muted: boolean) {
     this.muted = muted;
     if (this.ctx) this.out.gain.setTargetAtTime(muted ? 0 : 0.6, this.ctx.currentTime, 0.05);
+  }
+
+  rain(level: number) {
+    if (this.ctx) this.engine?.rain.gain.setTargetAtTime(level * 0.055, this.ctx.currentTime, 0.4);
   }
 
   /** Quiet while the tab is hidden */

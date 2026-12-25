@@ -14,6 +14,8 @@ import { CHECKPOINTS, COFFEES, DUNES, SPAWN, nearestRoad, onRoad, places, type P
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { Post } from "./post";
+import { LEVELS, Pace, startLevel } from "./quality";
+import { Rain } from "./rain";
 import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
 import { shared } from "./shaders";
@@ -58,21 +60,22 @@ export async function startGame(ui: UI) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const quality = { post: !ui.touch };
   renderer.info.autoReset = false;
-  let ratio = Math.min(devicePixelRatio, ui.touch ? 1.75 : 1.5);
-  renderer.setPixelRatio(ratio);
+  const gl = renderer.getContext();
+  const chip = gl.getExtension("WEBGL_debug_renderer_info");
+  const pace = new Pace(startLevel(chip ? String(gl.getParameter(chip.UNMASKED_RENDERER_WEBGL)) : "", ui.touch));
 
   const scene = new THREE.Scene();
   const physics = new RAPIER.World(GRAVITY);
   physics.timestep = STEP;
   const events = new RAPIER.EventQueue(true);
-  const environment = new Environment(scene, ui.touch ? 1024 : 4096);
+  const environment = new Environment(scene, LEVELS[pace.level].shadow);
   environment.setReflection("day", reflection);
   const world = new World(physics, 90);
-  const grass = new Grass(ui.touch ? 25_000 : 110_000);
+  const grass = new Grass(ui.touch ? 40_000 : 190_000);
+  const rain = new Rain(6500, 1600);
   const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
-  scene.add(world.group, buildGround(0.8), grass.mesh);
+  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   scene.add(car.group);
@@ -86,7 +89,18 @@ export async function startGame(ui: UI) {
     rig.resize(innerWidth / innerHeight);
   };
   addEventListener("resize", resize);
-  resize();
+
+  /** Draws as much as this machine can keep up with */
+  function useLevel() {
+    const { ratio, share, shadow, shade } = LEVELS[pace.level];
+    renderer.setPixelRatio(Math.min(devicePixelRatio, ratio));
+    environment.setShadowSize(shadow);
+    grass.setShare(share);
+    rain.setShare(share);
+    post.shade = shade;
+    resize();
+  }
+  useLevel();
 
   // ---- game state
 
@@ -441,7 +455,10 @@ export async function startGame(ui: UI) {
     let wading = false;
     for (let i = 0; i < 4; i++) {
       const c = vehicle.contact(i);
-      if (!c || c.y > -0.78) continue;
+      if (!c) continue;
+      // Wet road: tyres throw up a little water
+      if (shared.uWet.value > 0.4 && c.y > -0.3 && c.y < 0.1 && Math.random() < (speed - 4) * dt * 1.4 * shared.uWet.value) particles.spray(c.x, c.y + 0.05, c.z, v.x, v.z, 0.12 + speed * 0.02);
+      if (c.y > -0.78) continue;
       wading = true;
       if (Math.random() < speed * dt * 9) particles.spray(c.x, -0.7, c.z, v.x, v.z, 0.4 + speed * 0.07);
     }
@@ -454,10 +471,6 @@ export async function startGame(ui: UI) {
   let before = performance.now();
   let pending = 0;
   let time = 0;
-  let slow = 0;
-  let frames = 0;
-  let settled = false;
-  let previous: { average: number; ratio: number } | null = null;
   let wish = { throttle: 0, steer: 0, brake: false, boost: false };
 
   function frame(dt: number) {
@@ -486,6 +499,8 @@ export async function startGame(ui: UI) {
     rig.update(carPosition, v, active, parked, time, dt);
     map.update(rig.camera, carPosition, vehicle.heading(), dt);
     environment.update(time, dt, rig.focus, map.above);
+    rain.update(environment.rain, dt);
+    sounds.rain(environment.rain);
     car.setNight(environment.night);
     world.setNight(environment.night);
     shared.uCar.value.copy(carPosition);
@@ -498,41 +513,19 @@ export async function startGame(ui: UI) {
     }
     tracks.render(dt);
     renderer.info.reset();
-    if (quality.post) post.render(scene, rig.camera, environment.mood, 1, map.above, time);
+    const { post: polish, soft } = LEVELS[pace.level];
+    if (polish) post.render(scene, rig.camera, environment.mood, soft * (1 - map.above), map.above, time);
     else renderer.render(scene, rig.camera);
-  }
-
-  /** Weak graphics chip: draw fewer pixels rather than fewer frames */
-  function watchSpeed(ms: number) {
-    if (ms > 100) return;
-    slow += ms;
-    if (++frames < 90) return;
-    const average = slow / frames;
-    slow = frames = 0;
-    const setRatio = (r: number) => {
-      ratio = r;
-      renderer.setPixelRatio(r);
-      resize();
-    };
-    // Fewer pixels made no difference, so something else sets the pace (a 30 Hz screen, power saving): undo and leave it
-    if (previous && average > previous.average * 0.9) {
-      setRatio(previous.ratio);
-      settled = true;
-    } else if (!settled && average > 21 && ratio > 0.75) {
-      previous = { average, ratio };
-      setRatio(Math.max(0.75, ratio - 0.25));
-      return;
-    }
-    previous = null;
   }
 
   // Compile shaders and upload everything before the start button lights up
   frame(STEP);
+  loadReflection(renderer, "night").then((texture) => environment.setReflection("night", texture), () => {});
 
   renderer.setAnimationLoop((now) => {
     const ms = now - before;
     before = now;
-    watchSpeed(ms);
+    if (pace.tick(ms)) useLevel();
     frame(Math.min(0.1, Math.max(0, ms / 1000)));
   });
   document.addEventListener("visibilitychange", () => sounds.pause(document.hidden));
@@ -548,7 +541,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, quality, map, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, useLevel, map, rain, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }
