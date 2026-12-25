@@ -123,6 +123,14 @@ function shellGeometry() {
   return k.build(0.17);
 }
 
+/** The whole car in one piece, for the ghost */
+export function silhouette() {
+  const b = new Batch();
+  b.add(shellGeometry(), "#fff").add(bonnetGeometry(), "#fff", at(HINGE.x, HINGE.y, HINGE.z));
+  for (const [x, z] of WHEELS) b.add(wheelGeometry(), "#fff", at(x, AXLE_Y, z));
+  return b.merged()[0];
+}
+
 /** Pivot at the windscreen, so it can fly up */
 const HINGE = new THREE.Vector3(0, 0.66, 0.56);
 function bonnetGeometry() {

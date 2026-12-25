@@ -156,10 +156,17 @@ export class UI {
     }, 4200);
   }
 
-  lap(time: number | null) {
-    const chip = $("lap");
-    chip.hidden = time === null;
-    if (time !== null) chip.textContent = `Lap ${time.toFixed(1)} s`;
+  /** gap: seconds behind (+) or ahead (-) of the ghost, null without one */
+  lap(time: number | null, gap: number | null = null) {
+    $("lap").hidden = time === null;
+    if (time === null) return;
+    $("lap-time").textContent = `Lap ${time.toFixed(1)} s`;
+    const chip = $("lap-gap");
+    chip.hidden = gap === null;
+    if (gap === null) return;
+    const behind = gap >= 0.05;
+    chip.classList.toggle("behind", behind);
+    chip.textContent = `${behind ? "+" : "−"}${Math.abs(gap).toFixed(1)}`;
   }
 
   pressed(id: "night" | "sound", on: boolean) {

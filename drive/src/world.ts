@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { jobs, links, person, projects, skills } from "./content";
 import { buildButterflies, buildGusts, buildLeaves, buildMotes, buildShafts, type Crown } from "./air";
 import { Coast } from "./coast";
+import { Crabs } from "./crabs";
 import { Details } from "./details";
 import { buildFire } from "./fire";
 import { buildFlowers } from "./flowers";
@@ -51,6 +52,7 @@ export class World {
   private crowns: Crown[] = [];
   private details: Details;
   private coast: Coast;
+  private crabs: Crabs;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
   private random = seeded(2026);
@@ -100,6 +102,7 @@ export class World {
     };
     this.details = new Details(site);
     this.coast = new Coast(site);
+    this.crabs = new Crabs(site);
     bakeLamps(this.lights);
 
     this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54), buildGusts(14));
@@ -706,9 +709,10 @@ export class World {
     return (this.coast.opened = true);
   }
 
-  update(time: number, dt: number, activePad: string | null, car: THREE.Vector3, camera: THREE.Camera, splash: (x: number, z: number, power: number) => void) {
+  update(time: number, dt: number, activePad: string | null, car: THREE.Vector3, carSpeed: number, camera: THREE.Camera, splash: (x: number, z: number, power: number) => void, dig: (x: number, y: number, z: number) => void) {
     this.details.update(time, dt, activePad);
     this.coast.update(time, dt, car, camera, splash);
+    this.crabs.update(dt, car, carSpeed, dig);
     for (const c of this.coffees) {
       if (c.taken) continue;
       c.mesh.position.y = c.y + Math.sin(time * 2 + c.x) * 0.14;

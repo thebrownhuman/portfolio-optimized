@@ -3,15 +3,16 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { Sounds } from "./audio";
 import { CameraRig } from "./cameraRig";
-import { CarModel } from "./carModel";
+import { CarModel, silhouette } from "./carModel";
 import { links, projectUrl, projects } from "./content";
 import { Environment } from "./environment";
 import { Grass } from "./grass";
 import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
+import { GhostCar, LapTape } from "./ghost";
 import { LapTimer } from "./lap";
 import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
-import { CHECKPOINTS, CHEST, COFFEES, LIGHTHOUSE, DUNES, SEA_LEVEL, SPAWN, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
+import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, LIGHTHOUSE, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
 import { Post } from "./post";
@@ -40,6 +41,8 @@ export async function startGame(ui: UI) {
   const canvas = document.getElementById("game") as HTMLCanvasElement;
   const savedLap = Number(store.get("lap")) || null;
   const lap = new LapTimer(CHECKPOINTS, 6.5, savedLap);
+  const tape = new LapTape(store.get("ghost"));
+  const ghost = new GhostCar(silhouette());
   const goals = new Goals(store.get("goals"));
   let paint = PAINTS.find((p) => p.id === store.get("paint") && goals.owns(p)) ?? PAINTS[0];
   const sounds = new Sounds(store.get("muted") === "1");
@@ -89,7 +92,7 @@ export async function startGame(ui: UI) {
   const storm = new Storm(sounds, calm);
   const whirl = new Whirl();
   const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
-  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh, whirl.group);
+  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh, whirl.group, ghost.group);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   car.paint.spray(paint.hex, paint.metal);
@@ -435,10 +438,15 @@ export async function startGame(ui: UI) {
       note("lap");
       const best = time === lap.best;
       if (best) store.set("lap", String(time));
+      if (best || !tape.ready) {
+        const lapse = tape.keep();
+        if (lapse) store.set("ghost", lapse);
+      }
       ui.toast(best ? `New best lap: ${time.toFixed(1)} s` : `Lap: ${time.toFixed(1)} s`, 4000);
       sounds.win();
       if (best) particles.confetti(p.x, 3, p.z);
     }
+    tape.record(lap.running ? lap.time : null, p, vehicle.body.rotation());
     return wish;
   }
 
@@ -561,13 +569,15 @@ export async function startGame(ui: UI) {
 
     const v = vehicle.body.linvel();
     const parked = playing ? visit(Math.hypot(v.x, v.z)) : false;
-    if (playing) ui.lap(lap.running ? lap.time : null);
+    const lapTime = lap.running ? lap.time : null;
+    if (playing) ui.lap(lapTime, lapTime !== null && lapTime > 1.5 ? tape.gap(carPosition.x, carPosition.z, v.x, v.z, lapTime) : null);
+    ghost.update(lapTime === null ? null : Math.max(0, lapTime + (alpha - 1) * STEP), tape, carPosition);
     car.update(vehicle, wish.brake || (wish.throttle < 0 && vehicle.speed > 0.5), dt);
     trail(dt, wish.boost);
     fumes(dt);
     weather(dt);
     particles.update(dt);
-    world.update(time, dt, active?.id ?? null, carPosition, rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power));
+    world.update(time, dt, active?.id ?? null, carPosition, Math.hypot(v.x, v.z), rig.camera, (x, z, power) => particles.splash(x, z, 0.45 * power), dig);
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
     map.update(rig.camera, carPosition, vehicle.heading(), dt);
@@ -581,6 +591,11 @@ export async function startGame(ui: UI) {
     environment.update(time, dt, rig.focus, map.above);
     rain.update(environment.rain, dt);
     sounds.rain(environment.rain);
+    sounds.around(
+      THREE.MathUtils.smoothstep(coast(carPosition.x, carPosition.z), -26, -2),
+      Math.max(0, 1 - Math.hypot(FIRE.x - carPosition.x, FIRE.z - carPosition.z) / 13),
+      environment.night, environment.rain, dt,
+    );
     car.setNight(environment.night);
     world.setNight(environment.night);
     shared.uCar.value.copy(carPosition);
@@ -600,6 +615,11 @@ export async function startGame(ui: UI) {
     const { post: polish, soft } = LEVELS[pace.level];
     if (polish) post.render(scene, rig.camera, environment.mood, soft * (1 - map.above), map.above, time);
     else renderer.render(scene, rig.camera);
+  }
+
+  /** Sand that a crab throws up */
+  function dig(x: number, y: number, z: number) {
+    for (let i = 0; i < 5; i++) particles.dust(x + (Math.random() - 0.5) * 0.5, y + 0.1, z + (Math.random() - 0.5) * 0.5, "#e2bd92", 0.6);
   }
 
   /** Draws everything once, also what is hidden or out of sight, so that driving never has to wait for it */
@@ -638,7 +658,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, storm, whirl, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, storm, whirl, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

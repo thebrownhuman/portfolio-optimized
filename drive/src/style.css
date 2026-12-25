@@ -51,6 +51,8 @@ kbd { font: inherit; font-weight: 700; color: var(--ink); background: var(--sand
 .hud-left { left: var(--edge); }
 .hud-right { right: var(--edge); }
 .chip { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 4px 15px 1px; border-radius: 13px; background: var(--cream); font-weight: 700; box-shadow: 0 4px 14px rgb(60 20 40 / .18); font-variant-numeric: tabular-nums; }
+#lap-gap { color: #14705f; }
+#lap-gap.behind { color: #b3341f; }
 button.chip:hover { background: #fff; }
 .chip svg { width: 19px; height: 19px; fill: #8a5236; margin-top: -4px; }
 #night[aria-pressed="true"] { background: var(--ink); color: var(--cream); }

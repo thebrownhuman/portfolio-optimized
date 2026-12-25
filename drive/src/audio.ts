@@ -5,7 +5,10 @@ export class Sounds {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
-  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode; gale: GainNode } | null = null;
+  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode; gale: GainNode; waves: GainNode; hiss: GainNode } | null = null;
+  private crickets: GainNode[] = [];
+  /** Seconds until the next bird sings */
+  private song = 2;
   private lastHit = 0;
   muted: boolean;
 
@@ -58,7 +61,31 @@ export class Sounds {
       src.start();
       return g;
     };
-    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass"), gale: loop(520, "bandpass") };
+    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass"), gale: loop(520, "bandpass"), waves: loop(420, "lowpass"), hiss: loop(2600, "bandpass") };
+
+    // Two crickets: a high tone that is chopped into chirps, and the chirps into groups
+    this.crickets = [[4350, 17, 0.8, -0.6], [4720, 15, 0.57, 0.55]].map(([pitch, rate, group, side]) => {
+      const voice = osc("sine");
+      voice.frequency.value = pitch;
+      const level = ctx.createGain();
+      level.gain.value = 0;
+      let last: AudioNode = voice;
+      for (const [type, f] of [["sine", rate], ["square", group]] as const) {
+        const chop = ctx.createGain();
+        chop.gain.value = 0.5;
+        const beat = osc(type);
+        beat.frequency.value = f;
+        const depth = ctx.createGain();
+        depth.gain.value = 0.5;
+        beat.connect(depth).connect(chop.gain);
+        last.connect(chop);
+        last = chop;
+      }
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = side;
+      last.connect(level).connect(pan).connect(this.out);
+      return level;
+    });
   }
 
   setMuted(muted: boolean) {
@@ -68,6 +95,37 @@ export class Sounds {
 
   rain(level: number) {
     if (this.ctx) this.engine?.rain.gain.setTargetAtTime(level * 0.055, this.ctx.currentTime, 0.4);
+  }
+
+  /** The island itself. All levels 0 to 1: how close the sea and the camp fire are, how dark and wet it is */
+  around(sea: number, fire: number, night: number, wet: number, dt: number) {
+    if (!this.ctx || !this.engine) return;
+    const t = this.ctx.currentTime;
+    // Waves roll in every seven seconds or so
+    const swell = 0.45 + 0.35 * Math.sin(t * 0.9) + 0.2 * Math.sin(t * 0.53 + 2);
+    this.engine.waves.gain.setTargetAtTime(sea * swell * 0.4, t, 0.5);
+    this.engine.hiss.gain.setTargetAtTime(sea * swell * swell * 0.035, t, 0.4);
+    const dry = 1 - wet;
+    for (const c of this.crickets) c.gain.setTargetAtTime(night * dry * (1 - sea * 0.6) * 0.011, t, 0.8);
+    if (Math.random() < dt * 11 * fire) this.burst(1400 + Math.random() * 3600, 4, 0.02 + Math.random() * 0.04, fire * fire * (0.15 + Math.random() * 0.35));
+    this.song -= dt;
+    if (this.song > 0) return;
+    this.song = 1.6 + Math.random() * 4.5;
+    if (night < 0.35 && wet < 0.3) this.bird(0.022 * (1 - sea * 0.7));
+  }
+
+  private bird(volume: number) {
+    const pan = this.ctx!.createStereoPanner();
+    pan.pan.value = Math.random() * 1.6 - 0.8;
+    pan.connect(this.out);
+    const high = 2600 + Math.random() * 1500;
+    const kind = Math.floor(Math.random() * 3);
+    // A trill, a two-note call, or a phrase that falls
+    if (kind === 0) for (let i = 0, n = 5 + Math.random() * 6; i < n; i++) this.tone("sine", high, high * 1.18, 0.055, volume, i * 0.075, pan);
+    else if (kind === 1) for (const again of [0, 0.62]) {
+      this.tone("sine", high * 1.1, high * 1.04, 0.16, volume, again, pan);
+      this.tone("sine", high * 0.84, high * 0.8, 0.24, volume, again + 0.2, pan);
+    } else for (let i = 0; i < 4; i++) this.tone("sine", high * (1.25 - i * 0.12), high * (1.02 - i * 0.12), 0.13 + i * 0.02, volume * (1 - i * 0.15), i * 0.17, pan);
   }
 
   /** Howl of the whirlwind, 0 to 1 */
@@ -98,7 +156,7 @@ export class Sounds {
     e.tyres.gain.setTargetAtTime(sliding && grounded ? 0.09 : 0, t, 0.05);
   }
 
-  private tone(type: OscillatorType, from: number, to: number, length: number, volume: number, delay = 0) {
+  private tone(type: OscillatorType, from: number, to: number, length: number, volume: number, delay = 0, into: AudioNode = this.out) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
@@ -109,7 +167,7 @@ export class Sounds {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(volume, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    o.connect(g).connect(this.out);
+    o.connect(g).connect(into);
     o.start(t);
     o.stop(t + length + 0.02);
   }
