@@ -1,3 +1,4 @@
+import { timeChoices, weatherChoices } from '../data/climate.js'
 import { Game } from './Game.js'
 
 export class Options
@@ -9,6 +10,7 @@ export class Options
 
         this.setSound()
         this.setQuality()
+        this.setClimate()
         this.setRespawn()
         this.setReset()
         this.setRenderer()
@@ -37,6 +39,26 @@ export class Options
         {
             text.textContent = this.game.quality.level === 0 ? 'High' : 'Low'
         })
+    }
+
+    setClimate()
+    {
+        const setChoices = (selector, choices, onChange) =>
+        {
+            const element = this.element.querySelector(selector)
+            const text = element.querySelector('span')
+            let index = 0
+
+            element.addEventListener('click', () =>
+            {
+                index = (index + 1) % choices.length
+                text.textContent = choices[index].label
+                onChange(choices[index])
+            })
+        }
+
+        setChoices('.js-weather-choice', weatherChoices, (choice) => this.game.weather.choose(choice.values))
+        setChoices('.js-time-choice', timeChoices, (choice) => this.game.dayCycles.choose(choice.progress))
     }
 
     setRespawn()

@@ -210,6 +210,7 @@ export class Lighting
 
         // Apply day cycles values
         this.colorUniform.value.copy(this.game.dayCycles.properties.lightColor.value)
-        this.intensityUniform.value = this.game.dayCycles.properties.lightIntensity.value
+        this.game.atmosphere.tint(this.colorUniform.value, 0.6)
+        this.intensityUniform.value = this.game.atmosphere.getIntensity(this.game.dayCycles.properties.lightIntensity.value)
     }
 }

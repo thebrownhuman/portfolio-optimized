@@ -7,6 +7,7 @@ import { cameraPosition, color, Fn, min, mix, normalWorld, positionViewDirection
 import { clamp } from 'three/src/math/MathUtils.js'
 import gsap from 'gsap'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { CarDirt } from './CarDirt.js'
 
 export class VisualVehicle
 {
@@ -131,11 +132,21 @@ export class VisualVehicle
         this.paints = {}
 
         this.paints.choices = {}
-        this.paints.choices.red = this.game.materials.getFromName('redGradient')
-        this.paints.choices.orange = this.game.materials.createGradient('orangeGradient', '#ff940d', '#af0071', this.game.materials.debugPanel?.addFolder({ title: 'orangeGradient' }))
-        this.paints.choices.white = this.game.materials.createGradient('whiteGradient', '#ffffff', '#b5b5b5', this.game.materials.debugPanel?.addFolder({ title: 'whiteGradient' }))
-        this.paints.choices.black = this.game.materials.createGradient('blackGradient', '#626262', '#262526', this.game.materials.debugPanel?.addFolder({ title: 'blackGradient' }))
-        
+
+        this.dirt = new CarDirt()
+
+        const createPaint = (name, colorA, colorB) =>
+        {
+            const debugPanel = this.game.materials.debugPanel?.addFolder({ title: `${name}Paint` })
+            this.paints.choices[name] = this.game.materials.createGradient(`${name}Paint`, colorA, colorB, debugPanel, (node) => this.dirt.getNode(node))
+        }
+
+        createPaint('blue', '#38a3ff', '#2a2fc4')
+        createPaint('red', '#ff3a3a', '#721551')
+        createPaint('orange', '#ff940d', '#af0071')
+        createPaint('white', '#ffffff', '#b5b5b5')
+        createPaint('black', '#626262', '#262526')
+
         // Flames
         {
             const material = this.paints.choices.red.clone()
@@ -221,7 +232,7 @@ export class VisualVehicle
             }
         }
 
-        this.paints.changeTo = (name = 'red') =>
+        this.paints.changeTo = (name = 'blue') =>
         {
             const material = this.paints.choices[name]
 
@@ -424,7 +435,7 @@ export class VisualVehicle
         this.parts.chassis.quaternion.copy(physicalVehicle.quaternion)
         
         // Wheels
-        this.wheels.steering += ((this.game.player.steering * physicalVehicle.steeringAmplitude) - this.wheels.steering) * this.game.ticker.deltaScaled * 16
+        this.wheels.steering += (physicalVehicle.steer - this.wheels.steering) * this.game.ticker.deltaScaled * 16
 
         const wheelsRotation = (physicalVehicle.forwardSpeed) / physicalVehicle.wheels.settings.radius * 0.006
 

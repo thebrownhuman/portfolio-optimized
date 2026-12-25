@@ -16,6 +16,7 @@ import { Lighting } from './Ligthing.js'
 import { Materials } from './Materials.js'
 import { Objects } from './Objects.js'
 import { Fog } from './Fog.js'
+import { Atmosphere } from './Atmosphere.js'
 import { DayCycles } from './Cycles/DayCycles.js'
 import { Weather } from './Weather.js'
 import { Noises } from './Noises.js'
@@ -118,6 +119,7 @@ export class Game
         this.tracks = new Tracks()
         this.lighting = new Lighting()
         this.fog = new Fog()
+        this.atmosphere = new Atmosphere()
         this.water = new Water()
         this.materials = new Materials()
         this.objects = new Objects()

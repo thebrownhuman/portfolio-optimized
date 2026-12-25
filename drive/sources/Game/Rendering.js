@@ -3,6 +3,7 @@ import { pass, mrt, output, emissive, renderOutput, vec4 } from 'three/tsl'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { Game } from './Game.js'
 import { cheapDOF } from './Passes/cheapDOF.js'
+import { grade } from './Passes/grade.js'
 import { Inspector } from 'three/addons/inspector/Inspector.js'
 
 export class Rendering
@@ -91,11 +92,11 @@ export class Rendering
         {
             if(level === 0)
             {
-                this.postProcessing.outputNode = this.cheapDOFPass.add(this.bloomPass)
+                this.postProcessing.outputNode = grade(this.cheapDOFPass.add(this.bloomPass), this.game.dayCycles)
             }
             else if(level === 1)
             {
-                this.postProcessing.outputNode = scenePassColor.add(this.bloomPass)
+                this.postProcessing.outputNode = grade(scenePassColor.add(this.bloomPass), this.game.dayCycles)
             }
 
             this.postProcessing.needsUpdate = true
@@ -175,11 +176,5 @@ export class Rendering
 
         if(this.stats)
             this.stats.update()
-
-        if(this.game.monitoring?.stats)
-        {
-            this.game.rendering.renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER)
-            this.game.monitoring.stats.update()
-        }
     }
 }

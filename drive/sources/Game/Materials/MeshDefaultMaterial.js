@@ -33,6 +33,7 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
 
         this.hasCoreShadows = parameters.hasCoreShadows ?? true
         this.hasDropShadows = parameters.hasDropShadows ?? true
+        this.hasCloudShadows = parameters.hasCloudShadows ?? this.hasDropShadows
         this.hasLightBounce = parameters.hasLightBounce ?? true
         this.hasFog = parameters.hasFog ?? true
         this.hasWater = parameters.hasWater ?? true
@@ -109,10 +110,15 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
             if(this.hasDropShadows)
                 dropShadowMix = catchedShadow.oneMinus()
 
+            // Cloud shadow
+            let cloudShadowMix = float(0)
+            if(this.hasCloudShadows)
+                cloudShadowMix = this.game.atmosphere.cloudShadowNode(this.game.lighting.directionUniform)
+
             // Combined shadows
-            if(this.hasCoreShadows || this.hasDropShadows)
+            if(this.hasCoreShadows || this.hasDropShadows || this.hasCloudShadows)
             {
-                const combinedShadowMix = max(coreShadowMix, dropShadowMix, this._shadowNode).clamp(0, 1)
+                const combinedShadowMix = max(coreShadowMix, dropShadowMix, cloudShadowMix, this._shadowNode).clamp(0, 1)
                 
                 const shadowColor = baseColor.rgb.mul(this.game.lighting.shadowColor).rgb
                 outputColor.assign(mix(outputColor, shadowColor, combinedShadowMix))

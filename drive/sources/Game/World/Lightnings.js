@@ -438,6 +438,9 @@ export class Lightnings
             // Sound
             this.sounds.near[Math.floor(Math.random() * this.sounds.near.length)].play(coordinates)
 
+            // Light of the bolt
+            this.game.atmosphere.strike(coordinates)
+
             // Game explosion
             const vehicleHit = this.game.explosions.explode(coordinates, 7, 4, true)
 

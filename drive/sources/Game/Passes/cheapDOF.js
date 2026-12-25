@@ -1,5 +1,4 @@
-import { hashBlur } from 'three/examples/jsm/tsl/display/hashBlur.js'
-import { convertToTexture, Fn, mix, nodeObject, uniform, uv } from 'three/tsl'
+import { convertToTexture, cos, Fn, If, Loop, mix, nodeObject, rand, sin, TWO_PI, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { Node } from 'three/webgpu'
 
 class CheapDOFNode extends Node
@@ -14,8 +13,6 @@ class CheapDOFNode extends Node
 		super('vec4')
 
 		this.textureNode = textureNode
-		this.size = uniform(2)
-		this.separation = uniform(1.25)
 		this.start = uniform(0.2)
 		this.end = uniform(0.5)
 
@@ -28,24 +25,28 @@ class CheapDOFNode extends Node
 		const outputNode = Fn( () =>
 		{
 			// Strength
-			const strength = uv().y.sub(0.5).abs().smoothstep(this.start, this.end)
-			// return vec4(vec3(strength), 1)
+			const strength = uv().y.sub(0.5).abs().smoothstep(this.start, this.end).toVar()
+			const base = this.textureNode.sample(uv()).level(0).toVar()
 
-			// Hash blur
-			const blurOutput = hashBlur(this.textureNode, strength.mul(this.amount), {
-				repeats: this.repeats,
-				premultipliedAlpha: true
+			// Hash blur (the one of three.js), only where something gets blurred:
+			// the sharp band in the middle is 40% of the picture and costs one sample instead of 26
+			If(strength.greaterThan(0), () =>
+			{
+				const amount = strength.mul(this.amount)
+				const blurred = vec3(0).toVar()
+
+				Loop({ start: 0, end: this.repeats, type: 'float' }, ({ i }) =>
+				{
+					const angle = i.div(this.repeats).mul(TWO_PI)
+					const distance = rand(vec2(i, uv().x.add(uv().y))).add(amount).mul(amount)
+					const offset = vec2(cos(angle), sin(angle)).mul(distance)
+					blurred.addAssign(this.textureNode.sample(uv().add(offset)).level(0).rgb)
+				})
+
+				base.assign(vec4(mix(base.rgb, blurred.div(this.repeats), strength), base.a))
 			})
 
-			// // Box blur
-			// const blurOutput = boxBlur(this.textureNode, {
-			// 	size: this.size,
-			// 	separation: this.separation
-			// })
-
-			// return blurOutput
-
-			return mix(this.textureNode, blurOutput, strength)
+			return base
 		} )()
 
 		return outputNode

@@ -1,5 +1,6 @@
 import gsap from 'gsap'
 import { Game } from './Game.js'
+import { getEasing } from './utilities/climate.js'
 import { lerp, remapClamp } from './utilities/maths.js'
 
 export class Weather
@@ -146,6 +147,7 @@ export class Weather
 
         property.value = get()
         property.overrideValue = null
+        property.choice = { target: null, value: 0, mix: 0 } // Picked by the player
 
         // Debug
         property.binding = this.game.debug.addManualBinding(
@@ -155,7 +157,7 @@ export class Weather
             { label: name, min: property.min, max: property.max, step: 0.001 },
             () =>
             {
-                let value = get()
+                let value = this.applyChoice(property, get())
                 
                 if(this.override.strength > 0 && property.overrideValue !== null)
                 {
@@ -190,6 +192,36 @@ export class Weather
 
         this[name] = property
         this.properties.push(property)
+    }
+
+    /** Weather picked by the player: listed properties go to their value and stay there, others follow their course */
+    choose(values = {})
+    {
+        for(const property of this.properties)
+        {
+            const choice = property.choice
+            choice.target = values[property.name] ?? null
+
+            if(choice.target !== null && choice.mix < 0.001)
+                choice.value = choice.target
+        }
+    }
+
+    applyChoice(property, value)
+    {
+        const choice = property.choice
+        const picked = choice.target !== null
+
+        if(!picked && choice.mix < 0.001)
+            return value
+
+        const easing = getEasing(this.game.ticker.deltaScaled, 0.6)
+        choice.mix += ((picked ? 1 : 0) - choice.mix) * easing
+
+        if(picked)
+            choice.value += (choice.target - choice.value) * easing
+
+        return lerp(value, choice.value, choice.mix)
     }
 
     setOverride()

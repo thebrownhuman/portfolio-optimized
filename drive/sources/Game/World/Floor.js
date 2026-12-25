@@ -63,7 +63,7 @@ export class Floor
             // return vec3(slab)
             
             const finalColor = mix(baseColor, slabColor, slab)
-            return finalColor
+            return this.game.atmosphere.groundNode(finalColor, terrainData)
         })()
 
         // Material

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { lerp, remap, smoothstep } from '../utilities/maths.js'
 import { Events } from '../Events.js'
+import { getEasing, getShortestTurn, wrapProgress } from '../utilities/climate.js'
 import gsap from 'gsap'
 
 export class Cycles
@@ -24,6 +25,7 @@ export class Cycles
         this.newAbsoluteProgress = this.absoluteProgress
         this.progress = this.absoluteProgress % 1
         this.progressDelta = 1
+        this.choice = { progress: null, offset: 0 } // Moment picked by the player, reached by shifting the clock
         this.keyframesList = []
         this.properties = []
         this.punctualEvents = new Map()
@@ -140,6 +142,22 @@ export class Cycles
         return keyframes
     }
 
+    /** Goes to a moment and stays there, null to follow the clock again */
+    choose(progress = null)
+    {
+        this.choice.progress = progress
+    }
+
+    getProgress()
+    {
+        const clock = this.absoluteProgress % 1
+        const shifted = wrapProgress(clock + this.choice.offset)
+        const turn = getShortestTurn(shifted, this.choice.progress ?? clock)
+        this.choice.offset += turn * getEasing(this.game.ticker.deltaScaled, 0.8)
+
+        return wrapProgress(clock + this.choice.offset)
+    }
+
     update(firstFrame = false)
     {
         // New absolute progress
@@ -148,7 +166,7 @@ export class Cycles
         this.absoluteProgress = this.newAbsoluteProgress
 
         // New progress
-        const newProgress = this.absoluteProgress % 1
+        const newProgress = this.getProgress()
 
         // Test punctual events
         this.punctualEvents.forEach((punctualEvent) =>
