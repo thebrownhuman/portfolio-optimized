@@ -533,7 +533,7 @@ export async function startGame(ui: UI) {
       ui.showPlace(near);
       if (near) sounds.tick();
       if (near && READABLE.includes(near.id)) note("read", near.id);
-      if (near?.id === "education") world.life.throwCaps();
+      if (near?.id === "education" && !calm) world.life.throwCaps();
     }
     if (world.openChest(carPosition.x, carPosition.z)) {
       ui.toast("Treasure! Somebody waded all the way out here", 4000);
