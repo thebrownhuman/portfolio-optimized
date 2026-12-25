@@ -133,7 +133,8 @@ export class Environment {
   flash = 0;
   /** Called when day turns into night or back */
   onNight: (night: boolean) => void = () => {};
-  private hour = 0.02;
+  /** Days since the start, noon is close to 0 */
+  hour = 0.02;
   private goal: number | null = null;
   private wasNight = false;
   private fog = new THREE.Fog(0, 80, 260);

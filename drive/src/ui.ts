@@ -52,7 +52,7 @@ export class UI {
     this.buildResume();
     this.buildMap();
     document.body.classList.toggle("touch", this.touch);
-    const keys: [string, string][] = [["WASD", "drive"], ["Shift", "boost"], ["Space", "brake"], ["H", "horn"], ["R", "back on the road"], ["G", "goals"]];
+    const keys: [string, string][] = [["WASD", "drive"], ["Shift", "boost"], ["Space", "brake"], ["J", "hop"], ["H", "horn"], ["R", "back on the road"], ["P", "photo"], ["G", "goals"]];
     $("start-keys").append(...(this.touch ? ["Drive with the stick on the left."] : keys.flatMap(([k, t], i) => [i ? "  " : "", el("kbd", {}, k), ` ${t}`])));
 
     document.querySelectorAll<HTMLElement>("[data-open]").forEach((b) => b.addEventListener("click", () => this.open(b.dataset.open as DialogId)));

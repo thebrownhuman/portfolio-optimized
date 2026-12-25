@@ -119,7 +119,7 @@ void main() {
   float lit = dot(ball, (viewMatrix * vec4(uSunDir, 0.)).xyz) * .5 + .5;
   vec3 col = vTone.rgb * (uSunColor * lit * .26 + uAmbient * .34);
   // Fire: white hot inside, red at the rags
-  float fire = clamp(vHeat * 1.5 - d * .7 + (n - .5) * 1.6, 0., 1.);
+  float fire = clamp(vHeat * 1.5 - d * .7 + (n - .5) * 1.6 * min(1., vHeat * 5.), 0., 1.);
   col = mix(col, mix(vec3(1.6, .13, .02), vec3(7., 3.6, 1.1), fire * fire), smoothstep(.05, .4, fire));
   gl_FragColor = vec4(col, a);
   #include <tonemapping_fragment>

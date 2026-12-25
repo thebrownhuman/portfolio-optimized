@@ -154,4 +154,37 @@ describe("off-roader", () => {
     expect(car.upright()).toBeGreaterThan(0.99);
     expect(car.heading()).toBeCloseTo(Math.PI / 2, 1);
   });
+
+  /** Holds the hop key, lets go, and returns how far the body rose above where it stood */
+  const hop = (seconds: number) => {
+    run(1.5);
+    const stand = car.body.translation().y;
+    run(seconds, { hop: true });
+    let top = 0;
+    run(1.4, {}, () => (top = Math.max(top, car.body.translation().y - stand)));
+    return top;
+  };
+
+  it("crouches while hop is held, and jumps higher the longer it was", () => {
+    const stand = car.body.translation().y;
+    run(0.6, { hop: true });
+    expect(car.body.translation().y).toBeLessThan(stand - 0.06);
+    run(1.4);
+    const [tap, full] = [hop(0.05), hop(0.7)];
+    expect(tap).toBeGreaterThan(0.25);
+    expect(full).toBeGreaterThan(tap + 0.4);
+    expect(full).toBeLessThan(2);
+    run(1.5);
+    expect(car.grounded).toBe(4);
+    expect(car.upright()).toBeGreaterThan(0.99);
+  });
+
+  it("cannot hop again in the air", () => {
+    car.place(0, 0, 0, 6);
+    run(0.2, { hop: true });
+    const falling = car.body.linvel().y;
+    run(1 / 60);
+    expect(car.body.linvel().y).toBeLessThan(falling);
+    expect(car.hopped).toBe(0);
+  });
 });

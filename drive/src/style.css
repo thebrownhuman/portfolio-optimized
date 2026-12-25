@@ -61,6 +61,36 @@ button.chip:hover { background: #fff; }
 #toast { position: absolute; top: 74px; left: 50%; translate: -50% -12px; padding: 7px 20px 4px; border-radius: 13px; background: var(--cream); box-shadow: 0 6px 20px rgb(60 20 40 / .25); font-weight: 700; opacity: 0; transition: opacity .25s, translate .25s; max-width: calc(100vw - 32px); text-align: center; }
 #toast.on { opacity: 1; translate: -50% 0; }
 
+/* Photo mode */
+#photo { position: fixed; inset: 0; }
+#photo-view { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+#photo-view:active { cursor: grabbing; }
+/* Same shares of the height as in photo.ts */
+#photo-card { position: absolute; inset: 0; display: none; align-items: flex-end; justify-content: space-between; border: 3.5vh solid var(--cream); border-bottom-width: 13vh; pointer-events: none; }
+#photo.framed #photo-card { display: flex; }
+#photo-card strong, #photo-card span { margin: 0 2.1vh; line-height: 1; translate: 0 calc(6vh + 50%); white-space: nowrap; }
+#photo-card strong { font-size: 5.2vh; font-weight: 800; }
+#photo-card span { font-size: 3.2vh; font-weight: 700; color: var(--teal); }
+#photo-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#photo-flash.on { animation: flash .45s ease-out; }
+@keyframes flash { from { opacity: .85; } }
+.photo-bar { position: absolute; right: var(--edge); top: 50%; translate: 0 -50%; width: 246px; display: grid; gap: 16px; padding: 18px 20px; border-radius: 22px; background: var(--cream); box-shadow: 0 14px 40px rgb(60 20 40 / .28); font-weight: 700; }
+#photo.framed .photo-bar { right: calc(3.5vh + 14px); top: 45%; }
+.photo-sliders { display: grid; gap: 8px; }
+.photo-sliders label { display: grid; min-width: 0; white-space: nowrap; }
+.photo-bar input { accent-color: var(--teal); min-width: 0; }
+.photo-sliders input { width: 100%; margin-inline: 0; }
+#photo-looks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+#photo-looks label { padding: 6px 14px 3px; border-radius: 11px; background: var(--sand); cursor: pointer; }
+#photo-looks label:hover { background: #f0cb91; }
+#photo-looks label:has(:checked) { background: var(--teal); color: #fff; }
+#photo-looks label:has(:focus-visible) { outline: 3px solid var(--teal); outline-offset: 3px; }
+#photo-looks input { position: absolute; opacity: 0; pointer-events: none; }
+.photo-actions { display: grid; gap: 10px; }
+.photo-tick { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
+.photo-tick input { width: 20px; height: 20px; margin: -3px 0 0; }
+.photographing :is(.hud-left, .hud-right, #card, #touch) { display: none; }
+
 #card { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); translate: -50% 0; width: min(560px, calc(100vw - 32px)); background: var(--cream); border-radius: 22px; padding: 18px 22px 16px; box-shadow: 0 14px 40px rgb(60 20 40 / .28); opacity: 0; transform: translateY(30px); visibility: hidden; transition: opacity .25s, transform .3s cubic-bezier(.2, .9, .3, 1.2), visibility 0s .3s; }
 #card.on { opacity: 1; transform: none; visibility: visible; transition-delay: 0s; }
 #card h2 { font-size: 1.55rem; line-height: 1.1; font-weight: 800; }
@@ -152,7 +182,16 @@ dialog::backdrop { background: rgb(45 27 51 / .55); }
 .cv .when { color: #674c62; font-weight: 600; }
 .cv .projects { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 24px; list-style: none; }
 
+/* Not much height: the panel goes to the bottom and lies flat */
+@media (max-width: 720px), (max-height: 560px) {
+  .photo-bar, #photo.framed .photo-bar { right: 12px; left: 12px; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); translate: none; width: auto; gap: 10px; padding: 12px 16px; }
+  .photo-sliders { grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .photo-actions { grid-template-columns: 1fr 1fr; }
+  .photo-tick { grid-column: 1 / -1; min-height: 30px; }
+  .photo-actions .button { min-height: 44px; padding-inline: 14px; font-size: 1rem; }
+}
 @media (max-width: 720px) {
+  #snap { display: none; }
   .spot:not(:hover, :focus-visible) .name { font-size: .68rem; padding-inline: 6px; }
   .dialog-head { padding: 14px 18px 8px; }
   .dialog-body { padding: 0 18px 20px; }

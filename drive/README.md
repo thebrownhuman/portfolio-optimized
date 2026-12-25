@@ -22,6 +22,8 @@ changes. The main site has its own project and workflow.
 | Shift, Space | boost, brake |
 | Enter | open the place you are parked at |
 | H, R | horn, repair the car and put it back on the road |
+| J | hop: hold to crouch, let go to jump |
+| P | photo mode |
 | M, G, N, L | map, goals, night, sound |
 | Mouse wheel, drag | zoom, look around |
 
@@ -39,6 +41,8 @@ On a phone there is a stick and buttons. A gamepad works too.
 - `src/storm.ts`, `src/whirl.ts`, `src/air.ts`, `src/fire.ts`: thunder, the whirlwind, wind and sun rays, the camp fire.
 - `src/coast.ts`: lighthouse, wreck, treasure islet, boats and dolphins. `src/crabs.ts`: the crabs on the beach.
 - `src/lap.ts`, `src/ghost.ts`: the lap timer, and your best lap driven again as a ghost.
+- `src/photo.ts`: photo mode: the stopped world, the lens, the looks and the postcard.
+- `src/headBeams.ts`: the light you see in the air ahead of the lamps.
 - `src/goals.ts`: the goals and the car paints they earn.
 - `src/shaders.ts`, `src/post.ts`: shared light code, and the glow, corner shade, soft edges and colour pass.
 - `src/carPaint.ts`, `src/sheetMetal.ts`: paint, mud and wet, and how panels dent.

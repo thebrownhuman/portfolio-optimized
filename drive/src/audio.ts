@@ -136,6 +136,18 @@ export class Sounds {
     });
   }
 
+  /** Oil and air rushing through the springs. power 0 to 1 */
+  hop(power: number) {
+    this.burst(900 + power * 500, 0.8, 0.22 + power * 0.12, 0.1 + power * 0.1, "highpass");
+    this.tone("triangle", 70, 190 + power * 90, 0.2, 0.22 + power * 0.14);
+  }
+
+  /** Two clicks of a camera */
+  shutter() {
+    this.burst(3200, 2, 0.05, 0.3);
+    this.burst(2100, 2, 0.07, 0.26, "bandpass", 0.09);
+  }
+
   /** Howl of the whirlwind, 0 to 1 */
   gale(level: number) {
     if (this.ctx) this.engine?.gale.gain.setTargetAtTime(level * level * 0.5, this.ctx.currentTime, 0.25);

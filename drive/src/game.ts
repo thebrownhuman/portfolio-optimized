@@ -15,6 +15,7 @@ import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
 import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
 import { MapView } from "./mapView";
 import { Particles } from "./particles";
+import { PhotoMode } from "./photo";
 import { Post } from "./post";
 import { LEVELS, Pace, startLevel } from "./quality";
 import { Rain } from "./rain";
@@ -25,7 +26,7 @@ import { shared } from "./shaders";
 import { Storm } from "./storm";
 import { Tracks } from "./tracks";
 import type { PlaceAction, UI } from "./ui";
-import { GRAVITY, RIDE_HEIGHT, Vehicle } from "./vehicle";
+import { GRAVITY, NO_INPUT, RIDE_HEIGHT, Vehicle } from "./vehicle";
 import { Whirl } from "./whirl";
 import { World } from "./world";
 
@@ -103,6 +104,18 @@ export async function startGame(ui: UI) {
   const rig = new CameraRig(canvas, calm);
   const map = new MapView(ui.map, calm);
   const post = new Post(renderer, 4);
+  const photo = new PhotoMode({
+    hour: (hour) => environment.setHour(hour),
+    shoot,
+    taken: () => {
+      sounds.shutter();
+      note("photo");
+    },
+    closed: () => {
+      input.enabled = !ui.dialogOpen;
+      before = performance.now();
+    },
+  });
 
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -222,6 +235,15 @@ export async function startGame(ui: UI) {
       if (broken) ui.toast("Good as new");
     }
     else if (action === "map" || action === "goals") ui.open(action);
+    else if (action === "photo") {
+      if (!playing || ui.dialogOpen) return;
+      input.enabled = false;
+      input.held.clear();
+      input.aim = null;
+      sounds.drive(0, 0, false, false);
+      sounds.scrape(0);
+      photo.start(carPosition, vehicle.heading(), environment.hour);
+    }
     else if (action === "night") environment.toggle();
     else {
       sounds.setMuted(!sounds.muted);
@@ -232,6 +254,7 @@ export async function startGame(ui: UI) {
   environment.onNight = (night) => ui.pressed("night", night);
   ui.onClick("night", () => act("night"));
   ui.onClick("sound", () => act("sound"));
+  ui.onClick("snap", () => act("photo"));
 
   // ---- crashes
 
@@ -383,6 +406,13 @@ export async function startGame(ui: UI) {
     // Nobody sees what it throws about far away
     if (whirl.group.position.distanceTo(carPosition) < 45) for (const p of world.props.list) if (p.body.isEnabled()) whirl.carry(p.body, 3.6, STEP);
     physics.step(events);
+    if (vehicle.hopped) {
+      // Not a jolt from outside
+      prevV.y += vehicle.hopped;
+      const power = Math.min(1, vehicle.hopped / 5.8);
+      sounds.hop(power);
+      for (let i = 0; i < 4 + power * 8; i++) particles.dust(prevP.x + (Math.random() - 0.5) * 2, prevP.y - 0.55, prevP.z + (Math.random() - 0.5) * 2, "#d9c8b4", 0.9 + power * 0.5);
+    }
 
     const p = vehicle.body.translation();
     const v = vehicle.body.linvel();
@@ -564,9 +594,36 @@ export async function startGame(ui: UI) {
   let before = performance.now();
   let pending = 0;
   let time = 0;
-  let wish = { throttle: 0, steer: 0, brake: false, boost: false };
+  let wish = NO_INPUT;
+
+  /** Photo mode: nothing moves but the light and the camera */
+  function still() {
+    photo.update();
+    ghost.group.visible = false;
+    environment.update(time, 0, photo.focus);
+    rain.update(environment.rain, 0, 0);
+    snow.update(environment.snow, environment.night, 0);
+    car.setNight(environment.night);
+    world.setNight(environment.night);
+    car.paint.reflect(scene.environment, scene.environmentIntensity * 1.9);
+    grass.update(photo.focus, photo.camera.position);
+    draw();
+  }
+
+  /** One picture, sharper than the screen where the machine can do that */
+  function shoot(width: number, develop: (canvas: HTMLCanvasElement) => void) {
+    const ratio = renderer.getPixelRatio();
+    if (!ui.touch) renderer.setPixelRatio(Math.max(ratio, width / innerWidth));
+    resize();
+    still();
+    develop(canvas);
+    renderer.setPixelRatio(ratio);
+    resize();
+    still();
+  }
 
   function frame(dt: number) {
+    if (photo.open) return still();
     time += dt;
     pending = Math.min(pending + dt, STEP * 6);
     while (pending >= STEP) {
@@ -627,6 +684,7 @@ export async function startGame(ui: UI) {
   function draw() {
     renderer.info.reset();
     const { post: polish, soft } = LEVELS[pace.level];
+    if (photo.open) return post.render(scene, photo.camera, environment.mood, 0, 0, time, photo.lens);
     if (polish) post.render(scene, rig.camera, environment.mood, soft * (1 - map.above), map.above, time);
     else renderer.render(scene, rig.camera);
   }
@@ -656,7 +714,7 @@ export async function startGame(ui: UI) {
   renderer.setAnimationLoop((now) => {
     const ms = now - before;
     before = now;
-    if (pace.tick(ms)) applyLevel();
+    if (!photo.open && pace.tick(ms)) applyLevel();
     frame(Math.min(0.1, Math.max(0, ms / 1000)));
   });
   document.addEventListener("visibilitychange", () => sounds.pause(document.hidden));
@@ -672,7 +730,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, snow, storm, whirl, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, photo, rain, snow, storm, whirl, tape, ghost, sounds, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

@@ -2,6 +2,7 @@
 // occlusion), glow around lamps, soft edges like a photo of a model, then the final colours.
 import * as THREE from "three";
 import type { Mood } from "./palette";
+import type { Lens } from "./photo";
 
 const LEVELS = 6;
 
@@ -121,8 +122,38 @@ uniform sampler2D tScene, tShade, tGlow;
 uniform vec2 uSize;
 uniform float uGlow, uShade, uSoft, uTime;
 uniform vec3 uShadeColor;
+#ifdef LENS
+uniform sampler2D tDepth;
+uniform vec2 uRange;
+uniform float uFocus, uOpen, uFine, uMono, uFade, uContrast;
+uniform vec3 uTint;
+/** Distance, and how far a point there spreads over the picture, in pixels. All of the car is sharp, front to back */
+vec2 circle(vec2 uv) {
+  float d = textureLod(tDepth, uv, 0.).r;
+  float z = uRange.x * uRange.y / (uRange.y - d * (uRange.y - uRange.x));
+  return vec2(z, min(1., max(0., abs(z - uFocus) - 1.9) / z * uOpen * 1.2) * uSize.y * .03);
+}
+#endif
 void main() {
   vec3 c = texture2D(tScene, vUv).rgb;
+#ifdef LENS
+  // Open lens: near and far things become discs of light, the car stays sharp
+  vec2 own = circle(vUv);
+  float start = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  vec3 all = min(c, 14.);
+  float count = 1., most = uOpen * uSize.y * .03;
+  if (most > .5) for (float i = 1.; i < uFine; i++) {
+    float r = sqrt(i / uFine) * most;
+    float a = i * 2.39996 + start * .4;
+    vec2 at = vUv + vec2(cos(a), sin(a)) * r / uSize;
+    vec2 s = circle(at);
+    // What lies behind must not spill over something sharp
+    if (s.x > own.x) s.y = min(s.y, own.y * 2.);
+    all += mix(all / count, min(textureLod(tScene, at, 0.).rgb, 14.), smoothstep(r - 1., r + 1., s.y));
+    count++;
+  }
+  c = all / count;
+#endif
   // Blur grows towards the upper and lower edge
   float y = vUv.y * 2. - 1.;
   float blur = uSoft * (smoothstep(.42, 1., y) + smoothstep(-.55, -1.05, y)) * uSize.y * .0062;
@@ -136,6 +167,10 @@ void main() {
     c = sum / 20.;
   }
   float shade = mix(1., texture2D(tShade, vUv).r, uShade);
+#ifdef LENS
+  // The shade is sharp, so it may not lie on top of something blurred
+  shade = mix(shade, 1., smoothstep(0., uSize.y * .006, own.y));
+#endif
   c *= mix(uShadeColor, vec3(1.), shade);
   c += texture2D(tGlow, vUv).rgb * uGlow;
   vec2 q = vUv - .5;
@@ -148,6 +183,11 @@ void main() {
   float l = dot(o, vec3(.299, .587, .114));
   o = mix(vec3(l), o, 1.06);
   o = mix(o, o * o * (3. - 2. * o), .16);
+#ifdef LENS
+  o = mix(o, vec3(dot(o, vec3(.299, .587, .114))), uMono) * uTint;
+  o = mix(o, o * o * (3. - 2. * o), uContrast);
+  o = uFade + o * (1. - uFade * 1.4);
+#endif
   gl_FragColor.rgb = o + (fract(sin(dot(gl_FragCoord.xy + uTime, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
 }`;
 
@@ -166,6 +206,8 @@ export class Post {
   private shrink: Pass;
   private grow: Pass;
   private final: Pass;
+  /** The same with a real lens in front, for photo mode */
+  private photo: Pass;
   private size = new THREE.Vector2();
 
   constructor(private renderer: THREE.WebGLRenderer, samples: number) {
@@ -177,10 +219,15 @@ export class Post {
     this.first = new Pass(SHRINK, { tMap: { value: this.picture.texture }, uTexel: v(), uThreshold: { value: 1 } }, { defines: { FIRST: "" } });
     this.shrink = new Pass(SHRINK, { tMap: { value: null }, uTexel: v(), uThreshold: { value: 0 } });
     this.grow = new Pass(GROW, { tMap: { value: null }, uTexel: v() }, { blending: THREE.AdditiveBlending });
-    this.final = new Pass(FINAL, {
+    const last = {
       tScene: { value: this.picture.texture }, tShade: { value: this.white }, tGlow: { value: this.glow[0].texture }, uSize: v(),
       uGlow: { value: 0 }, uShade: { value: 1 }, uSoft: { value: 1 }, uTime: { value: 0 }, uShadeColor: { value: new THREE.Color() },
-    });
+    };
+    this.final = new Pass(FINAL, last);
+    this.photo = new Pass(FINAL, {
+      ...last, tDepth: { value: this.depth }, uRange: v(), uFocus: { value: 1 }, uOpen: { value: 0 }, uFine: { value: 1 },
+      uTint: { value: new THREE.Vector3() }, uMono: { value: 0 }, uFade: { value: 0 }, uContrast: { value: 0 },
+    }, { defines: { LENS: "" } });
   }
 
   private fit() {
@@ -197,7 +244,7 @@ export class Post {
     this.final.uniforms.uSize.value.set(w, h);
   }
 
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, mood: Mood, soft: number, above: number, time: number) {
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, mood: Mood, soft: number, above: number, time: number, lens?: Lens) {
     const { renderer } = this;
     this.fit();
     renderer.setRenderTarget(this.picture);
@@ -243,7 +290,17 @@ export class Post {
     f.uTime.value = time % 1;
     // The shade keeps a little of the sky's colour
     f.uShadeColor.value.copy(mood.ambient).lerp(BLACK, 0.72);
-    this.final.draw(renderer, null);
+    if (!lens) return this.final.draw(renderer, null);
+    const p = this.photo.uniforms;
+    p.uRange.value.set(camera.near, camera.far);
+    p.uFocus.value = lens.focus;
+    p.uOpen.value = lens.open;
+    p.uFine.value = lens.fine;
+    p.uTint.value.fromArray(lens.look.tint);
+    p.uMono.value = lens.look.mono;
+    p.uFade.value = lens.look.fade;
+    p.uContrast.value = lens.look.contrast;
+    this.photo.draw(renderer, null);
   }
 }
 

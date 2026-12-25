@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { CarPaint, Kit } from "./carPaint";
 import { Batch, arch, at, blob, box, cyl, loft, rod } from "./geo";
 import { C } from "./palette";
+import { HeadBeams } from "./headBeams";
 import { shared } from "./shaders";
 import { SheetMetal } from "./sheetMetal";
 import { canvasTexture, panel, write } from "./text";
@@ -168,7 +169,7 @@ const PARTS: PartPlan[] = [
     k.add(rod([0.34, 0.05, 1.68], [0.27, 0.5, 1.66], 0.035, 10), PLASTIC, "satin");
     k.add(rod([-0.27, 0.5, 1.66], [0.27, 0.5, 1.66], 0.035, 10), PLASTIC, "satin");
     k.add(rod([-0.31, 0.27, 1.67], [0.31, 0.27, 1.67], 0.022, 8), PLASTIC, "satin");
-    k.add(cyl(0.07, 0.07, 0.3, 14), STEEL, "steel", at(0, 0.02, 1.71, 0, 1, 0, Math.PI / 2));
+    k.add(cyl(0.045, 0.045, 0.3, 14), STEEL, "steel", at(0, 0.115, 1.64, 0, 1, 0, Math.PI / 2));
     for (const s of [-1, 1]) {
       k.add(new THREE.TorusGeometry(0.045, 0.016, 7, 14), C.coral, "satin", at(s * 0.52, -0.02, 1.73, Math.PI / 2));
       k.add(cyl(0.055, 0.055, 0.04, 14), "#f6e7b8", "glass", at(s * 0.62, 0.02, 1.71, 0, 1, Math.PI / 2));
@@ -210,8 +211,8 @@ export class CarModel {
   private brakeLight = new THREE.MeshBasicMaterial();
   private lampMaterial = new THREE.MeshBasicMaterial();
   private deadLamp = new THREE.MeshStandardMaterial({ color: "#2a2628", roughness: 0.3 });
-  private beam: THREE.Mesh;
-  private spot = new THREE.SpotLight("#ffe2ad", 0, 46, 0.52, 0.6, 1.1);
+  private air: HeadBeams;
+  private spot = new THREE.SpotLight("#ffe2ad", 0, 46, 0.62, 0.8, 1.1);
   private night = 0;
   private sway = new THREE.Vector2();
   private swayV = new THREE.Vector2();
@@ -287,7 +288,7 @@ export class CarModel {
     this.group.add(rear);
     // The front plate leaves with the bull bar
     const bull = this.parts[PARTS.findIndex((p) => p.name === "bull bar")];
-    plate.position.set(0, -0.045, 1.735).sub(bull.home);
+    plate.position.set(0, -0.005, 1.706).sub(bull.home);
     plate.scale.setScalar(0.85);
     bull.mesh.add(plate);
 
@@ -313,29 +314,12 @@ export class CarModel {
     this.antenna.position.set(0.6, 0.66, -1.42);
     this.group.add(this.antenna);
 
-    // Headlights at night: one real light, plus a fake glow on the ground
+    // Headlights at night: one real light, and the air it shines through
     this.spot.position.set(0, 0.5, 1.4);
     this.spot.target.position.set(0, -1.6, 12);
     this.group.add(this.spot, this.spot.target);
-    const glow = canvasTexture(128, 128, (ctx, w, h) => {
-      const g = ctx.createRadialGradient(w / 2, h, 4, w / 2, h, h);
-      g.addColorStop(0, "rgba(255,226,173,.9)");
-      g.addColorStop(1, "rgba(255,226,173,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(w * 0.36, h);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(w, 0);
-      ctx.lineTo(w * 0.64, h);
-      ctx.fill();
-    });
-    this.beam = new THREE.Mesh(
-      new THREE.PlaneGeometry(7, 9).rotateX(-Math.PI / 2).rotateY(Math.PI),
-      new THREE.MeshBasicMaterial({ map: glow, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    this.beam.position.set(0, -0.58, 6.1);
-    this.beam.visible = false;
-    this.group.add(this.beam);
+    this.air = new HeadBeams(this.lamps.filter((l) => !l.tail).map(({ at }) => (at.y < 1 ? { at, wide: 2.1, flat: 0.62 } : { at, wide: 3.6, flat: 0.3 })));
+    this.group.add(this.air.group);
   }
 
   setNight(n: number) {
@@ -343,8 +327,7 @@ export class CarModel {
     const working = this.lamps.filter((l) => !l.tail && !l.broken && l.at.y < 1).length / 2;
     // White ground throws most of it back
     this.spot.intensity = n * 260 * working * (1 - 0.6 * shared.uCover.value);
-    (this.beam.material as THREE.MeshBasicMaterial).opacity = n * 0.22 * working;
-    this.beam.visible = n > 0.01 && working > 0;
+    this.air.set(n, this.lamps.filter((l) => !l.tail).map((l) => !l.broken));
     this.lampMaterial.color.set("#fff1cf").multiplyScalar(0.85 + n * 7);
   }
 

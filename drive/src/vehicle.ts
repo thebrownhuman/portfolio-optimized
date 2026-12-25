@@ -9,9 +9,11 @@ export interface DriveInput {
   steer: number;
   brake: boolean;
   boost: boolean;
+  /** Held: the suspension crouches. Let go: the car hops */
+  hop: boolean;
 }
 
-export const NO_INPUT: DriveInput = { throttle: 0, steer: 0, brake: false, boost: false };
+export const NO_INPUT: DriveInput = { throttle: 0, steer: 0, brake: false, boost: false, hop: false };
 
 export const WHEEL_RADIUS = 0.44;
 export const WHEEL_WIDTH = 0.36;
@@ -31,6 +33,8 @@ const REVERSE_SPEED = 7;
 const DT = 1 / 60;
 /** Fresh snow: how much of its hold each end loses, how wide the tail may swing (radians), and how firmly it is caught */
 const SNOW = { front: 0.55, rear: 0.68, power: 0.04, side: 0.7, wide: 0.24, back: 18000, calm: 2700 };
+/** Hop: how long a full crouch takes, how deep it goes, and the upward speed after a tap and on top of that after a full crouch */
+const HOP = { time: 0.5, depth: 0.17, tap: 2.9, full: 2.9 };
 
 export class Vehicle {
   readonly body: RAPIER.RigidBody;
@@ -41,6 +45,9 @@ export class Vehicle {
   sliding = false;
   /** 0 = dry ground, 1 = fresh snow */
   slick = 0;
+  /** Upward speed gained by a hop in this very step, otherwise 0 */
+  hopped = 0;
+  private crouch = 0;
   private controller: RAPIER.DynamicRayCastVehicleController;
   private shell: RAPIER.Collider[];
 
@@ -77,7 +84,7 @@ export class Vehicle {
     this.body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.steering = 0;
+    this.steering = this.crouch = 0;
   }
 
   /** Call once per physics step, before world.step() */
@@ -104,8 +111,20 @@ export class Vehicle {
     // Above the current top speed (boost just released): ease down
     if (v > top + 0.5 && brake === 0) brake = 2.5;
 
+    this.hopped = 0;
+    if (input.hop) this.crouch = Math.min(1, Math.max(0.01, this.crouch + DT / HOP.time));
+    else if (this.crouch) {
+      if (this.grounded > 1) {
+        this.hopped = HOP.tap + HOP.full * this.crouch;
+        const { x, y, z } = this.body.linvel();
+        this.body.setLinvel({ x, y: Math.max(0, y) + this.hopped, z }, true);
+      }
+      this.crouch = 0;
+    }
+
     for (let i = 0; i < 4; i++) {
       const rear = i > 1;
+      c.setWheelSuspensionRestLength(i, REST - HOP.depth * this.crouch);
       c.setWheelSteering(i, rear ? 0 : this.steering);
       c.setWheelEngineForce(i, force / 4);
       c.setWheelBrake(i, (input.brake ? (rear ? 18 : 5) : brake) * (1 - 0.5 * this.slick));

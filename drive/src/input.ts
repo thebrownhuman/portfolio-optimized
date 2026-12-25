@@ -1,14 +1,14 @@
 // Keyboard, gamepad and touch, combined into one DriveInput
-import type { DriveInput } from "./vehicle";
+import { NO_INPUT, type DriveInput } from "./vehicle";
 
-export type Action = "enter" | "horn" | "respawn" | "map" | "goals" | "night" | "sound";
+export type Action = "enter" | "horn" | "respawn" | "map" | "goals" | "night" | "sound" | "photo";
 
-const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "boost" | "brake"> = {
+const DRIVE_KEYS: Record<string, "up" | "down" | "left" | "right" | "boost" | "brake" | "hop"> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down",
   KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  ShiftLeft: "boost", ShiftRight: "boost", Space: "brake",
+  ShiftLeft: "boost", ShiftRight: "boost", Space: "brake", KeyJ: "hop",
 };
-const ACTION_KEYS: Record<string, Action> = { Enter: "enter", KeyH: "horn", KeyR: "respawn", KeyM: "map", KeyG: "goals", KeyN: "night", KeyL: "sound" };
+const ACTION_KEYS: Record<string, Action> = { Enter: "enter", KeyH: "horn", KeyR: "respawn", KeyM: "map", KeyG: "goals", KeyN: "night", KeyL: "sound", KeyP: "photo" };
 
 export class Input {
   enabled = false;
@@ -45,6 +45,7 @@ export class Input {
       steer: (h.has("right") ? 1 : 0) - (h.has("left") ? 1 : 0),
       brake: h.has("brake"),
       boost: h.has("boost"),
+      hop: h.has("hop"),
     };
     if (this.aim) {
       const diff = Math.atan2(Math.sin(this.aim.heading - heading), Math.cos(this.aim.heading - heading));
@@ -54,7 +55,7 @@ export class Input {
       out.steer = Math.max(-1, Math.min(1, (back ? 1 : -1) * diff * 1.7));
     }
     this.gamepad(out);
-    if (!this.enabled) return { throttle: 0, steer: 0, brake: false, boost: false };
+    if (!this.enabled) return NO_INPUT;
     return out;
   }
 
@@ -68,6 +69,7 @@ export class Input {
     if (Math.abs(pedals) > 0.05) out.throttle = pedals;
     out.boost ||= value(0) > 0.5;
     out.brake ||= value(1) > 0.5;
+    out.hop ||= value(5) > 0.5;
     ([[2, "horn"], [3, "enter"], [8, "map"], [9, "respawn"]] as [number, Action][]).forEach(([i, action]) => {
       const down = value(i) > 0.5;
       if (down && !this.padButtons[i] && this.enabled) this.onAction(action);
