@@ -12,11 +12,15 @@ export const ROAD_W = 7.5;
 export const CROSS_Z = 10;
 export const CROSS_W = 6.5;
 
+/** Length of a line. Math.hypot does the same with care for huge numbers, and takes ten times as long:
+ *  the ground grid asks millions of times before the first picture */
+const length = (x: number, z: number) => Math.sqrt(x * x + z * z);
+
 /** Signed distance to a rounded rectangle's edge: negative inside */
 export function roundRectDistance(x: number, z: number, s: RoundRect): number {
   const qx = Math.abs(x) - s.hx + s.r;
   const qz = Math.abs(z) - s.hz + s.r;
-  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - s.r;
+  return length(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - s.r;
 }
 
 /** Bays and headlands: [height in metres, x per metre, z per metre, shift] of waves added to the coast */
@@ -34,7 +38,7 @@ export function coast(x: number, z: number) {
   let d = roundRectDistance(x, z, ISLAND);
   for (const [a, fx, fz, shift] of BAYS) d -= a * Math.sin(x * fx + z * fz + shift);
   for (const [cx, cz, r, k] of LANDS) {
-    const land = Math.hypot(x - cx, z - cz) - r;
+    const land = length(x - cx, z - cz) - r;
     const h = Math.max(k - Math.abs(d - land), 0) / k;
     d = Math.min(d, land) - (h * h * k) / 4;
   }
@@ -104,7 +108,7 @@ export function pathDistance(x: number, z: number) {
   for (const [ax, az, bx, bz, r] of PATHS) {
     const [ux, uz] = [bx - ax, bz - az];
     const t = Math.min(1, Math.max(0, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
-    d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t) - r);
+    d = Math.min(d, length(x - ax - ux * t, z - az - uz * t) - r);
   }
   return d;
 }

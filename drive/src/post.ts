@@ -1,7 +1,7 @@
 // What happens to the picture after the scene is drawn: shade in the corners (ambient
 // occlusion), glow around lamps, soft edges like a photo of a model, then the final colours.
 import * as THREE from "three";
-import type { Mood } from "./palette";
+import type { Mood } from "./moods";
 import type { Lens } from "./photo";
 
 const LEVELS = 6;
@@ -27,6 +27,11 @@ class Pass {
   draw(renderer: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) {
     renderer.setRenderTarget(to);
     renderer.render(this.scene, Pass.camera);
+  }
+
+  compile(renderer: THREE.WebGLRenderer, to: THREE.WebGLRenderTarget | null) {
+    renderer.setRenderTarget(to);
+    return renderer.compileAsync(this.scene, Pass.camera);
   }
 }
 
@@ -242,6 +247,19 @@ export class Post {
     this.glow.forEach((t, i) => t.setSize(Math.max(2, Math.ceil(hw / 2 ** i)), Math.max(2, Math.ceil(hh / 2 ** i))));
     this.shading.uniforms.uSize.value.set(hw, hh);
     this.final.uniforms.uSize.value.set(w, h);
+  }
+
+  /** Has the graphics driver work on all shaders side by side, without holding up the page. Left alone it
+   *  does them one by one, each at the moment it is first needed */
+  async compile(scene: THREE.Scene, camera: THREE.Camera) {
+    const { renderer } = this;
+    this.fit();
+    renderer.setRenderTarget(this.picture);
+    const work: Promise<unknown>[] = [renderer.compileAsync(scene, camera)];
+    for (const pass of [this.shading, this.smooth, this.first, this.shrink, this.grow]) work.push(pass.compile(renderer, this.shadeA));
+    for (const pass of [this.final, this.photo]) work.push(pass.compile(renderer, null));
+    renderer.setRenderTarget(null);
+    await Promise.all(work);
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, mood: Mood, soft: number, above: number, time: number, lens?: Lens) {

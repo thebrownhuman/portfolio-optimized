@@ -11,6 +11,7 @@ import { Grass } from "./grass";
 import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
 import { GhostCar, LapTape } from "./ghost";
+import { land } from "./land";
 import { LapTimer } from "./lap";
 import { Goals, PAINTS, READABLE, type GoalId } from "./goals";
 import { CHECKPOINTS, CHEST, COFFEES, DUNES, FIRE, GLOBE, LIGHTHOUSE, SCANNER, SEA_LEVEL, SPAWN, coast, groundHeight, nearestRoad, onRoad, places, type Place } from "./layout";
@@ -23,7 +24,7 @@ import { Rain } from "./rain";
 import { Snow } from "./snow";
 import { Props, type Prop } from "./props";
 import { loadReflection } from "./reflection";
-import { shared } from "./shaders";
+import { shared, shareLand } from "./shaders";
 import { Storm } from "./storm";
 import { Tracks } from "./tracks";
 import type { PlaceAction, UI } from "./ui";
@@ -46,7 +47,6 @@ export async function startGame(ui: UI) {
   const savedLap = Number(store.get("lap")) || null;
   const lap = new LapTimer(CHECKPOINTS, 6.5, savedLap);
   const tape = new LapTape(store.get("ghost"));
-  const ghost = new GhostCar(silhouette());
   const goals = new Goals(store.get("goals"));
   let paint = PAINTS.find((p) => p.id === store.get("paint") && goals.owns(p)) ?? PAINTS[0];
   const sounds = new Sounds(store.get("muted") === "1");
@@ -73,7 +73,16 @@ export async function startGame(ui: UI) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   // Signs are drawn on canvases, so the font must be there first
-  const [daySky, nightSky] = await Promise.all([loadReflection(renderer, "sunset"), loadReflection(renderer, "night"), RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
+  const coming = Promise.all([loadReflection(renderer, "sunset"), RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
+
+  // What needs none of that is made while it is on its way
+  const grass = new Grass(ui.touch ? 40_000 : 190_000);
+  const rain = new Rain(6500, 1600);
+  const snow = new Snow(9000);
+  const storm = new Storm(sounds, calm);
+  const whirl = new Whirl();
+  const ghost = new GhostCar(silhouette());
+  const [daySky] = await coming;
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
@@ -89,15 +98,9 @@ export async function startGame(ui: UI) {
   const events = new RAPIER.EventQueue(true);
   const environment = new Environment(scene, LEVELS[pace.level].shadow);
   environment.setReflection("day", daySky);
-  environment.setReflection("night", nightSky);
   const world = new World(physics, 90);
-  const grass = new Grass(ui.touch ? 40_000 : 190_000);
-  const rain = new Rain(6500, 1600);
-  const snow = new Snow(9000);
-  const storm = new Storm(sounds, calm);
-  const whirl = new Whirl();
   const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
-  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, snow.mesh, storm.mesh, whirl.group, ghost.group);
+  scene.add(world.group, grass.mesh, rain.group, snow.mesh, storm.mesh, whirl.group, ghost.group);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   car.paint.spray(paint.hex, paint.metal);
@@ -735,7 +738,12 @@ export async function startGame(ui: UI) {
     for (const undo of restore) undo();
   }
 
+  const terrain = await land;
+  shareLand(terrain);
+  scene.add(buildGround(terrain.shape));
+
   // Compile shaders and upload everything before the start button lights up
+  await post.compile(scene, rig.camera);
   frame(STEP);
   xray.render(found, 0);
   warmUp();
@@ -755,6 +763,9 @@ export async function startGame(ui: UI) {
     rig.begin();
     setTimeout(() => ui.toast("Drive onto a ring to stop and read", 5000), 1800);
   });
+
+  // The day's sky stands in until this one is there
+  loadReflection(renderer, "night").then((sky) => environment.setReflection("night", sky), console.warn);
 
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen

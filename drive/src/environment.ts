@@ -1,7 +1,7 @@
 // Sky, sea, sun and the hours of the day. Every colour that changes with the hour lives in MOODS.
 import * as THREE from "three";
 import { ISLAND, SEA_LEVEL } from "./layout";
-import { HOURS, MOODS, type Mood } from "./palette";
+import { HOURS, MOODS, type Mood } from "./moods";
 import { rainAt, rainbowAt } from "./rain";
 import { snowAt } from "./snow";
 import { HEAD, shared } from "./shaders";

@@ -49,7 +49,11 @@ function wheelGeometry() {
 }
 
 /** Everything welded to the car: bends in a crash, never comes off */
-function shellGeometry() {
+let shell: THREE.BufferGeometry | undefined;
+/** The car and its ghost start from the same one */
+const shellGeometry = () => (shell ??= buildShell()).clone();
+
+function buildShell() {
   const k = new Kit();
   // Tub
   k.add(loft([

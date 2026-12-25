@@ -3,11 +3,10 @@
 // shadow and fog.
 import * as THREE from "three";
 import { BAYS, FIRE, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
-import { noisePixels } from "./noise";
-import { AREA, buildField } from "./terrain";
+import { AREA, FIELD, NOISE, type Land } from "./terrain";
 
-function noiseTexture() {
-  const t = new THREE.DataTexture(noisePixels(256), 256, 256);
+function noiseTexture(pixels: Land["noise"]) {
+  const t = new THREE.DataTexture(pixels, NOISE, NOISE);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -17,10 +16,15 @@ function noiseTexture() {
   return t;
 }
 
-function fieldTexture() {
-  const [w, h] = [512, 430];
-  const data = Uint16Array.from(buildField(w, h), THREE.DataUtils.toHalfFloat);
-  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+/** The same numbers in half the space, the way graphics cards read them */
+export function halves(from: Float32Array) {
+  const to = new Uint16Array(from.length);
+  for (let i = 0; i < from.length; i++) to[i] = THREE.DataUtils.toHalfFloat(from[i]);
+  return to;
+}
+
+function fieldTexture(field: Land["field"]) {
+  const t = new THREE.DataTexture(halves(field), FIELD.w, FIELD.h, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   return t;
@@ -28,8 +32,8 @@ function fieldTexture() {
 
 export const shared = {
   uTime: { value: 0 },
-  uNoise: { value: noiseTexture() },
-  uField: { value: fieldTexture() },
+  uNoise: { value: null as THREE.Texture | null },
+  uField: { value: null as THREE.Texture | null },
   /** Red: ground pressed down by tyres. Green: rubber on the road */
   uTracks: { value: null as THREE.Texture | null },
   uCar: { value: new THREE.Vector3(0, 1, 0) },
@@ -64,6 +68,12 @@ export const shared = {
   /** Light in the shade, for things three does not light */
   uAmbient: { value: new THREE.Color() },
 };
+
+/** Must be called before anything is drawn */
+export function shareLand({ field, noise }: Land) {
+  shared.uField.value = fieldTexture(field);
+  shared.uNoise.value = noiseTexture(noise);
+}
 
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;

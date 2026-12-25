@@ -1,7 +1,7 @@
 // Light of all the small lamps on the island, painted into one picture seen from above.
 // Every material reads it, so forty lanterns cost the same as one.
 import * as THREE from "three";
-import { shared } from "./shaders";
+import { halves, shared } from "./shaders";
 import { AREA } from "./terrain";
 
 export interface Lamp { x: number; z: number; reach: number; color: string; power: number }
@@ -16,7 +16,7 @@ export function bakeLamps(lamps: Lamp[]) {
     const [rx, rz] = [(lamp.reach / (2 * AREA.hx)) * w, (lamp.reach / (2 * AREA.hz)) * h];
     for (let j = Math.max(0, Math.floor(cz - rz)); j < Math.min(h, cz + rz); j++) {
       for (let i = Math.max(0, Math.floor(cx - rx)); i < Math.min(w, cx + rx); i++) {
-        const d = Math.hypot((i + 0.5 - cx) / rx, (j + 0.5 - cz) / rz);
+        const d = Math.sqrt(((i + 0.5 - cx) / rx) ** 2 + ((j + 0.5 - cz) / rz) ** 2);
         if (d >= 1) continue;
         // Falls off like light from a lamp a little above the ground, and ends softly at its reach
         const light = ((1 - d * d) ** 2) / (1 + 9 * d * d);
@@ -27,7 +27,7 @@ export function bakeLamps(lamps: Lamp[]) {
       }
     }
   }
-  const t = new THREE.DataTexture(Uint16Array.from(data, THREE.DataUtils.toHalfFloat), w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  const t = new THREE.DataTexture(halves(data), w, h, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   shared.uLamps.value = t;

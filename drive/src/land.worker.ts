@@ -1,0 +1,5 @@
+import { buildLand } from "./terrain";
+
+const land = buildLand();
+const { position, normal, index } = land.shape;
+self.postMessage(land, { transfer: [land.field, land.noise, position, normal, index].map((a) => a.buffer) });

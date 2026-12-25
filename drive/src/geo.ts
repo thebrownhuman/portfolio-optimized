@@ -15,16 +15,41 @@ export const at = (x = 0, y = 0, z = 0, ry = 0, scale: number | Vec3 = 1, rx = 0
 
 const color = new THREE.Color();
 
+/** Loose triangles with nothing but positions and normals */
+function loose({ index, attributes }: THREE.BufferGeometry) {
+  const g = new THREE.BufferGeometry();
+  for (const name of ["position", "normal"]) {
+    const from = attributes[name].array;
+    if (!index) {
+      g.setAttribute(name, new THREE.BufferAttribute(from.slice(), 3));
+      continue;
+    }
+    const to = new Float32Array(index.count * 3);
+    for (let i = 0; i < index.count; i++) {
+      const k = index.array[i] * 3;
+      to[i * 3] = from[k];
+      to[i * 3 + 1] = from[k + 1];
+      to[i * 3 + 2] = from[k + 2];
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(to, 3));
+  }
+  return g;
+}
+
 /** Same geometry with one flat colour per vertex, ready to merge */
 export function tint(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE.Matrix4, flat = false) {
-  const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-  for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
+  const g = loose(geometry);
   if (matrix) g.applyMatrix4(matrix);
   if (flat) g.computeVertexNormals();
   color.set(hex);
   const count = g.attributes.position.count;
   const colors = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) color.toArray(colors, i * 3);
+  const { r, g: green, b } = color;
+  for (let i = 0; i < colors.length; i += 3) {
+    colors[i] = r;
+    colors[i + 1] = green;
+    colors[i + 2] = b;
+  }
   g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   return g;
 }
@@ -215,10 +240,16 @@ export function split(geometry: THREE.BufferGeometry, max: number) {
   const sizes = names.map((n) => geometry.attributes[n].itemSize);
   const stride = sizes.reduce((a, b) => a + b, 0);
   const start = names.slice(0, names.indexOf("position")).reduce((a, _, i) => a + sizes[i], 0);
-  const read = (i: number) => names.flatMap((n) => Array.from({ length: geometry.attributes[n].itemSize }, (_, k) => geometry.attributes[n].getComponent(i, k)));
+  const read = (i: number) => {
+    const corner: number[] = [];
+    names.forEach((n, k) => {
+      for (let c = 0; c < sizes[k]; c++) corner.push(geometry.attributes[n].array[i * sizes[k] + c]);
+    });
+    return corner;
+  };
   const out: number[] = [];
   const cut = (a: number[], b: number[], c: number[]) => {
-    const length = (p: number[], q: number[]) => Math.hypot(p[start] - q[start], p[start + 1] - q[start + 1], p[start + 2] - q[start + 2]);
+    const length = (p: number[], q: number[]) => Math.sqrt((p[start] - q[start]) ** 2 + (p[start + 1] - q[start + 1]) ** 2 + (p[start + 2] - q[start + 2]) ** 2);
     const [ab, bc, ca] = [length(a, b), length(b, c), length(c, a)];
     const longest = Math.max(ab, bc, ca);
     if (longest <= max) return void out.push(...a, ...b, ...c);

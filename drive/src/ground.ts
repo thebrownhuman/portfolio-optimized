@@ -1,24 +1,14 @@
 // The ground: one mesh for earth, meadow, sand, asphalt and stone slabs. The shader decides
 // what each spot looks like from the field texture, so edges are ragged and never repeat.
 import * as THREE from "three";
-import { FLOOR, groundHeight } from "./layout";
 import { CLOUD_LIGHT, patch } from "./shaders";
+import type { Land } from "./terrain";
 
-function groundGeometry(cell: number) {
-  const [w, d] = [2 * FLOOR.hx, 2 * FLOOR.hz];
-  const g = new THREE.PlaneGeometry(w, d, Math.round(w / cell), Math.round(d / cell)).rotateX(-Math.PI / 2);
-  const p = g.attributes.position;
-  const n = g.attributes.normal;
-  const up = new THREE.Vector3();
-  const e = 0.4;
-  for (let i = 0; i < p.count; i++) {
-    const [x, z] = [p.getX(i), p.getZ(i)];
-    p.setY(i, groundHeight(x, z));
-    up.set(groundHeight(x - e, z) - groundHeight(x + e, z), 2 * e, groundHeight(x, z - e) - groundHeight(x, z + e)).normalize();
-    n.setXYZ(i, up.x, up.y, up.z);
-  }
-  g.deleteAttribute("uv");
-  return g;
+function groundGeometry({ position, normal, index }: Land["shape"]) {
+  return new THREE.BufferGeometry()
+    .setAttribute("position", new THREE.BufferAttribute(position, 3))
+    .setAttribute("normal", new THREE.BufferAttribute(normal, 3))
+    .setIndex(new THREE.BufferAttribute(index, 1));
 }
 
 const COLOR = /* glsl */ `
@@ -131,7 +121,7 @@ const COLOR = /* glsl */ `
   diffuseColor.rgb = base;
 `;
 
-export function buildGround(cell: number) {
+export function buildGround(shape: Land["shape"]) {
   const material = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }), "ground", {
     head: "varying vec2 vGround; varying float vHigh;\n",
     vertex: [["#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz; vHigh = position.y;"]],
@@ -167,7 +157,7 @@ export function buildGround(cell: number) {
         #include <opaque_fragment>`],
     ],
   });
-  const mesh = new THREE.Mesh(groundGeometry(cell), material);
+  const mesh = new THREE.Mesh(groundGeometry(shape), material);
   mesh.receiveShadow = true;
   mesh.matrixAutoUpdate = false;
   return mesh;
