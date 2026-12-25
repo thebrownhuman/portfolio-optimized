@@ -127,6 +127,62 @@ export function buildShafts(count: number) {
   return mesh;
 }
 
+/** The wind itself: thin white lines that sweep past, some with a loop */
+export function buildGusts(count: number) {
+  const r = seeded(63);
+  const steps = 44;
+  const position: number[] = [];
+  const index: number[] = [];
+  for (let i = 0; i <= steps; i++) {
+    position.push(i / steps, -1, 0, i / steps, 1, 0);
+    if (i < steps) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3);
+  }
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, r), 4));
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms: shared, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: HEAD + /* glsl */ `
+      attribute vec4 seed;
+      varying float vAlong, vAcross, vHead, vShow;
+      vec3 along(float s, float loop, vec4 k) {
+        float turn = smoothstep(.40, .66, s) * 6.2831853 * loop, size = .7 + k.w * .5;
+        float x = s * 15. + sin(turn) * size;
+        return vec3(x * .916, 1.3 + k.z * 1.7 + sin(s * 7. + k.x * 6.) * .28 + (1. - cos(turn)) * size, x * .40 + sin(s * 5. + k.y * 6.) * .5);
+      }
+      void main() {
+        float t = uTime * (.16 + seed.z * .07) + seed.x * 9.;
+        vec4 k = fract(seed * 7.3 + floor(t) * vec4(.754877, .569840, .381966, .618034));
+        vHead = fract(t) * 3.2;
+        const vec2 box = vec2(62., 46.);
+        vec2 cell = k.xy * box;
+        vec2 at = cell + box * floor((uCar.xz - cell) / box + .5);
+        vec2 rim = abs(at + vec2(7., 3.) - uCar.xz) / box;
+        float loop = step(.5, k.w);
+        vAlong = position.x; vAcross = position.y;
+        vec3 p = along(position.x, loop, k) + vec3(at.x, 0., at.y);
+        vec3 ahead = along(position.x + .01, loop, k) + vec3(at.x, 0., at.y) - p;
+        vShow = smoothstep(.5, .4, max(rim.x, rim.y)) * (1. - uRain) * (1. - uAbove) * mix(.75, .15, uNight);
+        p += normalize(cross(ahead, cameraPosition - p)) * position.y * .085 * (.35 + .65 * sin(3.1416 * position.x));
+        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: HEAD + /* glsl */ `
+      varying float vAlong, vAcross, vHead, vShow;
+      void main() {
+        float behind = vHead - vAlong;
+        float a = smoothstep(0., .04, behind) * smoothstep(.62, .15, behind) * smoothstep(0., .12, vAlong) * smoothstep(1., .85, vAlong) * smoothstep(1., .5, abs(vAcross)) * vShow;
+        if (a < .004) discard;
+        gl_FragColor = vec4(1.2, 1.15, 1.08, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return mesh;
+}
+
 /** Fireflies by night, pollen by day, in a box that follows the camera */
 export function buildMotes(count: number) {
   const r = seeded(21);

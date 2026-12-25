@@ -182,6 +182,9 @@ export const LEGACY: [number, number][] = [[-57, -33], [8.5, -27.5], [-58, 6], [
 /** On its cape, sweeping the island with its beam at night */
 export const LIGHTHOUSE = { x: LANDS[0][0] + 1, z: LANDS[0][1] - 1 };
 
+/** Camp fire next to the tent */
+export const FIRE = { x: -16, z: -7.8 };
+
 /** Old ship on the south-east beach */
 export const WRECK = { x: 73, z: 47, turn: 0.9 };
 

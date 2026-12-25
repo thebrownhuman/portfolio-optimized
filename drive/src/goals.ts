@@ -4,7 +4,7 @@ import { C } from "./palette";
 
 export const READABLE = places.filter((p) => p.kind === "career" || p.kind === "project").map((p) => p.id);
 
-export type GoalId = "read" | "coffee" | "strike" | "lap" | "jump" | "legacy" | "name" | "crash" | "treasure" | "light" | "swim" | "bolt";
+export type GoalId = "read" | "coffee" | "strike" | "lap" | "jump" | "legacy" | "name" | "crash" | "treasure" | "light" | "swim" | "bolt" | "whirl";
 
 /** of: how many different things it takes, when it is more than one */
 export interface Goal { id: GoalId; title: string; hint: string; of?: number }
@@ -22,6 +22,7 @@ export const GOALS: Goal[] = [
   { id: "light", title: "Night shift", hint: "Visit the lighthouse after dark" },
   { id: "swim", title: "Deep dive", hint: "Find out whether the 4x4 can swim" },
   { id: "bolt", title: "Overclocked", hint: "Wait on top of a dune in a thunderstorm" },
+  { id: "whirl", title: "Spin cycle", hint: "Drive into the whirlwind" },
 ];
 
 /** metal: how much the paint shines like metal; goals: how many it takes to get it */

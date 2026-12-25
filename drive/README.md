@@ -22,7 +22,7 @@ changes. The main site has its own project and workflow.
 | Shift, Space | boost, brake |
 | Enter | open the place you are parked at |
 | H, R | horn, repair the car and put it back on the road |
-| M, N, L | map, night, sound |
+| M, G, N, L | map, goals, night, sound |
 | Mouse wheel, drag | zoom, look around |
 
 On a phone there is a stick and buttons. A gamepad works too.
@@ -35,6 +35,9 @@ On a phone there is a stick and buttons. A gamepad works too.
 - `src/mapView.ts`: the map, which is the live island seen from above.
 - `src/ground.ts`, `src/grass.ts`, `src/foliage.ts`, `src/flowers.ts`, `src/details.ts`: what grows and lies on the island.
 - `src/environment.ts`, `src/rain.ts`, `src/lamps.ts`, `src/palette.ts`: sun, sky, sea, showers, lamps and the colours for each hour.
+- `src/storm.ts`, `src/whirl.ts`, `src/air.ts`, `src/fire.ts`: thunder, the whirlwind, wind and sun rays, the camp fire.
+- `src/coast.ts`: lighthouse, wreck, treasure islet, boats and dolphins.
+- `src/goals.ts`: the goals and the car paints they earn.
 - `src/shaders.ts`, `src/post.ts`: shared light code, and the glow, corner shade, soft edges and colour pass.
 - `src/carPaint.ts`, `src/sheetMetal.ts`: paint, mud and wet, and how panels dent.
 - `src/quality.ts`: picks a starting level for the graphics chip and moves down or up when frames are slow or fast.

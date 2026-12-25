@@ -70,6 +70,12 @@ export function panel(width: number, height: number, texture: THREE.Texture, tra
   const material = new THREE.MeshStandardMaterial({
     map: texture, emissiveMap: texture, emissive: "#ffffff", emissiveIntensity: 0.22, roughness: 0.55, transparent, depthWrite: !transparent,
   });
+  // Headlights close by must not bleach the print, least of all at night when it glows by itself
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      reflectedLight.directDiffuse = min(reflectedLight.directDiffuse, diffuseColor.rgb * (1.4 - emissive.r * 1.35));
+      reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(.25 - emissive.r * .24));`);
+  };
   signs.add(material);
   return new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
 }

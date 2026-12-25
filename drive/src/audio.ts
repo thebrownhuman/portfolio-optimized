@@ -5,7 +5,7 @@ export class Sounds {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
-  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode } | null = null;
+  private engine: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode; rumble: GainNode; tyres: GainNode; scrape: GainNode; rain: GainNode; gale: GainNode } | null = null;
   private lastHit = 0;
   muted: boolean;
 
@@ -58,7 +58,7 @@ export class Sounds {
       src.start();
       return g;
     };
-    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass") };
+    this.engine = { a, b, filter, gain, rumble: loop(160, "lowpass"), tyres: loop(1700, "bandpass"), scrape: loop(3400, "bandpass"), rain: loop(1900, "highpass"), gale: loop(520, "bandpass") };
   }
 
   setMuted(muted: boolean) {
@@ -68,6 +68,11 @@ export class Sounds {
 
   rain(level: number) {
     if (this.ctx) this.engine?.rain.gain.setTargetAtTime(level * 0.055, this.ctx.currentTime, 0.4);
+  }
+
+  /** Howl of the whirlwind, 0 to 1 */
+  gale(level: number) {
+    if (this.ctx) this.engine?.gale.gain.setTargetAtTime(level * level * 0.5, this.ctx.currentTime, 0.25);
   }
 
   /** Quiet while the tab is hidden */

@@ -3,16 +3,17 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { jobs, links, person, projects, skills } from "./content";
-import { buildButterflies, buildLeaves, buildMotes, buildShafts, type Crown } from "./air";
+import { buildButterflies, buildGusts, buildLeaves, buildMotes, buildShafts, type Crown } from "./air";
 import { Coast } from "./coast";
 import { Details } from "./details";
+import { buildFire } from "./fire";
 import { buildFlowers } from "./flowers";
 import { Foliage, palmGeometry, palmMaterial } from "./foliage";
 import { Batch, alongRoundRect, at, blob, box, cyl, grow, rock, rod, tint } from "./geo";
 import { bakeLamps, type Lamp } from "./lamps";
 import {
   BENCHES, CHEST, CRATES, ISLET_PALMS, LANTERNS, LIGHTHOUSE, WRECK, LEGACY, PIER, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
-  FLOOR, SKILL_CRATES, coast, duneBall, groundHeight, onRoad, places, roundRectDistance,
+  FIRE, FLOOR, SKILL_CRATES, coast, duneBall, groundHeight, onRoad, places, roundRectDistance,
 } from "./layout";
 import { seeded } from "./noise";
 import { C } from "./palette";
@@ -52,7 +53,6 @@ export class World {
   private coast: Coast;
   private padIdle: THREE.MeshBasicMaterial;
   private padActive: THREE.MeshBasicMaterial;
-  private flame = new THREE.Group();
   private random = seeded(2026);
 
   constructor(private physics: RAPIER.World, leafCards: number) {
@@ -102,7 +102,7 @@ export class World {
     this.coast = new Coast(site);
     bakeLamps(this.lights);
 
-    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54));
+    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards), buildLeaves(this.crowns, 34), buildFlowers(230), buildMotes(320), buildButterflies(110), buildShafts(54), buildGusts(14));
   }
 
   // ---- helpers
@@ -346,22 +346,14 @@ export class World {
     this.statics.add(new THREE.ShapeGeometry(door), C.ink, at(x - 9 + Math.sin(0.5) * 3.83, 0, z + 0.4 + Math.cos(0.5) * 3.83, 0.5));
     this.fixed(RAPIER.ColliderDesc.cuboid(1.8, 1.2, 1.9), x - 9 + Math.sin(0.5) * 1.9, 1.2, z + 0.4 + Math.cos(0.5) * 1.9, 0.5);
     // Camp fire
-    const [fx, fz] = [x + 7, z + 3.2];
+    const { x: fx, z: fz } = FIRE;
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2;
       this.statics.add(blob(0.28, 0), C.rock, at(fx + Math.cos(a) * 0.85, 0.1, fz + Math.sin(a) * 0.85, a));
     }
     for (let i = 0; i < 3; i++) this.statics.add(cyl(0.1, 0.1, 1.2, 6), C.wood, at(fx, 0.2, fz, i * 1.05, 1, 0, Math.PI / 2));
     this.fixed(RAPIER.ColliderDesc.cylinder(0.3, 0.8), fx, 0.3, fz);
-    const flames: [string, number, number][] = [["#ee5a3a", 0.42, 1.25], ["#ffbe1a", 0.25, 0.85]];
-    for (const [color, r, h] of flames) {
-      const mesh = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), new THREE.MeshBasicMaterial({ color }));
-      mesh.position.y = h / 2 + 0.15;
-      if (r < 0.3) mesh.position.z = 0.24;
-      this.flame.add(mesh);
-    }
-    this.flame.position.set(fx, 0, fz);
-    this.group.add(this.flame);
+    this.group.add(buildFire());
     this.lights.push({ x: fx, z: fz, reach: 11, color: "#ff7a2a", power: 9 });
     this.statics.add(cyl(0.3, 0.3, 2.4, 8), C.wood, at(fx + 0.4, 0.3, fz - 2, 0.2, 1, 0, Math.PI / 2));
   }
@@ -723,7 +715,5 @@ export class World {
       c.mesh.rotation.set(0.18, time * 1.4, 0);
     }
     if (activePad) this.pads.get(activePad)!.rotation.y = time * 0.7;
-    this.flame.scale.set(1 + Math.sin(time * 9) * 0.08, 1 + Math.sin(time * 13) * 0.14, 1);
-    this.flame.rotation.y = time;
   }
 }

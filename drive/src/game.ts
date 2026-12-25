@@ -24,6 +24,7 @@ import { Storm } from "./storm";
 import { Tracks } from "./tracks";
 import type { PlaceAction, UI } from "./ui";
 import { GRAVITY, RIDE_HEIGHT, Vehicle } from "./vehicle";
+import { Whirl } from "./whirl";
 import { World } from "./world";
 
 const STEP = 1 / 60;
@@ -86,8 +87,9 @@ export async function startGame(ui: UI) {
   const grass = new Grass(ui.touch ? 40_000 : 190_000);
   const rain = new Rain(6500, 1600);
   const storm = new Storm(sounds, calm);
+  const whirl = new Whirl();
   const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
-  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh);
+  scene.add(world.group, buildGround(0.8), grass.mesh, rain.group, storm.mesh, whirl.group);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   car.paint.spray(paint.hex, paint.metal);
@@ -370,6 +372,9 @@ export async function startGame(ui: UI) {
     prevQ.copy(vehicle.body.rotation());
     const wish = input.read(vehicle.heading(), vehicle.speed);
     vehicle.update(wish);
+    if (playing && whirl.carry(vehicle.body, 3.4, STEP) > 0.3) note("whirl");
+    // Nobody sees what it throws about far away
+    if (whirl.group.position.distanceTo(carPosition) < 45) for (const p of world.props.list) if (p.body.isEnabled()) whirl.carry(p.body, 3.6, STEP);
     physics.step(events);
 
     const p = vehicle.body.translation();
@@ -569,6 +574,10 @@ export async function startGame(ui: UI) {
     const bolt = storm.update(dt, playing ? environment.rain : 0, carPosition, rig.yaw);
     if (bolt) struckBy(bolt.x, bolt.z);
     environment.flash = storm.flash;
+    const { x: wx, z: wz } = whirl.group.position;
+    const off = Math.hypot(wx - carPosition.x, wz - carPosition.z);
+    if (whirl.update(dt, environment.rain) && off < 50) particles.splash(wx + (Math.random() - 0.5) * 3, wz + (Math.random() - 0.5) * 3, 0.5);
+    sounds.gale(whirl.power * Math.max(0, 1 - off / 32));
     environment.update(time, dt, rig.focus, map.above);
     rain.update(environment.rain, dt);
     sounds.rain(environment.rain);
@@ -629,7 +638,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, storm, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, car, grass, travel, environment, post, pace, applyLevel, goals, note, particles, map, rain, storm, whirl, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, level: pace.level, playing }) },
     });
   }
 }

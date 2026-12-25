@@ -2,7 +2,7 @@
 // shader functions. `patch` adds code to three's own materials, so they keep its light,
 // shadow and fog.
 import * as THREE from "three";
-import { BAYS, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
+import { BAYS, FIRE, ISLAND, LANDS, LIGHTHOUSE, SEA_LEVEL, SHORE_SLOPE } from "./layout";
 import { noisePixels } from "./noise";
 import { AREA, buildField } from "./terrain";
 
@@ -54,6 +54,8 @@ export const shared = {
   uBolt: { value: new THREE.Vector3() },
   /** Beam of the lighthouse: direction x and z, strength */
   uBeam: { value: new THREE.Vector3(1, 0, 0) },
+  /** Whirlwind: x, z, strength */
+  uWhirl: { value: new THREE.Vector3() },
   /** Light in the shade, for things three does not light */
   uAmbient: { value: new THREE.Color() },
 };
@@ -61,7 +63,7 @@ export const shared = {
 export const HEAD = /* glsl */ `
 uniform sampler2D uNoise, uField, uTracks, uLamps;
 uniform float uTime, uClouds, uNight, uAbove, uRain, uWet;
-uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uLow, uHigh;
+uniform vec3 uCar, uSunDir, uSunColor, uAmbient, uFlash, uBolt, uBeam, uWhirl, uLow, uHigh;
 const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
 const float SEA = ${SEA_LEVEL.toFixed(2)};
 const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
@@ -116,12 +118,17 @@ vec3 lampLight(vec2 p) {
   // Where several lamps meet the light levels off instead of burning out
   vec3 l = texture2D(uLamps, areaUv(p)).rgb * uNight;
   l /= 1. + max(l.r, l.g) * .32;
+  // The camp fire flickers
+  l *= 1. + .17 * sin(uTime * 9. + sin(uTime * 6.1) * 2.4) * smoothstep(11., 2., distance(p, vec2(${FIRE.x.toFixed(1)}, ${FIRE.z.toFixed(1)})));
   return l + beamLight(p) + vec3(9., 4.2, 1.4) * uFlash.z / (1. + dot(d, d) * .06) + vec3(3.2, 4.1, 7.) * uBolt.z / (1. + dot(b, b) * .016);
 }
 vec2 windAt(vec2 p) {
   float gust = texture2D(uNoise, p * .013 - uTime * vec2(.035, .012)).r;
   float flutter = texture2D(uNoise, p * .09 - uTime * vec2(.11, .05)).r - .5;
-  return vec2(.8, .35) * (gust * gust * .9 + flutter * .5);
+  vec2 off = p - uWhirl.xy;
+  float r = max(length(off), .1);
+  vec2 swirl = (vec2(-off.y, off.x) - off * .4) / r * uWhirl.z * smoothstep(11., 2.5, r) * (1.5 + flutter * 1.6);
+  return vec2(.8, .35) * (gust * gust * .9 + flutter * .5) + swirl;
 }
 `;
 
