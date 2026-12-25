@@ -135,6 +135,11 @@ export class Vehicle {
     return 1 - 2 * (q.x * q.x + q.z * q.z);
   }
 
+  /** Where a wheel touches the ground, if it does */
+  contact(i: number) {
+    return this.controller.wheelIsInContact(i) ? this.controller.wheelContactPoint(i) : null;
+  }
+
   /** Suspension length of a wheel, for drawing it */
   wheelY(i: number) {
     return HARD_Y - (this.controller.wheelSuspensionLength(i) ?? REST);

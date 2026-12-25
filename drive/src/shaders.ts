@@ -1,0 +1,151 @@
+// What all custom materials share: the clock, the noise picture, the ground data and a few
+// shader functions. `patch` adds code to three's own materials, so they keep its light,
+// shadow and fog.
+import * as THREE from "three";
+import { ISLAND, SEA_LEVEL, SHORE_SLOPE } from "./layout";
+import { noisePixels } from "./noise";
+import { AREA, buildField } from "./terrain";
+
+function noiseTexture() {
+  const t = new THREE.DataTexture(noisePixels(256), 256, 256);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+function fieldTexture() {
+  const [w, h] = [512, 430];
+  const data = Uint16Array.from(buildField(w, h), THREE.DataUtils.toHalfFloat);
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+export const shared = {
+  uTime: { value: 0 },
+  uNoise: { value: noiseTexture() },
+  uField: { value: fieldTexture() },
+  /** Red: ground pressed down by tyres. Green: rubber on the road */
+  uTracks: { value: null as THREE.Texture | null },
+  uCar: { value: new THREE.Vector3(0, 1, 0) },
+  /** 0 to 1, how dark cloud shadows are */
+  uClouds: { value: 0.5 },
+  uNight: { value: 0 },
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uSunColor: { value: new THREE.Color() },
+};
+
+export const HEAD = /* glsl */ `
+uniform sampler2D uNoise, uField, uTracks;
+uniform float uTime, uClouds, uNight;
+uniform vec3 uCar, uSunDir, uSunColor;
+const vec2 AREA = vec2(${AREA.hx.toFixed(1)}, ${AREA.hz.toFixed(1)});
+const float SEA = ${SEA_LEVEL.toFixed(2)};
+const float SLOPE = ${SHORE_SLOPE.toFixed(2)};
+vec2 areaUv(vec2 p) { return p / (2. * AREA) + .5; }
+float shore(vec2 p) {
+  vec2 q = abs(p) - vec2(${ISLAND.hx.toFixed(1)}, ${ISLAND.hz.toFixed(1)}) + ${ISLAND.r.toFixed(1)};
+  return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${ISLAND.r.toFixed(1)};
+}
+float random(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+/** Colour of a meadow at a spot: the same for the blades and for the soil under them */
+vec3 meadow(vec2 p) {
+  float a = texture2D(uNoise, p * .011).r;
+  float b = texture2D(uNoise, p * .047 + .3).r;
+  vec3 c = mix(vec3(.085, .17, .030), vec3(.23, .31, .055), smoothstep(.25, .75, a));
+  return mix(c, vec3(.42, .36, .085), smoothstep(.52, .85, b) * .55);
+}
+/** 1 in the sun, less under a passing cloud */
+float cloudShade(vec2 p) {
+  float n = texture2D(uNoise, p * .0052 + uTime * vec2(.0016, .0009)).r;
+  return 1. - uClouds * smoothstep(.52, .72, n);
+}
+vec2 windAt(vec2 p) {
+  float gust = texture2D(uNoise, p * .013 - uTime * vec2(.035, .012)).r;
+  float flutter = texture2D(uNoise, p * .09 - uTime * vec2(.11, .05)).r - .5;
+  return vec2(.8, .35) * (gust * gust * .9 + flutter * .5);
+}
+`;
+
+type Swap = [find: string, code: string];
+interface Edits { head?: string; vertex?: Swap[]; fragment?: Swap[]; uniforms?: Record<string, THREE.IUniform> }
+
+const swap = (source: string, edits: Swap[] = []) =>
+  edits.reduce((s, [find, code]) => {
+    if (!s.includes(find)) throw new Error(`Shader part not found: ${find}`);
+    return s.replace(find, () => code);
+  }, source);
+
+export function patch<T extends THREE.Material>(material: T, key: string, { head = "", vertex, fragment, uniforms = {} }: Edits): T {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, shared, uniforms);
+    shader.vertexShader = HEAD + head + swap(shader.vertexShader, vertex);
+    shader.fragmentShader = HEAD + head + swap(shader.fragmentShader, fragment);
+  };
+  material.customProgramCacheKey = () => key;
+  return material;
+}
+
+/** Clouds take away sunlight, not sky light. Needs a vGround varying */
+export const CLOUD_LIGHT: Swap = [
+  "#include <lights_fragment_end>",
+  `#include <lights_fragment_end>
+  { float shade = cloudShade(vGround); reflectedLight.directDiffuse *= shade; reflectedLight.directSpecular *= shade; }`,
+];
+
+/** Varyings and lines every lit solid shares: where it is in the world and which way it faces */
+const SOLID_HEAD = "varying vec3 vSpot; varying vec3 vWorld; varying vec2 vGround; varying float vUp;\n";
+const SOLID_VERTEX: Swap[] = [
+  ["#include <begin_vertex>", `#include <begin_vertex>
+    vSpot = position;
+    vec4 solid = vec4(position, 1.);
+    vec3 up = normal;
+    #ifdef USE_INSTANCING
+      vSpot += instanceMatrix[3].xyz * .37;
+      solid = instanceMatrix * solid;
+      up = mat3(instanceMatrix) * up;
+    #endif
+    vWorld = (modelMatrix * solid).xyz;
+    vGround = vWorld.xz;
+    vUp = normalize(mat3(modelMatrix) * up).y;`],
+];
+
+/** Darker close to the ground, dusty on top, never quite even: so nothing looks like plastic */
+const WEATHER = (grime: number) => `
+  {
+    vec2 q = vSpot.xz * .31 + vSpot.y * vec2(.23, .41);
+    float a = texture2D(uNoise, q).r, b = texture2D(uNoise, q * 4.7).g;
+    float g = ${grime.toFixed(2)};
+    diffuseColor.rgb *= 1. + g * ((a - .5) * .30 + (b - .5) * .20);
+    diffuseColor.rgb *= mix(1., mix(.5, 1., smoothstep(-.1, .85, vWorld.y)), min(1., g));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .40, .22), g * .30 * smoothstep(.75, 1., vUp) * smoothstep(.35, .75, b));
+    roughnessFactor = clamp(roughnessFactor + (a - .5) * .35, .05, 1.);
+  }`;
+
+export function solid<T extends THREE.MeshStandardMaterial>(material: T, key: string, grime = 1, extra: Swap[] = [], uniforms = {}) {
+  return patch(material, `${key}${grime}`, {
+    head: SOLID_HEAD,
+    vertex: SOLID_VERTEX,
+    fragment: [["#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>${WEATHER(grime)}`], CLOUD_LIGHT, ...extra],
+    uniforms,
+  });
+}
+
+/** Paint, wood and stone with vertex colours */
+export const surface = (options: THREE.MeshStandardMaterialParameters = {}, grime = 1) =>
+  solid(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, ...options }), "surface", grime);
+
+/** Road paint, worn through in places */
+export const wornPaint = () =>
+  solid(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), "worn", 0.4, [
+    ["#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>
+      {
+        float wear = texture2D(uNoise, vGround * .41).r * .55 + texture2D(uNoise, vGround * 1.7).a * .45;
+        if (wear > .64) discard;
+      }`],
+  ]);

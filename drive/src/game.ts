@@ -6,10 +6,15 @@ import { CameraRig } from "./cameraRig";
 import { CarModel } from "./carModel";
 import { links, projectUrl, projects } from "./content";
 import { Environment } from "./environment";
+import { Grass } from "./grass";
+import { buildGround } from "./ground";
 import { Input, type Action } from "./input";
 import { LapTimer } from "./lap";
 import { CHECKPOINTS, COFFEES, SPAWN, nearestRoad, onRoad, places, type Place } from "./layout";
 import { Particles } from "./particles";
+import { loadReflection } from "./reflection";
+import { shared } from "./shaders";
+import { Tracks } from "./tracks";
 import type { PlaceAction, UI } from "./ui";
 import { GRAVITY, RIDE_HEIGHT, Vehicle } from "./vehicle";
 import { World } from "./world";
@@ -45,8 +50,9 @@ export async function startGame(ui: UI) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   // Signs are drawn on canvases, so the font must be there first
-  await Promise.all([RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
+  const [reflection] = await Promise.all([loadReflection(renderer, "sunset"), RAPIER.init(), ...[600, 700, 800].map((w) => document.fonts.load(`${w} 40px "Baloo 2"`))]);
 
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   let ratio = Math.min(devicePixelRatio, ui.touch ? 1.75 : 1.5);
@@ -56,9 +62,12 @@ export async function startGame(ui: UI) {
   const physics = new RAPIER.World(GRAVITY);
   physics.timestep = STEP;
   const events = new RAPIER.EventQueue(true);
-  const environment = new Environment(scene, ui.touch ? 1024 : 2048);
-  const world = new World(physics);
-  scene.add(world.group);
+  const environment = new Environment(scene, ui.touch ? 1024 : 4096);
+  environment.setReflection("day", reflection);
+  const world = new World(physics, 90);
+  const grass = new Grass(ui.touch ? 25_000 : 110_000);
+  const tracks = new Tracks(renderer, ui.touch ? 1024 : 2048);
+  scene.add(world.group, buildGround(0.8), grass.mesh);
   const vehicle = new Vehicle(physics, SPAWN.x, SPAWN.z, SPAWN.heading);
   const car = new CarModel();
   scene.add(car.group);
@@ -137,13 +146,14 @@ export async function startGame(ui: UI) {
     else if (action === "horn") sounds.horn();
     else if (action === "respawn") respawn();
     else if (action === "map") ui.open("map");
-    else if (action === "night") ui.pressed("night", environment.toggle());
+    else if (action === "night") environment.toggle();
     else {
       sounds.setMuted(!sounds.muted);
       store.set("muted", sounds.muted ? "1" : "0");
       ui.pressed("sound", !sounds.muted);
     }
   }
+  environment.onNight = (night) => ui.pressed("night", night);
   ui.onClick("night", () => act("night"));
   ui.onClick("sound", () => act("sound"));
 
@@ -298,10 +308,17 @@ export async function startGame(ui: UI) {
     world.update(time, active?.id ?? null);
     sounds.drive(vehicle.speed, wish.throttle, vehicle.sliding, vehicle.grounded > 1);
     rig.update(carPosition, v, active, parked, time, dt);
-    if (environment.update(time, dt, rig.focus, rig.camera.position)) {
-      car.setNight(environment.night);
-      world.setNight(environment.night);
+    environment.update(time, dt, rig.focus);
+    car.setNight(environment.night);
+    world.setNight(environment.night);
+    shared.uCar.value.copy(carPosition);
+    grass.update(rig.focus, rig.camera.position);
+    for (let i = 0; i < 4; i++) {
+      const c = vehicle.contact(i);
+      if (c && c.y > -0.7) tracks.wheel(i, c.x, c.z, 1, vehicle.sliding || (wish.brake && Math.abs(vehicle.speed) > 3) ? 1 : 0);
+      else tracks.lift(i);
     }
+    tracks.render(dt);
     renderer.render(scene, rig.camera);
   }
 
@@ -351,7 +368,7 @@ export async function startGame(ui: UI) {
   if (import.meta.env.DEV) {
     // For checking the game from a script: run frames without waiting for the screen
     Object.assign(window, {
-      drive: { vehicle, world, input, ui, rig, lap, renderer, travel, environment, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
+      drive: { vehicle, world, input, ui, rig, lap, renderer, scene, grass, travel, environment, run: (seconds: number) => { for (let i = 0; i < seconds * 60; i++) frame(STEP); }, state: () => ({ active: active?.id, found, ratio, playing }) },
     });
   }
 }

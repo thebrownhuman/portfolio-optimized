@@ -1,138 +1,238 @@
-// Sky, sea, sun and the day / night change
+// Sky, sea, sun and the hours of the day. Every colour that changes with the hour lives in MOODS.
 import * as THREE from "three";
-import { ISLAND } from "./layout";
-import { DAY, NIGHT } from "./palette";
+import { SEA_LEVEL } from "./layout";
+import { HOURS, MOODS, type Mood } from "./palette";
+import { HEAD, shared } from "./shaders";
 
-const c = (hex: string) => new THREE.Color(hex);
+/** Seconds for one whole day */
+const DAY_LENGTH = 420;
+const NOON = 0.12;
+const MIDNIGHT = 0.68;
+const SHADOW_HALF = 38;
+
+const SKY_LIGHT = /* glsl */ `
+uniform vec3 uLow, uHigh;
+vec3 skyColor(vec3 n) { return mix(uLow, uHigh, smoothstep(.0, .5, n.y)); }
+`;
+
+const WATER = /* glsl */ `
+varying vec3 w;
+uniform vec3 uShallow, uDeep, uFoam;
+void main() {
+  vec2 p = w.xz;
+  float d = shore(p);
+  float depth = max(0., SLOPE * min(d, 24.) + w.y);
+  vec3 view = normalize(cameraPosition - w);
+  float away = distance(cameraPosition, w);
+
+  vec2 slope = (texture2D(uNoise, p * .031 + uTime * vec2(.010, .006)).rg - .5) * 1.1
+             + (texture2D(uNoise, p * .083 - uTime * vec2(.013, .017)).gr - .5) * .8
+             + (texture2D(uNoise, p * .27 + uTime * vec2(.03, -.021)).rg - .5) * .35;
+  float calm = 1. - smoothstep(60., 220., away) * .7;
+  vec3 n = normalize(vec3(slope.x * .34 * calm, 1., slope.y * .34 * calm));
+
+  float thick = 1. - exp(-depth * .85);
+  vec3 col = mix(uShallow, uDeep, thick);
+  // Light scattered in the crests
+  col += uShallow * max(0., slope.x + slope.y) * .28 * (1. - thick * .5);
+  col *= mix(.72, 1., cloudShade(p));
+  float fresnel = .03 + .97 * pow(1. - max(dot(n, view), 0.), 5.);
+  col = mix(col, skyColor(reflect(-view, n)), clamp(fresnel, 0., .85));
+
+  // Foam: a fringe where the water ends, and broken lines rolling in
+  float rag = texture2D(uNoise, p * .09 + uTime * .006).r;
+  float fine = texture2D(uNoise, p * .42 - uTime * .01).g;
+  float fringe = smoothstep(.16, .03, depth + (rag - .5) * .16) * smoothstep(.25, .5, fine + .18);
+  float roll = d + (rag - .5) * 7.;
+  float wave = fract(roll * .115 + uTime * .075);
+  float line = smoothstep(.0, .025, wave) * smoothstep(.12, .05, wave) * smoothstep(.42, .60, fine + rag * .35)
+             * smoothstep(22., 8., d);
+  float lace = smoothstep(.10, .02, abs(texture2D(uNoise, p * .12 + uTime * .008).b - .42)) * smoothstep(1.1, .15, depth) * .35;
+  float foam = clamp(fringe + line * .85 + lace * fine, 0., 1.);
+  col = mix(col, uFoam, foam);
+
+  // Sun sparkle
+  vec3 h = normalize(uSunDir + view);
+  vec3 fineN = normalize(n + vec3(fine - .5, 0., rag - .5) * .35);
+  float spark = pow(max(dot(fineN, h), 0.), 420.) * 5. + pow(max(dot(n, h), 0.), 60.) * .12;
+  col += uSunColor * spark * (1. - foam) * cloudShade(p);
+
+  col = mix(col, uLow, smoothstep(90., 330., away));
+  float alpha = clamp(.30 + thick * 1.15 + fresnel, 0., 1.) * smoothstep(0., .05, depth);
+  gl_FragColor = vec4(col, max(alpha, foam));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+const SKY = /* glsl */ `
+varying vec3 p;
+void main() {
+  vec3 n = normalize(p);
+  vec3 col = skyColor(n);
+  float toSun = max(0., dot(n, normalize(vec3(-.42, .17, -.9))));
+  col += uSunColor * (pow(toSun, 1800.) * 6. + pow(toSun, 60.) * .10 + pow(toSun, 8.) * .05) * (1. - uNight * .6);
+  if (n.y > .015) {
+    // Flat cloud layer seen from below, with a lit edge
+    vec2 q = n.xz / (n.y + .12);
+    float a = texture2D(uNoise, q * .055 + uTime * .0006).r * .7 + texture2D(uNoise, q * .17 + uTime * .0011).r * .3;
+    float cover = smoothstep(.50, .72, a) * smoothstep(.015, .14, n.y) * (.75 - .5 * uNight);
+    col = mix(col, mix(uLow * 1.12, vec3(1., .97, .93) * (1. - uNight * .85) * 1.1, smoothstep(.5, .85, a)), cover);
+  }
+  vec2 g = vec2(atan(n.x, n.z) * 70., n.y * 110.);
+  float star = step(.988, random(floor(g))) * smoothstep(.5, .1, length(fract(g) - .5));
+  col += star * uNight * smoothstep(.03, .25, n.y) * 1.6 * (.6 + .4 * sin(uTime * 2. + g.x));
+  gl_FragColor = vec4(col, 1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+type ColorKey = { [K in keyof Mood]: Mood[K] extends THREE.Color ? K : never }[keyof Mood];
 
 export class Environment {
-  readonly sun = new THREE.DirectionalLight(DAY.sun, DAY.sunI);
-  readonly hemi = new THREE.HemisphereLight(DAY.hemiSky, DAY.hemiGround, DAY.hemiI);
-  /** 0 = day, 1 = night */
+  readonly sun = new THREE.DirectionalLight();
+  readonly hemi = new THREE.HemisphereLight();
+  /** Current mix of the moods around the current hour */
+  readonly mood: Mood = { ...MOODS.day };
+  /** 0 = day, 1 = night: how much lamps should shine */
   night = 0;
-  private target = 0;
-  private sea: THREE.ShaderMaterial;
-  private dome: THREE.ShaderMaterial;
-  private fog: THREE.Fog;
-  private offset = new THREE.Vector3(-20, 31, 29);
+  /** Called when day turns into night or back */
+  onNight: (night: boolean) => void = () => {};
+  private hour = 0.02;
+  private goal: number | null = null;
+  private wasNight = false;
+  private fog = new THREE.Fog(0, 80, 260);
+  private direction = new THREE.Vector3();
+  private water: THREE.Mesh;
+  private light = {
+    uLow: { value: new THREE.Color() }, uHigh: { value: new THREE.Color() },
+    uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uFoam: { value: new THREE.Color() },
+  };
+  private reflections: Partial<Record<"day" | "night", THREE.Texture>> = {};
 
   constructor(private scene: THREE.Scene, shadowSize: number) {
-    this.fog = new THREE.Fog(DAY.sky, 75, 230);
     scene.fog = this.fog;
-    scene.background = c(DAY.sky);
-
     const { sun } = this;
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(shadowSize);
     const cam = sun.shadow.camera;
-    cam.left = cam.bottom = -30;
-    cam.right = cam.top = 30;
+    cam.left = cam.bottom = -SHADOW_HALF;
+    cam.right = cam.top = SHADOW_HALF;
     cam.near = 1;
-    cam.far = 110;
-    sun.shadow.bias = -0.0006;
-    sun.shadow.normalBias = 0.05;
-    sun.shadow.intensity = 0.85;
+    cam.far = 130;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.04;
+    sun.shadow.radius = 2.2;
     scene.add(sun, sun.target, this.hemi);
 
-    this.sea = new THREE.ShaderMaterial({
-      uniforms: {
-        time: { value: 0 },
-        deep: { value: c(DAY.sea) },
-        far: { value: c(DAY.seaFar) },
-        foam: { value: c("#fff3dd") },
-        island: { value: new THREE.Vector3(ISLAND.hx, ISLAND.hz, ISLAND.r) },
-        eye: { value: new THREE.Vector3() },
-        light: { value: 1 },
-      },
-      vertexShader: `varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
-      fragmentShader: `
-        varying vec3 w; uniform float time, light; uniform vec3 deep, far, foam, island, eye;
-        float shore(vec2 p){ vec2 q = abs(p) - island.xy + island.z; return length(max(q,0.)) + min(max(q.x,q.y),0.) - island.z; }
-        void main(){
-          float d = shore(w.xz);
-          // Uneven edge, so waves do not look like a contour map
-          float wob = sin(w.x*.21 + time*.5)*.7 + sin(w.z*.27 - time*.4)*.7 + sin((w.x+w.z)*.55)*.25;
-          float k = d + wob;
-          vec3 col = mix(deep*1.45, deep, smoothstep(0., 22., d));
-          float wave = fract(k*.13 - time*.16);
-          float line = smoothstep(.0,.05,wave) * (1.-smoothstep(.09,.16,wave));
-          col = mix(col, foam*light, line * (1.-smoothstep(3., 17., d)) * .75);
-          col = mix(foam*light, col, smoothstep(.5, 1.3, k - sin(time*.9)*.5));
-          float glint = smoothstep(.985, 1., sin(w.x*.9 + time)*sin(w.z*1.3 - time*.7));
-          col += glint * .22 * light;
-          col = mix(col, far, smoothstep(70., 240., distance(eye, w)));
-          gl_FragColor = vec4(col, 1.);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), this.sea);
-    water.position.y = -0.75;
-    scene.add(water);
-
-    this.dome = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: { low: { value: c(DAY.sky) }, high: { value: c(DAY.top) }, night: { value: 0 } },
-      vertexShader: `varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-      fragmentShader: `
-        varying vec3 p; uniform vec3 low, high; uniform float night;
-        float hash(vec2 v){ return fract(sin(dot(v, vec2(12.9898,78.233)))*43758.5453); }
-        void main(){
-          vec3 n = normalize(p);
-          vec3 col = mix(low, high, smoothstep(.02, .55, n.y));
-          float s = distance(n, normalize(vec3(-.42,.17,-.9)));
-          col = mix(col, vec3(1.,.93,.78), (1.-smoothstep(.075,.08,s)) * (night > .5 ? .85 : 1.));
-          vec2 g = vec2(atan(n.x,n.z)*40., n.y*60.);
-          col += step(.985, hash(floor(g))) * night * smoothstep(.05,.3,n.y) * .7;
-          gl_FragColor = vec4(col, 1.);
-          #include <colorspace_fragment>
-        }`,
-    });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 12), this.dome);
+    const uniforms = { ...shared, ...this.light };
+    this.water = new THREE.Mesh(
+      new THREE.PlaneGeometry(1000, 1000).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, uniforms,
+        vertexShader: "varying vec3 w; void main() { vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; gl_Position = projectionMatrix * viewMatrix * q; }",
+        fragmentShader: HEAD + SKY_LIGHT + WATER,
+      })
+    );
+    this.water.renderOrder = 1;
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(400, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, uniforms,
+        vertexShader: "varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+        fragmentShader: HEAD + SKY_LIGHT + SKY,
+      })
+    );
     dome.renderOrder = -1;
     dome.frustumCulled = false;
-    scene.add(dome);
+    scene.add(this.water, dome);
+    this.apply();
   }
 
   get isNight() {
-    return this.target === 1;
+    return this.wasNight;
   }
 
+  setShadowSize(size: number) {
+    const { shadow } = this.sun;
+    if (shadow.mapSize.x === size) return;
+    shadow.mapSize.setScalar(size);
+    shadow.map?.dispose();
+    shadow.map = null;
+  }
+
+  /** Mirror image of a real sky, for car paint and glass */
+  setReflection(kind: "day" | "night", texture: THREE.Texture) {
+    this.reflections[kind] = texture;
+    this.apply();
+  }
+
+  /** Runs the clock forward to the next noon or midnight */
   toggle() {
-    this.target = this.target ? 0 : 1;
-    return this.target === 1;
+    const to = this.wasNight ? NOON : MIDNIGHT;
+    this.goal = Math.floor(this.hour) + to + (this.hour % 1 > to ? 1 : 0);
+    return !this.wasNight;
+  }
+
+  setHour(hour: number) {
+    this.hour = hour;
+    this.goal = null;
+    this.apply();
+  }
+
+  private apply() {
+    const t = this.hour % 1;
+    let i = HOURS.findIndex(([at]) => at > t);
+    if (i < 1) i = 1;
+    const [[from, a], [to, b]] = [HOURS[i - 1], HOURS[i]];
+    const k = THREE.MathUtils.smoothstep(t, from, to);
+    const [x, y] = [MOODS[a], MOODS[b]];
+    const m = this.mood;
+    for (const key of Object.keys(x) as (keyof Mood)[]) {
+      const [p, q] = [x[key], y[key]];
+      if (p instanceof THREE.Color) (m[key as ColorKey] as THREE.Color) = p.clone().lerp(q as THREE.Color, k);
+      else if (p instanceof THREE.Vector3) m.from = p.clone().lerp(q as THREE.Vector3, k).normalize();
+      else (m[key as "sunI"] as number) = THREE.MathUtils.lerp(p as number, q as number, k);
+    }
+    this.fog.color.copy(m.low);
+    this.light.uLow.value.copy(m.low);
+    this.light.uHigh.value.copy(m.high);
+    this.light.uShallow.value.copy(m.shallow);
+    this.light.uDeep.value.copy(m.deep);
+    this.light.uFoam.value.copy(m.foam);
+    this.sun.color.copy(m.sun);
+    this.sun.intensity = m.sunI;
+    this.hemi.color.copy(m.ambient);
+    this.hemi.groundColor.copy(m.bounce);
+    this.hemi.intensity = m.ambientI;
+    this.direction.copy(m.from).multiplyScalar(62);
+    shared.uSunDir.value.copy(m.from);
+    shared.uSunColor.value.copy(m.sun).multiplyScalar(m.sunI);
+    shared.uNight.value = this.night = m.lamps;
+    shared.uClouds.value = m.clouds;
+    this.scene.environment = (m.lamps > 0.5 && this.reflections.night) || this.reflections.day || null;
+    this.scene.environmentIntensity = m.reflect;
   }
 
   /** Returns true while the light is changing */
-  update(time: number, dt: number, focus: THREE.Vector3, eye: THREE.Vector3) {
-    this.sea.uniforms.time.value = time;
-    this.sea.uniforms.eye.value.copy(eye);
-    // Move the shadow area in whole texels, or its edges shimmer while driving
-    const step = 60 / this.sun.shadow.mapSize.x;
-    const x = Math.round(focus.x / step) * step;
-    const z = Math.round(focus.z / step) * step;
-    this.sun.target.position.set(x, 0, z);
-    this.sun.position.set(x, 0, z).add(this.offset);
+  update(time: number, dt: number, focus: THREE.Vector3) {
+    shared.uTime.value = time;
+    this.water.position.y = SEA_LEVEL + Math.sin(time * 0.55) * 0.05;
 
-    if (this.night === this.target) return false;
-    const by = dt / 1.4;
-    this.night = this.target ? Math.min(1, this.night + by) : Math.max(0, this.night - by);
-    const n = this.night * this.night * (3 - 2 * this.night);
-    const mix = (out: THREE.Color, key: "sky" | "top" | "sun" | "hemiSky" | "hemiGround" | "sea" | "seaFar") =>
-      out.set(DAY[key]).lerp(new THREE.Color(NIGHT[key]), n);
-    mix(this.fog.color, "sky");
-    (this.scene.background as THREE.Color).copy(this.fog.color);
-    mix(this.dome.uniforms.low.value, "sky");
-    mix(this.dome.uniforms.high.value, "top");
-    this.dome.uniforms.night.value = n;
-    mix(this.sea.uniforms.deep.value, "sea");
-    mix(this.sea.uniforms.far.value, "seaFar");
-    this.sea.uniforms.light.value = 1 - n * 0.55;
-    mix(this.sun.color, "sun");
-    mix(this.hemi.color, "hemiSky");
-    mix(this.hemi.groundColor, "hemiGround");
-    this.sun.intensity = THREE.MathUtils.lerp(DAY.sunI, NIGHT.sunI, n);
-    this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemiI, NIGHT.hemiI, n);
-    return true;
+    // Move the shadow area in whole texels, or its edges shimmer while driving
+    const step = (2 * SHADOW_HALF) / this.sun.shadow.mapSize.x;
+    const x = Math.round(focus.x / step) * step;
+    const z = Math.round((focus.z - 7) / step) * step;
+    this.sun.target.position.set(x, 0, z);
+    this.sun.position.set(x, 0, z).add(this.direction);
+
+    if (this.goal !== null) {
+      this.hour = Math.min(this.goal, this.hour + (dt / 2.4) * 0.56);
+      if (this.hour === this.goal) this.goal = null;
+    } else this.hour += dt / DAY_LENGTH;
+    this.apply();
+    if (this.night > 0.5 !== this.wasNight) {
+      this.wasNight = !this.wasNight;
+      this.onNight(this.wasNight);
+    }
   }
 }

@@ -68,6 +68,31 @@ export const places: Place[] = [
   place("lap", "lap", RING.hx, 4),
 ];
 
+/** Stone slabs as thick lines: [x, z, x, z, half width] */
+export const PATHS: [number, number, number, number, number][] = [
+  [-11, -2.2, 11, -2.2, 7.6],
+  [-23, 7, -23, -5, 1.5], [-23, -5, -23, -5, 3.3], [-23, -5, -16, -5, 1.2],
+  [23, 7, 23, -4, 1.5], [23, -4, 23, -4, 3.3],
+  [-23, 13, -23, 16, 1.4], [-23, 26.5, -23, 26.5, 3.2], [-23, 26.5, -23, 31, 1.5],
+];
+
+/** Signed distance to the closest stone path */
+export function pathDistance(x: number, z: number) {
+  let d = Infinity;
+  for (const [ax, az, bx, bz, r] of PATHS) {
+    const [ux, uz] = [bx - ax, bz - az];
+    const t = Math.min(1, Math.max(0, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
+    d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t) - r);
+  }
+  return d;
+}
+
+/** Places kept free of grass: [x, z, half width x, half depth z] */
+export const BARE: [number, number, number, number][] = [
+  [23, 23, 16, 3.4], [57, 2, 4.4, 24], [66, 1, 3.6, 8], [0, 44.5, 34, 7], [-16, -7.8, 2.2, 2.2], [23, -12, 6, 2.6], [-31, -10, 2.4, 2.6],
+  [-13, 3.4, 3.4, 2.4],
+];
+
 export const SPAWN = { x: -1.5, z: CROSS_Z, heading: Math.PI / 2 };
 
 export const SKILL_CRATES = { x: 23, z: -12 };
@@ -83,6 +108,33 @@ export const DUNES: [number, number, number, number][] = [
 
 /** Radius of the ball whose top is a dune */
 export const duneBall = (r: number, h: number) => (r * r + h * h) / (2 * h);
+
+/** The beach runs under the sea at this slope, so the car can wade before it swims */
+export const SHORE_SLOPE = 0.2;
+export const SHORE_WIDTH = 24;
+export const SEA_LEVEL = -0.75;
+
+/** Height of the ground: flat, with dunes on it and a beach around it */
+export function groundHeight(x: number, z: number) {
+  const out = roundRectDistance(x, z, ISLAND);
+  if (out > 0) return -SHORE_SLOPE * Math.min(out, SHORE_WIDTH);
+  let top = 0;
+  for (const [dx, dz, r, h] of DUNES) {
+    const d2 = (x - dx) ** 2 + (z - dz) ** 2;
+    if (d2 < r * r) {
+      const ball = duneBall(r, h);
+      top = Math.max(top, Math.sqrt(ball * ball - d2) - ball + h);
+    }
+  }
+  return top;
+}
+
+/** Signed distance to the closest road edge: negative on the road */
+export function roadDistance(x: number, z: number) {
+  let d = Math.abs(roundRectDistance(x, z, RING)) - ROAD_W / 2;
+  for (const [cx, cz, hx, hz] of STREETS) d = Math.min(d, roundRectDistance(x - cx, z - cz, { hx, hz, r: 0 }));
+  return d;
+}
 
 /** Logs to bounce over: [x, z, angle] */
 export const LOGS: [number, number, number][] = [

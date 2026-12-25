@@ -3,14 +3,17 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { jobs, links, person, projects, skills } from "./content";
-import { Batch, alongRoundRect, at, blob, box, cyl, flat, grow, rod, roundRectShape, seeded, tint } from "./geo";
+import { Foliage, palmGeometry, palmMaterial } from "./foliage";
+import { Batch, alongRoundRect, at, blob, box, cyl, grow, rock, rod, tint } from "./geo";
 import {
-  ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
-  SKILL_CRATES, STREETS, duneBall, onRoad, places, roundRectDistance,
+  SHORE_SLOPE, SHORE_WIDTH, ARCH_Z, BILLBOARD_Z, BOWLING, COFFEES, CROSS_W, CROSS_Z, DUNES, ISLAND, LINK_X, LINK_Z, LOGS, PROJECT_X, RAMP, RING, ROAD_W,
+  SKILL_CRATES, duneBall, onRoad, places, roundRectDistance,
 } from "./layout";
+import { seeded } from "./noise";
 import { C } from "./palette";
 import { Props } from "./props";
-import { canvasTexture, decal, drawIcon, letter, panel, signText, write } from "./text";
+import { surface, wornPaint } from "./shaders";
+import { canvasTexture, decal, drawIcon, letter, panel, setSignGlow, signText, write } from "./text";
 
 const LINK_COLORS: Record<string, string> = { email: C.coral, github: "#2b2f3a", linkedin: "#0a66c2", x: "#16141a", instagram: "#d6336c" };
 const JOB_COLORS = [C.teal, C.pink, C.coral];
@@ -25,7 +28,10 @@ export class World {
   private statics = new Batch(40);
   /** Thin things flat on the ground: they receive shadows but never cast them */
   private ground = new Batch(60);
-  private paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+  /** Painted lines on the road */
+  private marks = new Batch(60);
+  private foliage = new Foliage();
+  private paint = surface();
   private lampMaterial = new THREE.MeshBasicMaterial({ color: C.cream });
   private glowMaterial: THREE.MeshBasicMaterial;
   private padIdle: THREE.MeshBasicMaterial;
@@ -33,7 +39,7 @@ export class World {
   private flame = new THREE.Group();
   private random = seeded(2026);
 
-  constructor(private physics: RAPIER.World) {
+  constructor(private physics: RAPIER.World, leafCards: number) {
     this.props = new Props(physics);
     const ring = (color: string) =>
       canvasTexture(256, 256, (ctx, w) => {
@@ -83,7 +89,7 @@ export class World {
     this.placePads();
     this.placeCoffees();
 
-    this.group.add(this.ground.build(this.paint, false), this.statics.build(this.paint));
+    this.group.add(this.ground.build(this.paint, false), this.marks.build(wornPaint(), false), this.statics.build(this.paint), this.foliage.build(leafCards));
   }
 
   // ---- helpers
@@ -131,67 +137,25 @@ export class World {
     this.fixed(RAPIER.ColliderDesc.cuboid(hx, 2, hz - r), 0, -2, 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.fixed(RAPIER.ColliderDesc.cylinder(2, r), sx * (hx - r), -2, sz * (hz - r));
 
-    this.ground.add(flat(roundRectShape(ISLAND), 24), C.sand);
-    this.ground.add(flat(roundRectShape(grow(ISLAND, -5)), 24), C.clay, at(0, 0.004, 0));
-
-    // Beach sloping into the sea
-    const inner = ISLAND;
-    const outer = grow(ISLAND, 4);
+    // Beach running down under the sea
     const n = 160;
-    const tris: number[] = [];
-    const total = alongRoundRect(inner, 0).total;
-    const outerTotal = alongRoundRect(outer, 0).total;
-    const point = (i: number, out: boolean) => {
-      const p = out ? alongRoundRect(outer, (i / n) * outerTotal) : alongRoundRect(inner, (i / n) * total);
-      return [p.x, out ? -1.6 : 0, p.z];
-    };
+    const outer = grow(ISLAND, SHORE_WIDTH);
+    const [length, outerLength] = [alongRoundRect(ISLAND, 0).total, alongRoundRect(outer, 0).total];
+    const points = new Float32Array(n * 6);
+    const index = new Uint32Array(n * 6);
     for (let i = 0; i < n; i++) {
-      const [a, b, c, d] = [point(i, false), point(i + 1, false), point(i + 1, true), point(i, true)];
-      tris.push(...a, ...b, ...c, ...a, ...c, ...d);
+      const a = alongRoundRect(ISLAND, (i / n) * length);
+      const b = alongRoundRect(outer, (i / n) * outerLength);
+      points.set([a.x, 0, a.z, b.x, -SHORE_SLOPE * SHORE_WIDTH, b.z], i * 6);
+      const [p, q] = [i * 2, ((i + 1) % n) * 2];
+      index.set([p, q, q + 1, p, q + 1, p + 1], i * 6);
     }
-    const slope = new THREE.BufferGeometry();
-    slope.setAttribute("position", new THREE.Float32BufferAttribute(tris, 3));
-    slope.computeVertexNormals();
-    this.ground.add(slope, C.sand);
-
-    // Patches of grass and darker earth
-    const kinds: [string, number, number, number][] = [
-      [C.clayDark, 34, 2.5, 7], [C.clayLight, 24, 2, 5], [C.grass, 30, 3, 8], [C.grassDark, 14, 1.5, 3.5],
-    ];
-    let layer = 0;
-    for (const [color, count, min, max] of kinds) {
-      for (let i = 0; i < count; i++) {
-        const size = min + this.random() * (max - min);
-        const x = (this.random() * 2 - 1) * hx;
-        const z = (this.random() * 2 - 1) * hz;
-        if (roundRectDistance(x, z, ISLAND) > -size - 6) continue;
-        const points: THREE.Vector2[] = [];
-        for (let k = 0; k < 9; k++) {
-          const a = (k / 9) * Math.PI * 2;
-          const d = size * (0.72 + this.random() * 0.4);
-          points.push(new THREE.Vector2(Math.cos(a) * d, Math.sin(a) * d * 0.8));
-        }
-        const shape = new THREE.Shape();
-        shape.setFromPoints(new THREE.SplineCurve([...points, points[0]]).getPoints(36));
-        this.ground.add(flat(shape), color, at(x, 0.008 + layer++ * 0.00015, z));
-      }
-    }
+    this.physics.createCollider(RAPIER.ColliderDesc.trimesh(points, index).setFriction(0.8));
   }
 
   private roads() {
-    const band = (width: number, color: string, y: number) => {
-      const shape = roundRectShape(grow(RING, width / 2));
-      shape.holes.push(roundRectShape(grow(RING, -width / 2)));
-      this.ground.add(flat(shape, 20), color, at(0, y, 0));
-      for (const [x, z, sx, sz] of STREETS) {
-        const extra = (width - ROAD_W) / 2;
-        this.ground.add(box(1, 0.001, 1), color, at(x, y, z, 0, [2 * sx + (sx > sz ? 0 : 2 * extra), 1, 2 * sz + (sx > sz ? 2 * extra : 0)]));
-      }
-    };
-    band(ROAD_W + 1.3, C.clayDark, 0.024);
-    band(ROAD_W, C.road, 0.03);
     const dash = (x: number, z: number, angle: number) =>
-      this.ground.add(box(1.9, 0.001, 0.2), C.roadLine, at(x, 0.036, z, -angle));
+      this.marks.add(box(1.9, 0.004, 0.2), C.roadLine, at(x, 0.012, z, -angle));
     const total = alongRoundRect(RING, 0).total;
     const count = Math.round(total / 4.2);
     for (let i = 0; i < count; i++) {
@@ -206,8 +170,6 @@ export class World {
   private dunesAndLogs() {
     for (const [x, z, r, h] of DUNES) {
       const ball = duneBall(r, h);
-      const cap = new THREE.SphereGeometry(ball, 30, 7, 0, Math.PI * 2, 0, Math.acos((ball - h) / ball));
-      this.ground.add(cap, C.clayLight, at(x, h - ball, z));
       this.fixed(RAPIER.ColliderDesc.ball(ball), x, h - ball, z);
     }
     for (const [x, z, angle] of LOGS) {
@@ -254,9 +216,9 @@ export class World {
     // Key caps to bump into: they double as the controls hint
     const cap = (label: string, x: number, z: number) => {
       const mesh = new THREE.Mesh(new RoundedBoxGeometry(1.35, 0.7, 1.35, 2, 0.14), [
-        ...[0, 1].map(() => new THREE.MeshLambertMaterial({ color: "#e8d3b4" })),
-        new THREE.MeshLambertMaterial({ map: canvasTexture(128, 128, signText([{ text: label, size: 76, y: 0.52 }], C.cream)) }),
-        ...[0, 1, 2].map(() => new THREE.MeshLambertMaterial({ color: "#e8d3b4" })),
+        ...[0, 1].map(() => new THREE.MeshStandardMaterial({ color: "#e8d3b4" })),
+        new THREE.MeshStandardMaterial({ map: canvasTexture(128, 128, signText([{ text: label, size: 76, y: 0.52 }], C.cream)) }),
+        ...[0, 1, 2].map(() => new THREE.MeshStandardMaterial({ color: "#e8d3b4" })),
       ]);
       mesh.castShadow = mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -327,8 +289,18 @@ export class World {
   }
 
   private contact() {
-    this.ground.add(box(66, 0.02, 12), C.sand, at(0, 0.03, 44.5));
-    for (let i = 0; i < 11; i++) this.ground.add(box(0.12, 0.02, 12), C.clayLight, at(-30 + i * 6, 0.036, 44.5));
+    // Boardwalk: every plank a little different
+    const woods = [C.woodLight, "#a9683f", "#c08456", "#9c6240"];
+    for (let row = 0; row < 22; row++) {
+      let from = -33 - this.random() * 4;
+      while (from < 33) {
+        const to = Math.min(33, from + 4 + this.random() * 3);
+        const a = Math.max(-33, from);
+        this.ground.add(box(to - a - 0.05, 0.1, 0.5), woods[Math.floor(this.random() * 4)], at((a + to) / 2, (this.random() - 0.5) * 0.02, 38.8 + row * 0.55, (this.random() - 0.5) * 0.004));
+        from = to;
+      }
+    }
+    for (const x of [-32.6, -16.3, 0, 16.3, 32.6]) for (const z of [38.6, 50.6]) this.statics.add(cyl(0.2, 0.24, 1.1, 9), C.wood, at(x, 0.3, z));
     links.forEach((link, i) => {
       const x = LINK_X[i];
       const color = LINK_COLORS[link.id];
@@ -421,7 +393,7 @@ export class World {
           ctx.strokeRect(8, 8, w - 16, h - 16);
           write(ctx, text, w / 2, h / 2, 74, ink, w * 0.8);
         });
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshLambertMaterial({ map: texture }));
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), new THREE.MeshStandardMaterial({ map: texture }));
         mesh.castShadow = mesh.receiveShadow = true;
         this.group.add(mesh);
         this.props.add("crates", "wood", RAPIER.ColliderDesc.cuboid(size / 2, size / 2, size / 2), 12,
@@ -519,7 +491,7 @@ export class World {
       write(ctx, "Start / Finish", w / 2, h / 2, 92, C.ink, w * 0.5);
     }), x, 5.65, 0.27);
     for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++)
-      if ((i + j) % 2) this.ground.add(box(ROAD_W / 12, 0.001, 0.62), C.cream, at(x - ROAD_W / 2 + (i + 0.5) * (ROAD_W / 12), 0.041, (j - 0.5) * 0.62));
+      if ((i + j) % 2) this.marks.add(box(ROAD_W / 12, 0.004, 0.62), C.cream, at(x - ROAD_W / 2 + (i + 0.5) * (ROAD_W / 12), 0.013, (j - 0.5) * 0.62));
 
     const cone = new Batch();
     cone.add(box(0.7, 0.08, 0.7), C.ink, at(0, -0.41, 0));
@@ -613,50 +585,73 @@ export class World {
       }
     };
 
-    const crown = (x: number, y: number, z: number, size: number, colors: string[], squash: number) => {
-      const parts: [number, number, number, number][] = [[0, 0, 0, 1], [0.75, -0.18, 0.25, 0.72], [-0.7, -0.12, 0.3, 0.68], [0.1, 0.1, -0.75, 0.66], [0.05, 0.42, 0.1, 0.7]];
-      parts.forEach(([a, b, c, s], i) =>
-        this.statics.add(blob(size * s), colors[i % colors.length], at(x + a * size, y + b * size, z + c * size, r() * 6, [1, squash, 1]), true));
+    /** Crown of leaf balls on branches that reach into them */
+    const tree = (x: number, z: number, colors: string[], size: number) => {
+      const h = 2.3 + r() * 1.1;
+      const lean = [(r() - 0.5) * 0.5, (r() - 0.5) * 0.5];
+      const top: [number, number, number] = [x + lean[0], h, z + lean[1]];
+      this.statics.add(cyl(0.24, 0.52, 0.5, 9), C.wood, at(x, 0.2, z));
+      this.statics.add(rod([x, 0.2, z], top, 0.24, 9), C.wood);
+      this.fixed(RAPIER.ColliderDesc.cylinder(h / 2, 0.3), x, h / 2, z);
+      const parts: [number, number, number, number][] = [[0, 0.75, 0, 1], [0.95, 0.35, 0.3, 0.78], [-0.9, 0.42, 0.42, 0.74], [0.12, 0.5, -0.95, 0.76], [-0.35, 1.25, -0.1, 0.7], [0.55, 1.05, -0.45, 0.62]];
+      const turn = r() * 6;
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      parts.forEach(([a, b, c, k], i) => {
+        const [px, pz] = [top[0] + (a * cos - c * sin) * size, top[2] + (a * sin + c * cos) * size];
+        const py = h + b * size;
+        this.statics.add(rod(top, [(top[0] + px) / 2 + (px - top[0]) * 0.25, (h + py) / 2 + 0.1, (top[2] + pz) / 2 + (pz - top[2]) * 0.25], 0.1, 6), C.wood);
+        this.foliage.add(px, py, pz, size * k * (0.95 + r() * 0.15), colors[i % colors.length], r() * 6);
+      });
     };
-    const trunk = (x: number, z: number, h: number, w: number) => {
-      this.statics.add(cyl(w * 0.7, w, h, 7), C.wood, at(x, h / 2, z), true);
-      this.fixed(RAPIER.ColliderDesc.cylinder(h / 2, w), x, h / 2, z);
-    };
-
-    scatter(260, 2.3, 7, [-60, -9], (x, z) => {
-      const h = 2.4 + r() * 1.2;
-      trunk(x, z, h, 0.3);
-      if (r() < 0.5) crown(x, h + 0.9, z, 1.5 + r() * 0.5, [C.pink, C.pinkLight, "#e85f8f"], 0.85);
-      else crown(x, h + 0.8, z, 1.7 + r() * 0.5, [C.leaf, C.leafLight, "#5c9a50"], 0.72);
+    const kinds = [["#e0567f", "#f07a9e", "#c93f6d"], ["#3f7a2c", "#5b9436", "#2f6428"], ["#5f9a34", "#7fae3c", "#4a8230"], ["#d9772b", "#e8963a", "#c45f24"]];
+    scatter(420, 2.3, 7, [-60, -9], (x, z) => {
+      const k = r();
+      tree(x, z, kinds[k < 0.34 ? 0 : k < 0.62 ? 1 : k < 0.84 ? 2 : 3], 1.45 + r() * 0.5);
     });
 
     // Palms on the beach
+    const palms: THREE.Matrix4[] = [];
     scatter(420, 2.2, 5, [-7, -2.5], (x, z) => {
-      const lean = (r() - 0.5) * 0.9;
-      const h = 4 + r() * 1.6;
-      let prev: [number, number, number] = [x, 0, z];
-      for (let k = 1; k <= 4; k++) {
-        const t = k / 4;
+      const lean = (r() - 0.5) * 1.1;
+      const h = 4.2 + r() * 1.8;
+      let prev: [number, number, number] = [x, -0.1, z];
+      const rings = 9;
+      for (let k = 1; k <= rings; k++) {
+        const t = k / rings;
         const next: [number, number, number] = [x + lean * t * t * 1.6, h * t, z + lean * t * t * 0.6];
-        this.statics.add(rod(prev, next, 0.2 - t * 0.07, 7), k % 2 ? C.woodLight : C.wood);
+        // Each piece flares at the top, like old leaf scars
+        const g = cyl(0.21 - t * 0.075, 0.165 - t * 0.06, 1, 9);
+        const [dx, dy, dz] = [next[0] - prev[0], next[1] - prev[1], next[2] - prev[2]];
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize());
+        this.statics.add(g, k % 2 ? "#a87650" : "#8f6244", new THREE.Matrix4().compose(
+          new THREE.Vector3((prev[0] + next[0]) / 2, (prev[1] + next[1]) / 2, (prev[2] + next[2]) / 2), q, new THREE.Vector3(1, Math.hypot(dx, dy, dz) * 1.02, 1)));
         prev = next;
       }
       this.fixed(RAPIER.ColliderDesc.cylinder(1.5, 0.22), x, 1.5, z);
-      const leaf = new THREE.ConeGeometry(0.42, 2.5, 4).rotateX(Math.PI / 2).scale(1, 0.18, 1).translate(0, 0, 1.15);
-      for (let k = 0; k < 7; k++)
-        this.statics.add(leaf, k % 2 ? C.leaf : C.leafLight, at(prev[0], prev[1], prev[2], (k / 7) * Math.PI * 2 + r() * 0.3, 1, 0.38 + r() * 0.25), true);
-      for (let k = 0; k < 3; k++) this.statics.add(blob(0.17, 0), C.wood, at(prev[0] + Math.cos(k * 2) * 0.22, prev[1] - 0.2, prev[2] + Math.sin(k * 2) * 0.22));
+      palms.push(at(...prev, r() * 6, 0.92 + r() * 0.25));
+      for (let k = 0; k < 4; k++) this.statics.add(new THREE.SphereGeometry(0.17, 9, 7), "#6b4128", at(prev[0] + Math.cos(k * 1.7) * 0.24, prev[1] - 0.16, prev[2] + Math.sin(k * 1.7) * 0.24));
     });
+    const fronds = new THREE.InstancedMesh(palmGeometry(), palmMaterial(), palms.length);
+    palms.forEach((m, i) => fronds.setMatrixAt(i, m));
+    fronds.castShadow = fronds.receiveShadow = true;
+    this.group.add(fronds);
 
-    // Rocks and bushes
-    scatter(170, 1, 0, [-70, -3], (x, z) => {
-      const s = 0.5 + r() * 0.8;
-      if (r() < 0.45) {
-        this.statics.add(blob(s, 0), C.rock, at(x, s * 0.3, z, r() * 6, [1.2, 0.8, 1], r()), true);
+    // Rocks in twos and threes, and bushes
+    const stones = ["#9b8577", "#8a7a74", "#a88f78"];
+    scatter(230, 1, 0, [-70, -3], (x, z) => {
+      const s = 0.5 + r() * 0.9;
+      if (r() < 0.4) {
+        this.statics.addTinted(rock(r, stones[Math.floor(r() * 3)], at(x, s * 0.22, z, r() * 6, [s * 1.25, s * 0.85, s], r() * 0.4)));
         this.fixed(RAPIER.ColliderDesc.ball(s * 0.9), x, s * 0.1, z);
+        for (let k = 0; k < 3; k++) {
+          const a = r() * 6;
+          const small = s * (0.18 + r() * 0.24);
+          this.statics.addTinted(rock(r, stones[Math.floor(r() * 3)], at(x + Math.cos(a) * s * 1.35, small * 0.3, z + Math.sin(a) * s * 1.35, r() * 6, small, r())));
+        }
       } else {
-        this.statics.add(blob(s * 0.8), C.leafLight, at(x, s * 0.35, z, r() * 6, [1, 0.8, 1]), true);
-        this.statics.add(blob(s * 0.55), r() < 0.4 ? C.pinkLight : C.leaf, at(x + s * 0.6, s * 0.25, z + 0.2, r() * 6), true);
+        const color = r() < 0.3 ? "#d9577f" : r() < 0.6 ? "#5d8f35" : "#3f7430";
+        this.foliage.add(x, s * 0.42, z, s * 0.92, color, r() * 6);
+        this.foliage.add(x + s * 0.75, s * 0.28, z + 0.25, s * 0.62, color, r() * 6);
       }
     });
   }
@@ -692,7 +687,8 @@ export class World {
 
   setNight(n: number) {
     this.glowMaterial.opacity = n * 0.55;
-    this.lampMaterial.color.set(n > 0.4 ? "#ffd98f" : C.cream);
+    this.lampMaterial.color.set("#ffe2ae").multiplyScalar(0.8 + n * 5);
+    setSignGlow(n);
   }
 
   setActivePad(id: string | null) {

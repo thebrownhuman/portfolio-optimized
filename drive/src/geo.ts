@@ -36,7 +36,11 @@ export class Batch {
   constructor(private cell = Infinity) {}
 
   add(geometry: THREE.BufferGeometry, hex: string, matrix?: THREE.Matrix4, flat = false) {
-    const g = tint(geometry, hex, matrix, flat);
+    return this.addTinted(tint(geometry, hex, matrix, flat));
+  }
+
+  /** Geometry that already has its colours */
+  addTinted(g: THREE.BufferGeometry) {
     let key = "0";
     if (this.cell !== Infinity) {
       g.computeBoundingSphere();
@@ -178,12 +182,29 @@ export function alongRoundRect(s: RoundRect, distance: number) {
   return { ...arc(hx - r, -hz + r, -Math.PI / 2), total };
 }
 
-/** Repeatable random numbers, so the island looks the same on every visit */
-export function seeded(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** Boulder: a ball pushed in by random planes, with sun-bleached top and earthy foot */
+export function rock(random: () => number, hex: string, matrix: THREE.Matrix4) {
+  const g = new THREE.IcosahedronGeometry(1, 3);
+  const cuts = Array.from({ length: 11 }, () => {
+    const n = new THREE.Vector3(random() * 2 - 1, random() * 1.6 - 0.5, random() * 2 - 1).normalize();
+    return { n, d: 0.62 + random() * 0.3 };
+  });
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    for (const { n, d } of cuts) {
+      const over = v.dot(n) - d;
+      if (over > 0) v.addScaledVector(n, -over * 0.94);
+    }
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  const t = tint(g, hex, matrix, true);
+  const normals = t.attributes.normal;
+  const colors = t.attributes.color;
+  for (let i = 0; i < normals.count; i++) {
+    const k = 0.78 + 0.34 * Math.max(0, normals.getY(i));
+    colors.setXYZ(i, colors.getX(i) * k, colors.getY(i) * k, colors.getZ(i) * k);
+  }
+  return t;
 }

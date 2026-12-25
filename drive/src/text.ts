@@ -63,21 +63,31 @@ export function drawIcon(ctx: CanvasRenderingContext2D, name: IconName, x: numbe
   ctx.restore();
 }
 
-/** Unlit plane: signs stay readable in shade and at night */
+const signs = new Set<THREE.MeshStandardMaterial>();
+
+/** Printed board: lit like everything else, with enough light of its own to stay readable in shade */
 export function panel(width: number, height: number, texture: THREE.Texture, transparent = false) {
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, height),
-    new THREE.MeshBasicMaterial({ map: texture, transparent, depthWrite: !transparent })
-  );
-  return mesh;
+  const material = new THREE.MeshStandardMaterial({
+    map: texture, emissiveMap: texture, emissive: "#ffffff", emissiveIntensity: 0.22, roughness: 0.55, transparent, depthWrite: !transparent,
+  });
+  signs.add(material);
+  return new THREE.Mesh(new THREE.PlaneGeometry(width, height), material);
 }
 
-/** Paint on the ground */
+/** Boards are lit from inside at night */
+export function setSignGlow(night: number) {
+  for (const s of signs) s.emissiveIntensity = 0.22 + night * 0.62;
+}
+
+/** Paint on the ground, worn by the weather */
 export function decal(width: number, depth: number, texture: THREE.Texture, y = 0.045) {
-  const mesh = panel(width, depth, texture, true);
-  mesh.rotation.x = -Math.PI / 2;
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2 })
+  );
   mesh.position.y = y;
   mesh.renderOrder = 1;
+  mesh.receiveShadow = true;
   return mesh;
 }
 
