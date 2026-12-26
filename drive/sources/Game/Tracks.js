@@ -93,7 +93,13 @@ export class Tracks
 
 export class Track
 {
-    constructor(thickness = 1, channel = 'r')
+    /**
+     * @param {number} thickness
+     * @param {'r' | 'g' | 'b'} channel Of the picture
+     * @param {number} spread So many times wider at the end
+     * @param {number} fade Seconds it stays, or for as long as it is there
+     */
+    constructor(thickness = 1, channel = 'r', { spread = 1, fade = Infinity } = {})
     {
         this.game = Game.getInstance()
 
@@ -102,6 +108,8 @@ export class Track
         this.timeThrottle = 1 / 30
         this.lastTime = 0
         this.thickness = thickness
+        this.spread = spread
+        this.fade = fade
 
         const channels = {
             r: vec3(1, 0, 0),
@@ -165,7 +173,7 @@ export class Track
             const trailPosition = vec2(
                 cos(angle.add(sideSign.mul(Math.PI * 0.5))),
                 sin(angle.add(sideSign.mul(Math.PI * 0.5)))
-            ).mul(this.thickness)
+            ).mul(uv().x.mul(this.spread - 1).add(1).mul(this.thickness))
             
             const newPosition = vec3(
                 trackData.x.add(trailPosition.x),
@@ -209,9 +217,20 @@ export class Track
         this.game.scene.add(this.debugPlane)
     }
 
+    /**
+     * @param {THREE.Vector3} _position
+     * @param {boolean | number} _touching How strong it is there
+     */
     update(_position, _touching)
     {
         const data = this.dataTexture.source.data.data
+
+        if(this.fade < Infinity)
+        {
+            const rest = Math.exp(- this.game.ticker.delta / this.fade)
+            for(let i = 7; i < data.length; i += 4)
+                data[i] *= rest
+        }
 
         // Throttle by time
         const lastTimeDelta = this.game.ticker.elapsed - this.lastTime
@@ -243,7 +262,7 @@ export class Track
         data[0] = _position.x
         data[1] = _position.y
         data[2] = _position.z
-        data[3] = _touching ? 1 : 0
+        data[3] = Number(_touching)
 
         this.dataTexture.needsUpdate = true
     }

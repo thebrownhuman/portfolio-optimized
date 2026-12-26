@@ -45,6 +45,7 @@ export class Player
         this.setTimePlayed()
         this.setDriftScore()
         this.setNitroKick()
+        this.setFlood()
 
         this.game.physicalVehicle.chassis.physical.initialState.position.x = respawn.position.x
         this.game.physicalVehicle.chassis.physical.initialState.position.y = respawn.position.y
@@ -172,13 +173,15 @@ export class Player
                     const accelerating = Math.abs(this.game.player.accelerating) * 0.5
                     const boosting = this.game.player.boosting + 1
                     const { low, high, volume: loudness } = this.game.cars.current.sound
-                    const volume = Math.max(0.05, accelerating * boosting * 0.8) * loudness
+                    const { flood } = this.game.physicalVehicle
+                    const alive = flood.failed ? 0 : 1 - flood.level * (0.3 + 0.3 * Math.sin(this.game.ticker.elapsed * 34)) // Coughs
+                    const volume = Math.max(0.05, accelerating * boosting * 0.8) * loudness * alive
                     const delta = volume - item.volume
                     const easing = delta > 0 ? 10 : 2.5
                     
                     item.volume += delta * this.game.ticker.deltaScaled * easing
 
-                    const rate = remapClamp(accelerating * boosting, 0, 1, low, high)
+                    const rate = flood.failed ? 0.3 : remapClamp(accelerating * boosting, 0, 1, low, high)
                     item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
                 }
             })
@@ -219,8 +222,9 @@ export class Player
                 preload: false,
                 onPlaying: (item) =>
                 {
-                    const sliding = this.game.world.visualVehicle.slide
-                    ease(item, sliding * 0.35, remapClamp(this.game.physicalVehicle.xzSpeed, 3, 25, 0.8, 1.2), 8)
+                    const { slide } = this.game.world.visualVehicle.effects
+                    const dry = 1 - this.game.physicalVehicle.water.soaked
+                    ease(item, slide * dry * 0.35, remapClamp(this.game.physicalVehicle.xzSpeed, 3, 25, 0.8, 1.2), 8)
                 }
             })
             this.sounds.nitro = this.game.audio.register({
@@ -233,6 +237,24 @@ export class Player
                     const { burning } = this.game.physicalVehicle.nitro
                     ease(item, burning ? 0.55 : 0, burning ? 1.15 : 0.7, burning ? 8 : 4)
                 }
+            })
+            this.sounds.water = this.game.audio.register({
+                path: 'sounds/vehicle/water/water-loop.wav',
+                loop: true,
+                volume: 0,
+                preload: false,
+                onPlaying: (item) =>
+                {
+                    const { water } = this.game.world.visualVehicle.effects
+                    ease(item, water * 0.5, 0.75 + water * 0.45, 7)
+                }
+            })
+            this.sounds.splash = this.game.audio.register({
+                path: 'sounds/vehicle/water/splash.wav',
+                loop: false,
+                volume: 0.5,
+                preload: false,
+                antiSpam: 0.4
             })
             this.sounds.nitroStart = this.game.audio.register({
                 path: 'sounds/fire/ignite-1.mp3',
@@ -517,6 +539,50 @@ export class Player
         })
     }
 
+    /** Engines that get too much water */
+    setFlood()
+    {
+        const { events, flood } = this.game.physicalVehicle
+
+        const show = (title, description, id) =>
+        {
+            const html = /* html */`
+                <div class="top">
+                    <div class="title">${title}</div>
+                </div>
+                <div class="bottom">
+                    <div class="description">${description}</div>
+                </div>
+            `
+            this.game.notifications.show(html, 'engine', 3, null, id)
+        }
+
+        events.on('splash', (strength) =>
+        {
+            this.sounds.splash.volume = 0.15 + strength * 0.55
+            this.sounds.splash.rate = 1.25 - strength * 0.4
+            this.sounds.splash.play()
+        })
+
+        events.on('engineWarning', () =>
+        {
+            show('Water in the engine', `Back to the beach! ${this.game.cars.current.name} can't swim.`, 'engine-warning')
+        })
+
+        events.on('engineFailure', () =>
+        {
+            show('Engine failed', 'The sea won. A tow truck brings you back to land. Safar has a snorkel and can stay in.', 'engine-failure')
+            this.state = Player.STATE_LOCKED
+
+            gsap.delayedCall(3, () =>
+            {
+                // Unless the player was faster
+                if(flood.failed)
+                    this.respawn()
+            })
+        })
+    }
+
     setTimePlayed()
     {
         const localTimePlayed = localStorage.getItem('timePlayed')
@@ -549,19 +615,6 @@ export class Player
             
             this.state = Player.STATE_DEFAULT
             this.game.overlay.hide()
-        })
-    }
-
-    die()
-    {
-        this.state = Player.STATE_LOCKED
-        
-        gsap.delayedCall(2, () =>
-        {
-            this.respawn(null, () =>
-            {
-                this.state = Player.STATE_DEFAULT
-            })
         })
     }
 
@@ -601,6 +654,9 @@ export class Player
 
         if(drift.strength > 0.3 && !this.sounds.tyres.playing)
             this.sounds.tyres.play()
+
+        if(this.game.world.visualVehicle.effects.water > 0.05 && !this.sounds.water.playing)
+            this.sounds.water.play()
 
         const points = this.driftScore.update(this.game.ticker.deltaScaled, {
             strength: drift.strength,

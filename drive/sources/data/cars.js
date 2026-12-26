@@ -14,6 +14,10 @@ export const getWheelY = ({ heights, stiffness }) => GRAVITY / (4 * stiffness.lo
 const base = {
     paint: null, // Top and bottom of the gradient, or null for the colours that come with the model
     build: null, // Loads the function that makes the body, or null for the model
+    extras: null, // Loads the function that adds to the model
+    stacks: [], // Exhausts that smoke
+    wade: null, // Water the engine takes, in metres from the ground, or null for any
+    offRoad: 0.9, // Grip on loose ground, compared to a road
     mass: 2.5,
     centerOfMass: - 0.5,
     steering: 0.5,
@@ -38,9 +42,12 @@ export const cars = [
         id: 'safar',
         name: 'Safar',
         kind: 'Off-roader',
-        text: 'The one you came with. Goes anywhere, forgives everything.',
+        text: 'The one you came with. Goes anywhere, with its snorkel even into the sea.',
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
         eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
+        extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
+        stacks: [ [ - 0.75, 1.68, 0.8 ], [ - 0.75, 1.68, - 0.8 ] ],
+        offRoad: 1,
         colliders: [
             { size: [ 1.3, 0.4, 0.85 ], y: - 0.1 },
             { size: [ 0.5, 0.15, 0.65 ], y: 0.4 },
@@ -75,6 +82,8 @@ export const cars = [
         inertia: 1.8,
         grip: { ...base.grip, frictionSlip: 1.15, suspensionCompression: 6.5 },
         eye: [ 0.12, 0.42 ],
+        wade: 0.5,
+        offRoad: 0.84,
         colliders: [
             { size: [ 1.72, 0.27, 0.85 ], y: - 0.43 },
             { size: [ 0.8, 0.2, 0.6 ], x: - 0.1, y: 0 },
@@ -111,6 +120,8 @@ export const cars = [
         inertia: 1.9,
         grip: { ...base.grip, frictionSlip: 1.1, maxSuspensionForce: 200, suspensionCompression: 5 },
         eye: [ - 0.1, 0.66 ],
+        wade: 0.72,
+        offRoad: 0.96,
         colliders: [
             { size: [ 1.72, 0.36, 0.88 ], y: - 0.32 },
             { size: [ 0.9, 0.2, 0.62 ], x: - 0.4, y: 0.2 },
@@ -146,6 +157,8 @@ export const cars = [
         nitro: { push: 15, topSpeed: 52, capacity: 1.3 },
         grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 2.7, suspensionRelaxation: 2 },
         eye: [ 0.05, 1.36 ],
+        wade: 1,
+        offRoad: 1,
         colliders: [
             { size: [ 1.65, 0.3, 0.85 ], y: 0.12 },
             { size: [ 0.7, 0.28, 0.66 ], y: 0.7 },
@@ -182,6 +195,8 @@ export const cars = [
         inertia: 2,
         grip: { ...base.grip, frictionSlip: 1.4, sideFrictionStiffness: 3.4, suspensionCompression: 6 },
         eye: [ 0.2, 0.36 ],
+        wade: 0.42,
+        offRoad: 0.78,
         colliders: [
             { size: [ 1.6, 0.22, 0.6 ], y: - 0.48 },
             { size: [ 0.3, 0.2, 0.22 ], x: - 0.3, y: - 0.04 },

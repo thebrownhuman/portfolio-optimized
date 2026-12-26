@@ -17,6 +17,7 @@ export class Hud
         this.element = this.game.domElement.querySelector('.js-hud')
         this.speed = this.element.querySelector('.js-hud-speed')
         this.nitro = this.element.querySelector('.js-hud-nitro')
+        this.flood = this.element.querySelector('.js-hud-flood')
         this.drift = this.element.querySelector('.js-hud-drift')
         this.points = this.element.querySelector('.js-hud-points')
         this.multiplier = this.element.querySelector('.js-hud-multiplier')
@@ -64,19 +65,27 @@ export class Hud
         this.element.classList.toggle(name, value)
     }
 
+    /** Bars, from 0 to 1 */
+    fill(element, share)
+    {
+        const rounded = Math.round(share * 100) / 100
+        if(this.shown.get(element) === rounded)
+            return
+
+        this.shown.set(element, rounded)
+        element.style.transform = `scaleX(${rounded})`
+    }
+
     update()
     {
-        const { xzSpeed, nitro } = this.game.physicalVehicle
+        const { xzSpeed, nitro, flood } = this.game.physicalVehicle
         const { driftScore } = this.game.player
 
         this.set(this.speed, `${Math.round(xzSpeed * KMH)}`)
 
-        const fuel = Math.round(nitro.tank.fuel / nitro.tank.capacity * 100) / 100
-        if(this.shown.get(this.nitro) !== fuel)
-        {
-            this.shown.set(this.nitro, fuel)
-            this.nitro.style.transform = `scaleX(${fuel})`
-        }
+        this.fill(this.nitro, nitro.tank.fuel / nitro.tank.capacity)
+        this.fill(this.flood, flood.level)
+        this.toggle('is-flooding', flood.level > 0)
 
         this.toggle('is-burning', nitro.burning)
         this.toggle('is-empty', !nitro.burning && nitro.tank.fuel < nitro.tank.settings.start)

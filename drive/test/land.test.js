@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as rapier from '../node_modules/@dimforge/rapier3d/rapier_wasm3d_bg.js'
-import { buildBase, buildLand, buildMaps, heightAt, heightsForPhysics, HEIGHT_CELLS, MAP_RESOLUTION, toHalf } from '../sources/Game/Land/build.js'
+import { buildBase, buildLand, buildMaps, heightAt, heightsForPhysics, HEIGHT_CELLS, MAP_RESOLUTION, pavedAt, toHalf } from '../sources/Game/Land/build.js'
 import { along, HALF, PADS, PALM, roads, SIZE, WATER_LEVEL } from '../sources/Game/Land/layout.js'
 import { closest, isInside, measure, sampleCurve, smoothstep } from '../sources/Game/Land/curves.js'
 
@@ -156,6 +156,28 @@ describe('land', () =>
 
 describe('pictures of the ground', () =>
 {
+    it('tell hard roads from loose ones', () =>
+    {
+        for(const road of roads)
+        {
+            const dry = road.samples.filter(([ x, z ], index) => !isBridge(road, index) && heightAt(land.heights, x, z) > 0)
+            const hard = dry.filter(([ x, z ]) => pavedAt(land, x, z) > 0.5).length / dry.length
+
+            // A loose road is only hard where it meets a place or another road
+            if(road.kind === 'dirt')
+                expect(hard, road.name).toBeLessThan(0.4)
+            else
+                expect(hard, road.name).toBeGreaterThan(0.95)
+        }
+    })
+
+    it('leave the land beside the roads loose', () =>
+    {
+        expect(pavedAt(land, 104, 36)).toBe(0) // Dunes
+        expect(pavedAt(land, 76, -70)).toBe(0) // Mountain
+        expect(pavedAt(land, - 9999, 9999)).toBeLessThan(1) // Outside of the pictures
+    })
+
     it('are the same when several workers share them', () =>
     {
         const base = buildBase()

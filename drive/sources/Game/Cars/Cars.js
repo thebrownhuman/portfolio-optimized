@@ -4,7 +4,7 @@ import { Events } from '../Events.js'
 import { cars, getCar, getWheelY } from '../../data/cars.js'
 import { CarPaints } from './CarPaints.js'
 import { CarKit } from './carKit.js'
-import { assembleCar } from './assembleCar.js'
+import { assembleCar, assembleExtras } from './assembleCar.js'
 
 // Loaded models have numbers after their names
 const findByName = (object, name) =>
@@ -47,10 +47,11 @@ export class Cars
 
     async load(car)
     {
-        if(!car.build || this.layers.has(car.id))
+        const load = car.build ?? car.extras
+        if(!load || this.layers.has(car.id))
             return
 
-        const build = await car.build()
+        const build = await load()
 
         // Asked twice in the meantime
         if(this.layers.has(car.id))
@@ -68,10 +69,18 @@ export class Cars
     {
         if(!this.models.has(car.id))
         {
-            this.models.set(car.id, car.build ?
-                assembleCar(this.layers.get(car.id), this.paints.getMaterial(car)) :
-                this.game.resources.vehicle.scene
-            )
+            const layers = this.layers.get(car.id)
+            let model = null
+
+            if(car.build)
+                model = assembleCar(layers, this.paints.getMaterial(car))
+            else
+            {
+                model = this.game.resources.vehicle.scene.clone(true)
+                findByName(model, 'chassis').add(assembleExtras(layers))
+            }
+
+            this.models.set(car.id, model)
         }
 
         return this.models.get(car.id).clone(true)

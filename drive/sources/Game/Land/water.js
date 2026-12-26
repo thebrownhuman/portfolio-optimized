@@ -57,7 +57,13 @@ export function waterSurface({ ice, shallowNode, deepNode, foamNode, mirror = nu
         .mul(ramp(8, 1.5, toShore)).mul(river.oneMinus()).mul(calm)
     const lace = ramp(0.08, 0.015, nature.rock(spot.mul(0.12).add(time.mul(0.008))).b).mul(ramp(0.7, 0.1, depth)).mul(0.35).mul(fine)
     const churn = river.mul(ramp(0.9, 0.2, depth)).mul(high.g.mul(0.6).add(low.b.mul(0.4)).smoothstep(0.53, 0.68))
-    const foam = clamp(fringe.add(rolling.mul(0.8)).add(lace).add(churn.mul(0.7)), 0, 1).mul(frozen.oneMinus()).toVar()
+
+    // Behind the car: white where it has just been, then two lines that run apart
+    const wake = terrain.tracksNode(spot).g.toVar()
+    const wakeLines = wake.smoothstep(0.02, 0.16).mul(ramp(0.5, 0.2, wake))
+    const wakeFoam = wakeLines.mul(0.75).add(wake.smoothstep(0.45, 0.85)).mul(fine.add(rag.mul(0.25)).smoothstep(0.42, 0.66))
+
+    const foam = clamp(fringe.add(rolling.mul(0.8)).add(lace).add(churn.mul(0.7)).add(wakeFoam), 0, 1).mul(frozen.oneMinus()).toVar()
 
     const thick = exp(depth.mul(-2.1)).oneMinus().toVar()
     const alpha = float(0).toVar()

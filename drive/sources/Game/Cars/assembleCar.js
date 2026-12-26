@@ -25,11 +25,20 @@ function getDetailMaterial(materials)
             roughnessNode: finish.x,
             metalnessNode: finish.y,
         }))
+        materials.list.get('carDetail').userData.prevent = true // Has no name to be found by
         materials.save('carHeadLights', createLampMaterial(Game.getInstance()))
         materials.createEmissiveGradient('carTailLights', '#ff4a3a', '#ff1f1f', 0.55)
     }
 
     return materials.list.get('carDetail')
+}
+
+/** What a loaded model gets on top */
+export function assembleExtras(layers)
+{
+    const mesh = new THREE.Mesh(layers.get('detail'), getDetailMaterial(Game.getInstance().materials))
+    mesh.name = 'extras'
+    return mesh
 }
 
 /**

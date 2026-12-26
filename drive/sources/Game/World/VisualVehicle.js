@@ -4,9 +4,7 @@ import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
 import { getWheelY } from '../../data/cars.js'
-import { NitroFlames } from '../Cars/effects/NitroFlames.js'
-import { SkidMarks } from '../Cars/effects/SkidMarks.js'
-import { TyreSmoke } from '../Cars/effects/TyreSmoke.js'
+import { CarEffects } from '../Cars/effects/CarEffects.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { float, luminance, mix, texture, uniform, vec3 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
@@ -19,12 +17,12 @@ export class VisualVehicle
         this.game = Game.getInstance()
 
         // Lights and effects stay when the car changes
-        this.setMainGroundTrack()
+        this.setWake()
         this.setBlinkers()
         this.setBackLights()
         this.setBoostTrails()
         this.setBoostAnimation()
-        this.setEffects()
+        this.effects = new CarEffects()
         this.setScreenPosition()
 
         this.setCar(model, car)
@@ -63,7 +61,7 @@ export class VisualVehicle
         this.boostTrails.leftReference.position.set(x, y, - z)
         this.boostTrails.rightReference.position.set(x, y, z)
         this.parts.chassis.add(this.boostTrails.leftReference, this.boostTrails.rightReference)
-        this.flames.setCar(car, this.parts.chassis)
+        this.effects.setCar(car, this.parts.chassis)
         this.game.lighting.headLights.setCar(car, this.parts.chassis)
 
         this.game.cars.paints.dirt.setHeights(car)
@@ -171,9 +169,9 @@ export class VisualVehicle
         }
     }
 
-    setMainGroundTrack()
+    setWake()
     {
-        this.mainGroundTrack = this.game.tracks.add(new Track(1.5, 'g'))
+        this.wake = this.game.tracks.add(new Track(1, 'g', { spread: 4, fade: 1.6 }))
     }
 
     setWheels()
@@ -324,45 +322,6 @@ export class VisualVehicle
         this.boostAnimation.material = null
     }
 
-    setEffects()
-    {
-        this.flames = new NitroFlames()
-        this.smoke = new TyreSmoke()
-        this.skidMarks = new SkidMarks()
-        this.slide = 0 // From 0 to 1, how much the tyres slip
-        this.sliding = Array.from({ length: 4 }, () => ({ point: new THREE.Vector3(), strength: 0 }))
-    }
-
-    updateEffects()
-    {
-        const { player, physicalVehicle } = this.game
-        const { drift, wheels, velocity, xzSpeed } = physicalVehicle
-
-        this.flames.update(physicalVehicle.nitro.burning)
-
-        // Back wheels slide in a drift, brakes lock all of them
-        const drifting = drift.strength * remapClamp(Math.abs(drift.slipAngle), 0.12, 0.45, 0, 1)
-        const locked = player.braking ? remapClamp(xzSpeed, 3, 9, 0, 0.6) : 0
-
-        this.sliding.forEach((sliding, i) =>
-        {
-            const { inContact, contactPoint } = wheels.items[i]
-            sliding.strength = 0
-
-            if(inContact && contactPoint)
-            {
-                sliding.point.copy(contactPoint)
-                sliding.strength = Math.max(locked, i > 1 ? drifting : drifting > 0.8 ? 0.3 : 0)
-            }
-        })
-
-        this.slide = Math.max(drifting, locked) * remapClamp(xzSpeed, 2, 8, 0.3, 1)
-        this.skidMarks.update(this.sliding, this.car.wheels.width * 0.8)
-
-        const smoking = this.sliding.slice(2).filter(({ strength }) => strength > 0.05)
-        this.smoke.update(smoking.map(({ point }) => point), this.slide, velocity)
-    }
-
     setEnergy()
     {
         if(!this.parts.energy)
@@ -437,8 +396,8 @@ export class VisualVehicle
             visualWheel.groundTrack.update(physicalWheel.contactPoint, physicalWheel.inContact)
         }
 
-        // Main ground track
-        this.mainGroundTrack.update(physicalVehicle.position, physicalVehicle.position.y < 1.5)
+        // Wake
+        this.wake.update(physicalVehicle.position, physicalVehicle.water.isFrozen ? 0 : remapClamp(physicalVehicle.water.depth, 0.05, 0.3, 0, 1) * remapClamp(physicalVehicle.xzSpeed, 1, 8, 0, 1))
 
         // Antenna
         if(this.antenna)
@@ -488,7 +447,7 @@ export class VisualVehicle
         }
 
         this.game.lighting.headLights.update()
-        this.updateEffects()
+        this.effects.update()
 
         // Boost trails
         const trailAlpha = physicalVehicle.goingForward && this.game.player.boosting && this.game.player.accelerating > 0 ? 1 : 0

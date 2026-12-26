@@ -26,6 +26,8 @@ export function toHalf(value)
     return power <= 0 ? sign : sign | (((power << 10) | ((bits[0] >>> 13) & 0x3ff)) + ((bits[0] >>> 12) & 1))
 }
 
+const LOOSE_ROAD = toHalf(0.16) // Kinds above this one are hard, the same limit as in ground.js
+
 /** The heights in the order the physics engine wants them: column after column */
 export function heightsForPhysics(heights)
 {
@@ -652,6 +654,17 @@ export function heightAt(heights, x, z)
 {
     const { corner, ratioX, ratioZ, slopeX, slopeZ } = triangleAt(heights, x, z)
     return corner + slopeX * ratioX + slopeZ * ratioZ
+}
+
+/** From 0 on loose ground to 1 on roads and paved places. Dirt roads are loose too */
+export function pavedAt({ surface, ways }, x, z)
+{
+    const cell = (value) => Math.min(MAP_RESOLUTION - 1, Math.max(0, Math.floor((value / SIZE + 0.5) * MAP_RESOLUTION)))
+    const at = (cell(z) * MAP_RESOLUTION + cell(x)) * 4
+    const isOnRoad = ways[at + 1] < 0x8000 // Its first bit is the sign
+    const isHard = ways[at + 3] > LOOSE_ROAD
+
+    return isOnRoad && isHard ? 1 : surface[at] / 255
 }
 
 /** How much the ground goes down towards x and z */

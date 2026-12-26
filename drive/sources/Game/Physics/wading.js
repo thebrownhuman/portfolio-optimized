@@ -1,0 +1,90 @@
+import { clamp, lerp } from '../utilities/maths.js'
+
+/**
+ * Cars in water: how much it holds them back, and how long the engine takes it.
+ * Metres, and seconds of game time unless told otherwise.
+ */
+export const WATER = {
+    drag: 0.9, // Speed lost per second in deep water, as a share of it
+    dragWithSpeed: 0.12, // And that much more for every metre per second
+    lift: 0.4, // Share of its weight a car loses that is full of water
+    float: 1.45, // The same for one that is still dry: it swims with a part of it above the water
+    damping: 2.2, // For anything that turns or bobs in it
+    waves: 0.05, // Metres up and down
+    nose: 0.3, // How far the end with the engine hangs down when it sinks, as a slope
+}
+
+export const FLOOD = {
+    patience: 6, // Real seconds, with the water just above the limit
+    rush: 2, // So many times faster with a lot of water above it
+    deep: 0.8, // That is a lot, in metres
+    drying: 3, // Real seconds, from an engine that is about to fail
+    warning: 0.12,
+}
+
+/** Share of a car that is under water, from the depth the wheels stand in */
+export const getSoaked = (depth, height) => clamp(depth / height, 0, 1)
+
+/** What is left of the speed after so many seconds in the water */
+export const getWaterDrag = (soaked, speed, delta) => Math.exp(- (soaked ** 1.5) * (WATER.drag + WATER.dragWithSpeed * speed) * delta)
+
+/**
+ * Share of its weight that the water carries. A closed car swims at first and goes down as it fills,
+ * one with a snorkel lets the water in and drives on the ground
+ */
+export const getLift = (soaked, swims, level) => soaked * (swims ? lerp(WATER.float, WATER.lift, clamp((level - 0.35) / 0.5, 0, 1)) : WATER.lift)
+
+/** What tyres hold on loose ground, compared to a road. `offRoad` is what the car is made for */
+export const getLooseGrip = (paved, offRoad) => lerp(offRoad, 1, paved)
+
+/**
+ * Water that gets into an engine. It dries when the car is out in time
+ */
+export class Flood
+{
+    constructor()
+    {
+        this.reset()
+    }
+
+    reset()
+    {
+        this.level = 0 // The engine fails at 1
+        this.failed = false
+        this.warned = false
+    }
+
+    /**
+     * @param {number} delta Real seconds
+     * @param {number} excess How far the water is above what the engine takes, in metres
+     * @returns {'warning' | 'failure' | null} What just happened
+     */
+    update(delta, excess)
+    {
+        if(this.failed)
+            return null
+
+        if(excess > 0)
+            this.level += delta / FLOOD.patience * lerp(1, FLOOD.rush, clamp(excess / FLOOD.deep, 0, 1))
+        else
+            this.level = Math.max(0, this.level - delta / FLOOD.drying)
+
+        if(this.level >= 1)
+        {
+            this.level = 1
+            this.failed = true
+            return 'failure'
+        }
+
+        if(this.level > FLOOD.warning && !this.warned)
+        {
+            this.warned = true
+            return 'warning'
+        }
+
+        if(this.level === 0)
+            this.warned = false
+
+        return null
+    }
+}

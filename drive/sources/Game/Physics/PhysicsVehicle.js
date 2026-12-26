@@ -5,6 +5,8 @@ import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
 import { ENGINE_STEP, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
+import { Flood, getLift, getLooseGrip, getSoaked, getWaterDrag, WATER } from './wading.js'
+import { getWheelY } from '../../data/cars.js'
 
 export class PhysicsVehicle
 {
@@ -60,6 +62,7 @@ export class PhysicsVehicle
         this.setWheels()
         this.setDrift()
         this.setNitro()
+        this.setWater()
         this.setStop()
         this.setUpsideDown()
         this.setStuck()
@@ -91,6 +94,10 @@ export class PhysicsVehicle
         this.brakeAmplitude = car.engine.brake * car.mass / 2.5
         this.suspensionsHeights = car.wheels.heights
         this.suspensionsStiffness = car.wheels.stiffness
+
+        // From the middle of the chassis to the ground, and the whole height
+        this.clearance = car.wheels.radius - getWheelY(car.wheels)
+        this.height = this.clearance + Math.max(...car.colliders.map(({ size, y }) => y + size[1]))
     }
 
     /**
@@ -148,6 +155,7 @@ export class PhysicsVehicle
             }
         })
         this.chassis.physical = object.physical
+        this.chassis.physical.hasOwnWater = true
         this.chassis.physical.body.enableCcd(true)
         this.chassis.mass = this.chassis.physical.body.mass()
     }
@@ -169,6 +177,7 @@ export class PhysicsVehicle
             wheel.inContact = false
             wheel.wasInContact = false
             wheel.contactPoint = null
+            wheel.paved = 1 // How much of the ground under it is a road
             wheel.suspensionLength = null
             wheel.suspensionState = 'low'
             wheel.lastTouchTime = this.game.ticker.elapsed
@@ -346,7 +355,7 @@ export class PhysicsVehicle
             const { push, topSpeed } = this.car.nitro
 
             const burning = this.nitro.tank.update(delta, {
-                wanted: player.nitro,
+                wanted: player.nitro && ! this.flood.failed,
                 drift: this.drift.strength * Math.min(1, Math.abs(this.drift.slipAngle) / this.car.drift.slipAngles[1]),
                 inAir: this.wheels.inContactCount === 0 && ! this.upsideDown.active,
             })
@@ -368,6 +377,86 @@ export class PhysicsVehicle
             const strength = push * this.chassis.mass * remapClamp(this.speed, topSpeed * 0.75, topSpeed, 1, 0) * delta
             this.chassis.physical.body.applyImpulse(direction.multiplyScalar(strength), true)
         }
+    }
+
+    /** The sea is a floor under 1.2 m of water. Cars drive on it, for as long as their engine takes it */
+    setWater()
+    {
+        this.water = {}
+        this.water.depth = 0 // Above the ground the car stands on, in metres
+        this.water.soaked = 0 // Share of the car that is in it
+        this.water.isFrozen = false
+        this.water.isIn = false
+
+        this.flood = new Flood()
+
+        this.water.update = (delta) =>
+        {
+            const { body } = this.chassis.physical
+
+            this.water.isFrozen = this.game.world.waterSurface?.iceRatio.value > 0.5
+            this.water.depth = this.water.isFrozen ? 0 : Math.max(0, this.game.water.surfaceElevation - (this.position.y - this.clearance))
+            this.water.soaked = getSoaked(this.water.depth, this.height)
+
+            // In with a splash, whether it drives or falls
+            if(this.water.depth > 0.12 && !this.water.isIn)
+            {
+                this.water.isIn = true
+                const strength = Math.min(1, Math.max(0, - this.velocity.y) / 9 + this.xzSpeed / 26)
+                if(strength > 0.12)
+                    this.events.trigger('splash', [ strength ])
+            }
+            else if(this.water.depth < 0.03)
+                this.water.isIn = false
+
+            // Water is slow to get out of the way, and carries a part of the car
+            if(this.water.soaked > 0)
+            {
+                const swims = this.car.wade !== null
+                const waves = Math.sin(this.game.ticker.elapsed * 1.7) * WATER.waves
+                const afloat = getSoaked(this.water.depth + waves, this.height)
+
+                const linearVelocity = body.linvel()
+                const drag = getWaterDrag(this.water.soaked, this.speed, delta)
+                linearVelocity.x *= drag
+                linearVelocity.z *= drag
+                linearVelocity.y *= Math.exp(- this.water.soaked * WATER.damping * delta)
+                linearVelocity.y -= this.game.physics.world.gravity.y * getLift(afloat, swims, this.flood.level) * delta
+                body.setLinvel(linearVelocity)
+
+                const angularVelocity = body.angvel()
+                const calm = Math.exp(- this.water.soaked * WATER.damping * delta)
+                angularVelocity.x *= calm
+                angularVelocity.z *= calm
+
+                // The water keeps a car level that swims, until the engine pulls its nose down
+                if(swims && this.water.soaked > 0.5)
+                {
+                    const pitch = - this.forward.y - this.flood.level * WATER.nose + waves
+                    const roll = - this.sideward.y
+                    const hold = 9 * this.water.soaked * delta
+                    angularVelocity.x += (this.sideward.x * pitch - this.forward.x * roll) * hold
+                    angularVelocity.z += (this.sideward.z * pitch - this.forward.z * roll) * hold
+                }
+
+                body.setAngvel(angularVelocity)
+            }
+
+            const event = this.flood.update(delta / this.game.ticker.scale, this.water.depth - (this.car.wade ?? Infinity))
+            if(event)
+                this.events.trigger(event === 'failure' ? 'engineFailure' : 'engineWarning')
+        }
+    }
+
+    /** What kind of ground is under a wheel. Bridges and ramps stand above the land */
+    getPaved({ contactPoint, inContact })
+    {
+        const { land } = this.game
+
+        if(!land || !inContact || contactPoint.y > land.getHeight(contactPoint.x, contactPoint.z) + 0.2)
+            return 1
+
+        return land.getPaved(contactPoint.x, contactPoint.z)
     }
 
     setStop()
@@ -622,6 +711,7 @@ export class PhysicsVehicle
         this.chassis.physical.body.setAngvel({ x: 0, y: 0, z: 0 })
 
         this.position.copy(position)
+        this.flood.reset()
     }
 
     /** Before each step of the physics, that lasts so many seconds of game time */
@@ -630,6 +720,7 @@ export class PhysicsVehicle
         // Drift and nitro
         this.drift.update(delta)
         this.nitro.update(delta)
+        this.water.update(delta)
         this.assistSteering(delta)
         const driftStrength = this.drift.strength
 
@@ -640,6 +731,9 @@ export class PhysicsVehicle
 
         // The slide has its own throttle
         engineForce *= 1 - driftStrength * 0.9
+
+        // Coughs before it dies
+        engineForce *= this.flood.failed ? 0 : 1 - this.flood.level * 0.6
 
         // All that power lifts the nose. It shouldn't stay up, wheels in the air don't steer
         const [ frontRight, frontLeft, backRight, backLeft ] = this.wheels.items
@@ -690,8 +784,11 @@ export class PhysicsVehicle
             this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]])
             this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[this.game.player.suspensions[i]])
 
-            // Drift and ice slip
-            let friction = lerp(this.wheels.settings.frictionSlip, this.car.drift.friction, driftStrength)
+            // Drift, loose ground and ice slip
+            const wheel = this.wheels.items[i]
+            wheel.paved = this.getPaved(wheel)
+            const grip = this.wheels.settings.frictionSlip * getLooseGrip(wheel.paved, this.car.offRoad)
+            let friction = lerp(grip, this.car.drift.friction, driftStrength)
             const groundObject = this.controller.wheelGroundObject(i)
 
             if(groundObject && waterSurface && groundObject.parent() === waterSurface.ice.physical.body)

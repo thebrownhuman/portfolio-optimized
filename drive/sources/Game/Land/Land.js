@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, slopeAt } from './build.js'
+import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, pavedAt, slopeAt } from './build.js'
 import { cloudPicture, rockPicture } from './pictures.js'
 import { SIZE } from './layout.js'
 import { coastGap } from './places.js'
@@ -116,6 +116,12 @@ export class Land
     getHeight(x, z)
     {
         return heightAt(this.heights, x, z)
+    }
+
+    /** How hard the ground is there: 0 for sand and earth, 1 for roads and places */
+    getPaved(x, z)
+    {
+        return pavedAt({ surface: this.surface.image.data, ways: this.ways.image.data }, x, z)
     }
 
     /** Metres to the sea, below 0 in it */

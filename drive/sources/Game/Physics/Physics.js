@@ -280,6 +280,10 @@ export class Physics
     {
         for(const physical of this.physicals)
         {
+            // The car does that on its own
+            if(physical.hasOwnWater)
+                continue
+
             const waterDepth = Math.max(- physical.body.translation(this.tempPosition).y, this.game.water.surfaceElevation)
             // physical.body.setGravityScale(1 + waterDepth * physical.waterGravityMultiplier)
 
