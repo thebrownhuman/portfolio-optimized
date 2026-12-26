@@ -4,15 +4,20 @@ import { remapClamp, smallestAngle } from './utilities/maths.js'
 import * as THREE from 'three/webgpu'
 import { Inputs } from './Inputs/Inputs.js'
 import { clamp } from 'three/src/math/MathUtils.js'
+import { DriftScore } from './Physics/DriftScore.js'
+import { Events } from './Events.js'
+import { DRIFT_GOAL } from '../data/achievements.js'
 
 export class Player
 {
     static STATE_DEFAULT = 1
     static STATE_LOCKED = 2
+    static STATE_PARKED = 3
 
     constructor()
     {
         this.game = Game.getInstance()
+        this.events = new Events()
         
         this.state = Player.STATE_DEFAULT
         this.accelerating = 0
@@ -20,6 +25,8 @@ export class Player
         this.boosting = 0
         this.braking = 0
         this.drifting = false
+        this.nitro = false
+        this.slidingInsteadOfJumping = false
         this.suspensions = ['low', 'low', 'low', 'low']
 
         const respawn = this.game.respawns.getDefault()
@@ -36,6 +43,8 @@ export class Player
         // this.setBackWheel()
         this.setFlip()
         this.setTimePlayed()
+        this.setDriftScore()
+        this.setNitroKick()
 
         this.game.physicalVehicle.chassis.physical.initialState.position.x = respawn.position.x
         this.game.physicalVehicle.chassis.physical.initialState.position.y = respawn.position.y
@@ -162,13 +171,14 @@ export class Player
                 {
                     const accelerating = Math.abs(this.game.player.accelerating) * 0.5
                     const boosting = this.game.player.boosting + 1
-                    const volume = Math.max(0.05, accelerating * boosting * 0.8)
+                    const { low, high, volume: loudness } = this.game.cars.current.sound
+                    const volume = Math.max(0.05, accelerating * boosting * 0.8) * loudness
                     const delta = volume - item.volume
                     const easing = delta > 0 ? 10 : 2.5
                     
                     item.volume += delta * this.game.ticker.deltaScaled * easing
 
-                    const rate = remapClamp(accelerating * boosting, 0, 1, 0.6, 1.1)
+                    const rate = remapClamp(accelerating * boosting, 0, 1, low, high)
                     item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
                 }
             })
@@ -191,6 +201,45 @@ export class Player
                     const rate = remapClamp(speedEffect, 0, 1, 1, 2)
                     item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
                 }
+            })
+        }
+
+        // Tyres and nitro, loaded the first time they are heard
+        {
+            const ease = (item, volume, rate, easing) =>
+            {
+                item.volume += (volume - item.volume) * Math.min(1, this.game.ticker.deltaScaled * easing)
+                item.rate += (rate - item.rate) * Math.min(1, this.game.ticker.deltaScaled * 5)
+            }
+
+            this.sounds.tyres = this.game.audio.register({
+                path: 'sounds/vehicle/tyres/tyre-slide-loop.wav',
+                loop: true,
+                volume: 0,
+                preload: false,
+                onPlaying: (item) =>
+                {
+                    const sliding = this.game.world.visualVehicle.slide
+                    ease(item, sliding * 0.35, remapClamp(this.game.physicalVehicle.xzSpeed, 3, 25, 0.8, 1.2), 8)
+                }
+            })
+            this.sounds.nitro = this.game.audio.register({
+                path: 'sounds/vehicle/nitro/nitro-loop.wav',
+                loop: true,
+                volume: 0,
+                preload: false,
+                onPlaying: (item) =>
+                {
+                    const { burning } = this.game.physicalVehicle.nitro
+                    ease(item, burning ? 0.55 : 0, burning ? 1.15 : 0.7, burning ? 8 : 4)
+                }
+            })
+            this.sounds.nitroStart = this.game.audio.register({
+                path: 'sounds/fire/ignite-1.mp3',
+                loop: false,
+                volume: 0.5,
+                preload: false,
+                antiSpam: 0.3
             })
         }
 
@@ -225,7 +274,8 @@ export class Player
             { name: 'left',                  categories: [ 'wandering', 'racing', 'cinematic' ], keys: [ 'Keyboard.ArrowLeft', 'Keyboard.KeyA', 'Gamepad.left' ] },
             { name: 'boost',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.ShiftLeft', 'Keyboard.ShiftRight', 'Gamepad.circle' ] },
             { name: 'brake',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyB', 'Keyboard.ControlLeft', 'Gamepad.square' ] },
-            { name: 'drift',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyC', 'Keyboard.KeyX', 'Gamepad.l1', 'Gamepad.r1' ] },
+            { name: 'drift',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyC', 'Keyboard.KeyX', 'Gamepad.l1' ] },
+            { name: 'nitro',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyN', 'Keyboard.KeyQ', 'Gamepad.r1' ] },
             { name: 'respawn',               categories: [ 'wandering',                       ], keys: [ 'Keyboard.KeyR', 'Gamepad.select' ] },
             { name: 'suspensions',           categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad5', 'Keyboard.Space', 'Gamepad.triangle' ] },
             { name: 'suspensionsFront',      categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad8' ] },
@@ -259,20 +309,33 @@ export class Player
                 this.honk()
         })
 
+        // Jump button while turning fast: slide instead, until it is released
+        this.game.inputs.events.on('suspensions', (action) =>
+        {
+            const { xzSpeed, goingForward, wheels } = this.game.physicalVehicle
+
+            this.slidingInsteadOfJumping = action.active &&
+                Math.abs(this.steering) > 0.3 &&
+                xzSpeed > 4 && goingForward &&
+                wheels.inContactCount >= 3
+        })
+
         // Suspensions
         const suspensionsUpdate = () =>
         {
             if(this.state !== Player.STATE_DEFAULT)
                 return
 
+            const jumping = this.game.inputs.actions.get('suspensions').active && !this.slidingInsteadOfJumping
+
             const activeSuspensions = [
-                this.game.inputs.actions.get('suspensions').active || this.game.inputs.actions.get('suspensionsFront').active || this.game.inputs.actions.get('suspensionsRight').active || this.game.inputs.actions.get('suspensionsFrontRight').active, // front right
-                this.game.inputs.actions.get('suspensions').active || this.game.inputs.actions.get('suspensionsFront').active || this.game.inputs.actions.get('suspensionsLeft').active || this.game.inputs.actions.get('suspensionsFrontLeft').active, // front left
-                this.game.inputs.actions.get('suspensions').active || this.game.inputs.actions.get('suspensionsBack').active || this.game.inputs.actions.get('suspensionsRight').active || this.game.inputs.actions.get('suspensionsBackRight').active, // back right
-                this.game.inputs.actions.get('suspensions').active || this.game.inputs.actions.get('suspensionsBack').active || this.game.inputs.actions.get('suspensionsLeft').active || this.game.inputs.actions.get('suspensionsBackLeft').active, // back left
+                jumping || this.game.inputs.actions.get('suspensionsFront').active || this.game.inputs.actions.get('suspensionsRight').active || this.game.inputs.actions.get('suspensionsFrontRight').active, // front right
+                jumping || this.game.inputs.actions.get('suspensionsFront').active || this.game.inputs.actions.get('suspensionsLeft').active || this.game.inputs.actions.get('suspensionsFrontLeft').active, // front left
+                jumping || this.game.inputs.actions.get('suspensionsBack').active || this.game.inputs.actions.get('suspensionsRight').active || this.game.inputs.actions.get('suspensionsBackRight').active, // back right
+                jumping || this.game.inputs.actions.get('suspensionsBack').active || this.game.inputs.actions.get('suspensionsLeft').active || this.game.inputs.actions.get('suspensionsBackLeft').active, // back left
             ]
 
-            const activeState = this.game.inputs.actions.get('suspensions').active ? 'high' : 'mid' // high = jump, mid = lowride
+            const activeState = jumping ? 'high' : 'mid' // high = jump, mid = lowride
 
             for(let i = 0; i < 4; i++)
                 this.suspensions[i] = activeSuspensions[i] ? activeState : 'low'
@@ -286,7 +349,7 @@ export class Player
                 this.sounds.suspensions.play(activeCount)
 
                 // Not a jump => Achievement
-                if(!this.game.inputs.actions.get('suspensions').active)
+                if(!jumping)
                     this.game.achievements.addProgress('suspensions')
             }
                 
@@ -521,6 +584,50 @@ export class Player
         this.game.achievements.addProgress('honk')
     }
 
+    setDriftScore()
+    {
+        this.driftScore = new DriftScore()
+
+        // Another car, another try
+        this.game.cars.events.on('change', () =>
+        {
+            this.driftScore.reset()
+        })
+    }
+
+    updateDriftScore()
+    {
+        const { drift, xzSpeed } = this.game.physicalVehicle
+
+        if(drift.strength > 0.3 && !this.sounds.tyres.playing)
+            this.sounds.tyres.play()
+
+        const points = this.driftScore.update(this.game.ticker.deltaScaled, {
+            strength: drift.strength,
+            slipAngle: drift.slipAngle,
+            speed: xzSpeed
+        })
+
+        if(points > 0)
+            this.events.trigger('driftEnd', [ points ])
+
+        if(points >= DRIFT_GOAL)
+            this.game.achievements.setProgress('drift', 1)
+    }
+
+    setNitroKick()
+    {
+        this.game.physicalVehicle.events.on('nitroStart', () =>
+        {
+            this.game.view.roll.kick(1.5)
+            this.game.view.kickBack()
+            this.sounds.nitroStart.play()
+
+            if(!this.sounds.nitro.playing)
+                this.sounds.nitro.play()
+        })
+    }
+
     updatePrePhysics()
     {
         this.accelerating = 0
@@ -528,6 +635,10 @@ export class Player
         this.boosting = 0
         this.braking = 0
         this.drifting = false
+        this.nitro = false
+
+        if(this.state === Player.STATE_PARKED)
+            this.braking = 1
 
         if(this.state !== Player.STATE_DEFAULT)
             return
@@ -559,7 +670,18 @@ export class Player
         /**
          * Drifting
          */
-        this.drifting = this.game.inputs.actions.get('drift').active
+        this.drifting = this.game.inputs.actions.get('drift').active || this.slidingInsteadOfJumping
+
+        /**
+         * Nitro, goes with a full throttle
+         */
+        this.nitro = this.game.inputs.actions.get('nitro').active && !this.braking
+
+        if(this.nitro && this.game.physicalVehicle.nitro.burning)
+        {
+            this.accelerating = 1
+            this.boosting = 1
+        }
 
         /**
          * Steering
@@ -615,8 +737,11 @@ export class Player
         // View > Focus point
         this.game.view.focusPoint.trackedPosition.copy(this.position)
 
+        // Drift
+        this.updateDriftScore()
+
         // View > Speed lines
-        if(this.boosting && this.accelerating && this.game.physicalVehicle.speed > 15)
+        if((this.boosting && this.accelerating && this.game.physicalVehicle.speed > 15) || this.game.physicalVehicle.nitro.burning)
             this.game.view.speedLines.strength = 1
         else
             this.game.view.speedLines.strength = 0

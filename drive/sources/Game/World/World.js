@@ -40,7 +40,7 @@ export class World
         }
         else if(step === 1)
         {
-            this.visualVehicle = new VisualVehicle(this.game.resources.vehicle.scene)
+            this.visualVehicle = new VisualVehicle(this.game.cars.getModel(this.game.cars.current), this.game.cars.current)
             this.floor = new Floor()
             this.mirror = new Mirror()
             this.waterSurface = new WaterSurface()

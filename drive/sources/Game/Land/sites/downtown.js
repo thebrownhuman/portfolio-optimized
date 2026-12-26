@@ -21,8 +21,6 @@ export function buildDowntown(site)
     tower(47, -23, 0.2, 7, 7, kit => round(kit, 3.1, 15, '#27506b'))
     tower(-14.5, 32.5, 0.25, 7, 7, kit => leaf(kit, 14))
     tower(-13.5, 43, - 0.35, 8, 8, kit => stepped(kit, 7, 6.6, 11, '#cdb79a'))
-    tower(46, 38.5, 0.4, 8, 8, kit => slanted(kit, 5.8, 9, '#8c98a4'))
-    tower(42, 45, - 0.2, 7, 6.5, kit => stepped(kit, 5.8, 5.6, 8.5, '#dccfb8'))
     tower(56, 3, 0.35, 8.6, 8.6, kit => round(kit, 3.8, 18, '#3a5a52'))
     tower(61, -7, - 0.2, 9, 8, kit => twisted(kit, 6.4, 14, - Math.PI * 0.35))
     tower(19.5, 48.5, 0.1, 9, 6, kit => stepped(kit, 8, 5, 6.5, '#e3dccd'))
@@ -253,30 +251,6 @@ function leaf(kit, tall)
             kit.tube(Array.from({ length: 15 }, (_, j) => shell(side, 0.07)(u, j / 14)), u % 1 ? 0.05 : 0.13, '#f2f1ec', 'plain', 5)
     }
     kit.lamp(0, 1.4, 4, 6, '#ffd8a8', 0.9)
-}
-
-/** Three sided tower cut off at an angle, with a needle */
-function slanted(kit, width, tall, color)
-{
-    terrace(kit, width * 0.66)
-    const corners = [ 0.25, 0.25 + 1 / 3, 0.25 + 2 / 3 ].map(part => [ Math.cos(part * TAU) * width * 0.56, - Math.sin(part * TAU) * width * 0.56 ])
-    const tops = [ tall * 1.32, tall * 0.86, tall * 0.86 ]
-    corners.forEach((a, i) =>
-    {
-        const j = (i + 1) % 3
-        const b = corners[j]
-        const long = Math.hypot(b[0] - a[0], b[1] - a[1])
-        kit.start(color, i === 1 ? 'windows' : 'glass')
-        kit.quad([ a[0], 0.2, a[1] ], [ b[0], 0.2, b[1] ], [ b[0], tops[j], b[1] ], [ a[0], tops[i], a[1] ],
-            [ [ - long / 2, - tall / 2 ], [ long / 2, - tall / 2 ], [ long / 2, tops[j] - tall / 2 ], [ - long / 2, tops[i] - tall / 2 ] ], long / 2, tall / 2)
-        kit.tube([ [ a[0], 0.2, a[1] ], [ a[0], tops[i], a[1] ] ], 0.16, '#e6e9eb', 'metal', 6)
-        kit.tube([ [ a[0], tops[i], a[1] ], [ b[0], tops[j], b[1] ] ], 0.16, '#e6e9eb', 'metal', 6)
-    })
-    kit.start('#9fa9b2', 'metal')
-    const [ a, b, c ] = corners.map((point, i) => [ point[0], tops[i] - 0.05, point[1] ])
-    kit.quad(a, b, c, c)
-    kit.tube([ [ corners[0][0], tops[0], corners[0][1] ], [ corners[0][0], tops[0] + 4, corners[0][1] ] ], [ 0.12, 0.03 ], '#e6e9eb', 'metal', 6)
-    kit.lamp(0, 1.5, width * 0.7, 6, '#ffd3a0', 0.8)
 }
 
 /** Golden picture frame over the road */
