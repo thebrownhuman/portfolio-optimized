@@ -43,6 +43,11 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Test the game server
+        run: |
+          npm ci --prefix server
+          npm test --prefix server
+
       - name: Build
         run: npm run build
 
