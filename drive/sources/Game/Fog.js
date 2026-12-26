@@ -46,7 +46,7 @@ export class Fog
         this.colorB.value.copy(this.game.dayCycles.properties.fogColorB.value)
         this.game.atmosphere.tint(this.colorA.value)
         this.game.atmosphere.tint(this.colorB.value)
-        this.near.value = this.game.view.optimalArea.nearDistance + this.game.dayCycles.properties.fogNearRatio.value * amplitude
-        this.far.value = this.game.view.optimalArea.nearDistance + this.game.dayCycles.properties.fogFarRatio.value * amplitude
+        this.near.value = (this.game.view.optimalArea.nearDistance + this.game.dayCycles.properties.fogNearRatio.value * amplitude) * this.game.view.reach
+        this.far.value = (this.game.view.optimalArea.nearDistance + this.game.dayCycles.properties.fogFarRatio.value * amplitude) * this.game.view.reach
     }
 }

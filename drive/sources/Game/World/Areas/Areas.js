@@ -1,19 +1,11 @@
 import { Game } from '../../Game.js'
-import { AltarArea } from './AltarArea.js'
-import { CookieArea } from './CookieArea.js'
-import { LandingArea } from './LandingArea.js'
-import { ProjectsArea } from './ProjectsArea.js'
-import { LabArea } from './LabArea.js'
-import { CareerArea } from './CareerArea.js'
-import { SocialArea } from './SocialArea.js'
-import { ToiletArea } from './ToiletArea.js'
+import { PADS } from '../../Land/layout.js'
+import { AchievementsArea } from './AchievementsArea.js'
 import { BowlingArea } from './BowlingArea.js'
 import { CircuitArea } from './CircuitArea.js'
-import { BehindTheSceneArea } from './BehindTheSceneArea.js'
-import { AchievementsArea } from './AchievementsArea.js'
-import { TimeMachineArea } from './TimeMachineArea.js'
-import { EasterArea } from './EasterArea.js'
+import { CookieArea } from './CookieArea.js'
 
+/** Playgrounds: they come as models, and stand on pads of our own land. The race is on our own track */
 export class Areas
 {
     constructor()
@@ -21,62 +13,23 @@ export class Areas
         this.game = Game.getInstance()
 
         const list = [
-            [ 'achievements', AchievementsArea ],
-            [ 'altar', AltarArea ],
-            [ 'behindTheScene', BehindTheSceneArea ],
-            [ 'bowling', BowlingArea ],
-            [ 'career', CareerArea ],
-            [ 'circuit', CircuitArea ],
-            [ 'cookie', CookieArea ],
-            [ 'lab', LabArea ],
-            [ 'landing', LandingArea ],
-            [ 'projects', ProjectsArea ],
-            [ 'social', SocialArea ],
-            [ 'toilet', ToiletArea ],
-            [ 'timeMachine', TimeMachineArea ],
+            [ 'achievements', AchievementsArea, PADS.achievements ],
+            [ 'bowling', BowlingArea, PADS.bowling ],
+            [ 'cookie', CookieArea, PADS.cookie ],
         ]
 
-        const model = [...this.game.resources.areasModel.scene.children]
-        
-        for(const child of model)
+        const models = this.game.resources.areasModel.scene.children
+
+        for(const [ name, AreaClass, { x, z, shift = [ 0, 0 ] } ] of list)
         {
-            for(const [ name, AreaClass ] of list)
-            {
-                if(child.name.startsWith(name))
-                    this[name] = new AreaClass(child)
-            }
+            const model = models.find(child => child.name.startsWith(name))
+
+            // Their ground is 3.27 below their middle
+            model.position.set(x + shift[0], 3.29 + this.game.land.getHeight(x, z), z + shift[1])
+            model.updateMatrixWorld(true)
+            this[name] = new AreaClass(model)
         }
 
-        // // Test how many areas are visible
-        // this.game.ticker.events.on('tick', () =>
-        // {
-        //     let i = 0
-        //     if(this.achievements.frustum.isIn)
-        //         i++
-        //     if(this.altar.frustum.isIn)
-        //         i++
-        //     if(this.behindTheScene.frustum.isIn)
-        //         i++
-        //     if(this.bowling.frustum.isIn)
-        //         i++
-        //     if(this.career.frustum.isIn)
-        //         i++
-        //     if(this.circuit.frustum.isIn)
-        //         i++
-        //     if(this.cookie.frustum.isIn)
-        //         i++
-        //     if(this.lab.frustum.isIn)
-        //         i++
-        //     if(this.landing.frustum.isIn)
-        //         i++
-        //     if(this.projects.frustum.isIn)
-        //         i++
-        //     if(this.social.frustum.isIn)
-        //         i++
-        //     if(this.toilet.frustum.isIn)
-        //         i++
-
-        //     console.log(i)
-        // }, 6)
+        this.circuit = new CircuitArea(models.find(child => child.name.startsWith('circuit')))
     }
 }

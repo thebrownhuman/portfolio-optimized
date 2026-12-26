@@ -1,5 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
+import { RESPAWNS } from './Land/layout.js'
+
+const DROP_HEIGHT = 4
 
 export class Respawns
 {
@@ -15,26 +18,19 @@ export class Respawns
     {
         this.items = new Map()
 
-        for(const child of this.game.resources.respawnsReferencesModel.scene.children)
+        for(const [ name, { x, z, angle } ] of Object.entries(RESPAWNS))
+            this.items.set(name, { name, position: new THREE.Vector3(x, DROP_HEIGHT, z), rotation: angle })
+    }
+
+    /** Heights are only known once the land is built */
+    settle()
+    {
+        this.items.forEach((item) =>
         {
-            child.rotation.reorder('YXZ')
+            item.position.y = this.game.land.getHeight(item.position.x, item.position.z) + DROP_HEIGHT
+        })
 
-            let name = child.name.replace(/^respawn(.+)$/i, '$1')
-
-            name = name.charAt(0).toLowerCase() + name.slice(1)
-
-            const item = {
-                name: name,
-                position: new THREE.Vector3(
-                    child.position.x,
-                    4,
-                    child.position.z
-                ),
-                rotation: child.rotation.y
-            }
-
-            this.items.set(name, item)
-        }
+        this.game.view.settle()
     }
 
     getByName(name)

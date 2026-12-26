@@ -1,17 +1,21 @@
 import * as THREE from 'three/webgpu'
-import { Game } from '../../Game.js'
-import { lerp, segmentCircleIntersection } from '../../utilities/maths.js'
-import { InteractivePoints } from '../../InteractivePoints.js'
 import gsap from 'gsap'
-import { Player } from '../../Player.js'
-import { MeshDefaultMaterial } from '../../Materials/MeshDefaultMaterial.js'
-import { add, color, float, Fn, max, mix, normalGeometry, objectPosition, PI, positionGeometry, positionWorld, rotateUV, sin, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
-import { alea } from 'seedrandom'
+import { add, color, float, Fn, normalGeometry, positionGeometry, rotateUV, sin, uniform, uv, vec2, vec4 } from 'three/tsl'
+import { Game } from '../../Game.js'
 import { InputFlag } from '../../InputFlag.js'
-import { Area } from './Area.js'
+import { FACING, TRACK } from '../../Land/content.js'
+import { along, PADS } from '../../Land/layout.js'
+import { Player } from '../../Player.js'
+import { segmentCircleIntersection } from '../../utilities/maths.js'
 import { timeToRaceString, timeToReadableString } from '../../utilities/time.js'
+import { Board, write } from '../Places/Board.js'
+import { addButton, addVisit } from '../Places/tools.js'
 
-export class CircuitArea extends Area
+/** How far the middle of a gate is above the road */
+const GATE_MIDDLE = 0.87
+
+/** Race on our own track. `model`: what the folio brought for its own, some of it stands here too */
+export class CircuitArea
 {
     static STATE_PENDING = 1
     static STATE_STARTING = 2
@@ -20,7 +24,9 @@ export class CircuitArea extends Area
 
     constructor(model)
     {
-        super(model)
+        this.game = Game.getInstance()
+        this.land = this.game.land
+        this.model = model
 
         // Debug
         if(this.game.debug.active)
@@ -39,25 +45,21 @@ export class CircuitArea extends Area
         this.setTimer()
         this.setCheckpoints()
         this.setResetObjects()
-        this.setObstacles()
-        this.setRoad()
-        this.setRails()
         this.setInteractivePoint()
         this.setStartAnimation()
         this.setRespawn()
         this.setBounds()
         this.setAirDancers()
-        this.setBanners()
         this.setMenu()
         this.setEndModal()
-        this.setLeaderboard()
         this.setResetTime()
+        this.setLeaderboard()
         this.setPodium()
         this.setData()
-        this.setAchievement()
 
-        this.game.materials.getFromName('circuitBrand').map.minFilter = THREE.LinearFilter
-        this.game.materials.getFromName('circuitBrand').map.magFilter = THREE.LinearFilter
+        addVisit('circuit', [ this.onGround(PADS.paddock) ], PADS.paddock.radius + 4)
+
+        this.game.ticker.events.on('tick', () => this.update(), 10)
     }
 
     setSounds()
@@ -109,32 +111,46 @@ export class CircuitArea extends Area
         })
     }
 
+    onGround({ x, z }, up = 0)
+    {
+        return new THREE.Vector3(x, this.land.getHeight(x, z) + up, z)
+    }
+
     setStartPosition()
     {
-        const baseStart = this.references.items.get('start')[0]
+        const place = along('circuit', TRACK.grid)
 
         this.startPosition = {}
-        this.startPosition.position = baseStart.position.clone()
-        this.startPosition.rotation = baseStart.rotation.y
+        this.startPosition.position = this.onGround(place, 1)
+        this.startPosition.rotation = place.angle - Math.PI * 0.5
     }
 
     setStartingLights()
     {
-        this.startingLights = {}
-        this.startingLights.mesh = this.references.items.get('startingLights')[0]
-        this.startingLights.mesh.visible = false
-        this.startingLights.redMaterial = this.game.materials.getFromName('emissiveOrangeRadialGradient')
-        this.startingLights.greenMaterial = this.game.materials.getFromName('emissiveGreenRadialGradient')
-        this.startingLights.baseZ = this.startingLights.mesh.position.z
+        const { x, z, angle } = along('circuit', TRACK.line)
+        const geometry = new THREE.SphereGeometry(TRACK.lights.radius, 20, 14)
 
-        // this.startingLights.mesh.visible = true
-        // this.startingLights.mesh.position.z = this.startingLights.baseZ + 0.03
-        // this.startingLights.mesh.material = this.startingLights.greenMaterial
-        
-        this.startingLights.reset = () =>
+        this.startingLights = {}
+        this.startingLights.items = TRACK.lights.across.map((across) =>
         {
-            this.startingLights.mesh.visible = false
-            this.startingLights.mesh.material = this.startingLights.redMaterial
+            const glow = uniform(color('#000000'))
+            const material = new THREE.MeshBasicNodeMaterial()
+            material.outputNode = vec4(glow.add(0.012), 1)
+
+            const mesh = new THREE.Mesh(geometry, material)
+            mesh.position.copy(this.onGround({ x: x + Math.cos(angle) * across, z: z - Math.sin(angle) * across }))
+            mesh.position.y = this.land.getHeight(x, z) + TRACK.lights.height
+            this.game.scene.add(mesh)
+
+            return glow.value
+        })
+
+        // As many lamps as asked for, red until the race is on
+        this.startingLights.show = (count, isGreen = false) =>
+        {
+            this.startingLights.items.forEach((light, i) =>
+                light.set(i >= count ? '#000000' : isGreen ? '#1dff6a' : '#ff2410').multiplyScalar(isGreen ? 3 : 4)
+            )
         }
     }
 
@@ -146,10 +162,12 @@ export class CircuitArea extends Area
         this.timer.startTime = 0
         this.timer.elapsedTime = 0
         this.timer.running = false
-        this.timer.group = this.references.items.get('timer')[0]
+        this.timer.group = this.model.getObjectByName('refTimer')
         this.timer.group.rotation.y = Math.PI * 0.1
         this.timer.group.visible = false
-        this.timer.defaultPosition = this.timer.group.position.clone()
+        this.timer.defaultPosition = this.onGround(TRACK.timer, 2.5)
+        this.game.materials.updateObject(this.timer.group)
+        this.game.scene.add(this.timer.group)
 
         // Digits
         {
@@ -223,7 +241,7 @@ export class CircuitArea extends Area
             this.timer.write('00:00:000')
 
             this.timer.group.position.copy(this.game.player.position)
-            this.timer.group.position.y = 2.5
+            this.timer.group.position.y += 1.7
             this.timer.group.scale.setScalar(1)
 
             this.timer.group.visible = true
@@ -279,23 +297,17 @@ export class CircuitArea extends Area
         this.timer.update = () =>
         {
             // Group > Follow car
-            const target = new THREE.Vector3()
+            const target = this.timer.defaultPosition.clone()
 
-            if(this.state === CircuitArea.STATE_PENDING)
+            if(this.state !== CircuitArea.STATE_PENDING)
             {
-                target.x = this.timer.defaultPosition.x
-                target.y = 2.5
-                target.z = this.timer.defaultPosition.z
-            }
-            else
-            {
-                target.x = this.game.player.position.x - 2
-                target.y = 2.5
-                target.z = this.game.player.position.z + 1
+                target.copy(this.game.player.position)
+                target.x -= 2
+                target.y += 1.7
+                target.z += 1
             }
             
             this.timer.group.position.lerp(target, this.game.ticker.deltaScaled * 5)
-            // this.timer.group.position.z = this.game.player.position2.y
 
             // Digits
             if(this.timer.running)
@@ -318,55 +330,29 @@ export class CircuitArea extends Area
         this.checkpoints.timings = []
 
         // Create checkpoints
-        const baseCheckpoints = this.references.items.get('checkpoints').sort((a, b) => a.name.localeCompare(b.name))
+        const half = TRACK.half + 0.3
 
-        let i = 0
-        for(const baseCheckpoint of baseCheckpoints)
+        for(let i = 0; i < TRACK.gates; i++)
         {
+            const place = along('circuit', TRACK.line + i / TRACK.gates)
             const checkpoint = {}
 
-            baseCheckpoint.rotation.reorder('YXZ')
-            baseCheckpoint.visible = false
-
             checkpoint.index = i
-            checkpoint.position = baseCheckpoint.position.clone()
-            checkpoint.rotation = baseCheckpoint.rotation.y
-            checkpoint.scale = baseCheckpoint.scale.x * 0.5
-            
-            // Respawn position
-            checkpoint.respawnPosition = baseCheckpoint.position.clone()
-            const direction = new THREE.Vector2(3, 0)
-            direction.rotateAround(new THREE.Vector2(), checkpoint.rotation)
-            checkpoint.respawnPosition.x += direction.y
-            checkpoint.respawnPosition.y = 4
-            checkpoint.respawnPosition.z += direction.x
+            checkpoint.position = this.onGround(place, GATE_MIDDLE)
+            checkpoint.rotation = place.angle + Math.PI
+            checkpoint.scale = half
 
-            // Center
-            checkpoint.center = new THREE.Vector2(checkpoint.position.x, checkpoint.position.z)
+            // Respawn position, a bit before the gate
+            const before = 3
+            checkpoint.respawnPosition = this.onGround({
+                x: place.x - Math.sin(place.angle) * before,
+                z: place.z - Math.cos(place.angle) * before,
+            }, 2)
 
             // Segment
-            checkpoint.a = new THREE.Vector2(checkpoint.position.x - checkpoint.scale, checkpoint.position.z)
-            checkpoint.b = new THREE.Vector2(checkpoint.position.x + checkpoint.scale, baseCheckpoint.position.z)
-
-            checkpoint.a.rotateAround(checkpoint.center, - checkpoint.rotation)
-            checkpoint.b.rotateAround(checkpoint.center, - checkpoint.rotation)
-
-            // // Helpers
-            // const helperA = new THREE.Mesh(
-            //     new THREE.CylinderGeometry(0.1, 0.1, 2, 8, 1),
-            //     new THREE.MeshBasicNodeMaterial({ color: 'yellow', wireframe: true })
-            // )
-            // helperA.position.x = checkpoint.a.x
-            // helperA.position.z = checkpoint.a.y
-            // this.game.scene.add(helperA)
-
-            // const helperB = new THREE.Mesh(
-            //     new THREE.CylinderGeometry(0.1, 0.1, 2, 8, 1),
-            //     new THREE.MeshBasicNodeMaterial({ color: 'yellow', wireframe: true })
-            // )
-            // helperB.position.x = checkpoint.b.x
-            // helperB.position.z = checkpoint.b.y
-            // this.game.scene.add(helperB)
+            const [ acrossX, acrossZ ] = [ Math.cos(place.angle) * half, - Math.sin(place.angle) * half ]
+            checkpoint.a = new THREE.Vector2(place.x + acrossX, place.z + acrossZ)
+            checkpoint.b = new THREE.Vector2(place.x - acrossX, place.z - acrossZ)
 
             // Set target
             checkpoint.setTarget = () =>
@@ -391,8 +377,8 @@ export class CircuitArea extends Area
                 // Confetti
                 if(this.game.world.confetti)
                 {
-                    this.game.world.confetti.pop(new THREE.Vector3(checkpoint.a.x, 0, checkpoint.a.y))
-                    this.game.world.confetti.pop(new THREE.Vector3(checkpoint.b.x, 0, checkpoint.b.y))
+                    for(const side of [ checkpoint.a, checkpoint.b ])
+                        this.game.world.confetti.pop(new THREE.Vector3(side.x, checkpoint.position.y - GATE_MIDDLE, side.y))
                 }
 
                 // Mesh
@@ -424,17 +410,12 @@ export class CircuitArea extends Area
                     const newTarget = this.checkpoints.items[this.checkpoints.reachedCount % (this.checkpoints.count + 1)]
                     newTarget.setTarget()
                 }
-                
-                // No more target
-                this.checkpoints.target
             }
 
             this.checkpoints.count = this.checkpoints.items.length
 
             // Save
             this.checkpoints.items.push(checkpoint)
-
-            i++
         }
 
         // Checkpoint doors
@@ -510,16 +491,21 @@ export class CircuitArea extends Area
 
     setResetObjects()
     {
+        const cone = this.model.getObjectByName('refObjectsPhysicalDynamic001')
+
         this.resetObjects = {}
-        this.resetObjects.items = []
-
-        const baseObjects = this.references.items.get('objects')
-
-        for(const baseObject of baseObjects)
+        this.resetObjects.items = TRACK.cones.map(({ x, z }, i) =>
         {
+            const model = cone.clone()
+            model.rotation.y = i
 
-            this.resetObjects.items.push(baseObject.userData.object)
-        }
+            return this.game.objects.addFromModel(model, {}, {
+                position: this.onGround({ x, z }, 1),
+                rotation: model.quaternion,
+                sleeping: true,
+                mass: cone.userData.mass,
+            })
+        })
 
         this.resetObjects.reset = () =>
         {
@@ -528,85 +514,19 @@ export class CircuitArea extends Area
         }
     }
 
-    setObstacles()
-    {
-        this.obstacles = {}
-        this.obstacles.items = []
-        
-        const baseObstacles = this.references.items.get('obstacles')
-
-        let i = 0
-        for(const baseObstacle of baseObstacles)
-        {
-            const obstacle = {}
-            obstacle.object = baseObstacle.userData.object
-            obstacle.osciliationOffset = - i * 1
-            obstacle.basePosition = obstacle.object.visual.object3D.position.clone()
-
-            this.obstacles.items.push(obstacle)
-
-            i++
-        }
-    }
  
-    setRoad()
-    {
-        this.roadBody = this.references.items.get('road')[0].userData.object.physical.body
-        this.roadBody.setEnabled(false)
-    }
     
-    setRails()
-    {
-        this.rails = {}
-        
-        const railsMesh = this.references.items.get('rails')[0]
-        railsMesh.material = railsMesh.material.clone()
-        railsMesh.material.side = THREE.DoubleSide
-
-        this.rails.object = railsMesh.userData.object
-        
-        this.rails.activate = () =>
-        {
-            this.game.objects.enable(this.rails.object)
-        }
-        
-        this.rails.deactivate = () =>
-        {
-            this.game.objects.disable(this.rails.object)
-        }
-
-        this.rails.deactivate()
-    }
-
     setInteractivePoint()
     {
-        this.interactivePoint = this.game.interactivePoints.create(
-            this.references.items.get('interactivePoint')[0].position,
-            'Start race!',
-            InteractivePoints.ALIGN_RIGHT,
-            InteractivePoints.STATE_CONCEALED,
-            () =>
-            {
-                // Sound
-                const sound = this.game.audio.groups.get('click')
-                if(sound)
-                    sound.play(true)
+        this.interactivePoint = addButton(this.onGround(TRACK.button, 1.5), 'Start race!', () =>
+        {
+            // Sound
+            const sound = this.game.audio.groups.get('click')
+            if(sound)
+                sound.play(true)
 
-                this.restart()
-            },
-            () =>
-            {
-                this.game.inputs.interactiveButtons.addItems(['interact'])
-            },
-            () =>
-            {
-                this.game.inputs.interactiveButtons.removeItems(['interact'])
-            },
-            () =>
-            {
-                this.game.inputs.interactiveButtons.removeItems(['interact'])
-            }
-        )
+            this.restart()
+        })
     }
 
     setStartAnimation()
@@ -619,23 +539,22 @@ export class CircuitArea extends Area
         this.startAnimation.timeline.add(() =>
         {
             this.sounds.countdown1.play()
-            this.startingLights.mesh.visible = true
-            this.startingLights.mesh.position.z = this.startingLights.baseZ + 0.01
+            this.startingLights.show(1)
         })
         this.startAnimation.timeline.add(gsap.delayedCall(this.startAnimation.interDuration, () =>
         {
             this.sounds.countdown1.play()
-            this.startingLights.mesh.position.z = this.startingLights.baseZ + 0.02
+            this.startingLights.show(2)
         }))
         this.startAnimation.timeline.add(gsap.delayedCall(this.startAnimation.interDuration, () =>
         {
             this.sounds.countdown1.play()
-            this.startingLights.mesh.position.z = this.startingLights.baseZ + 0.03
+            this.startingLights.show(3)
         }))
         this.startAnimation.timeline.add(gsap.delayedCall(this.startAnimation.interDuration, () =>
         {
             this.sounds.countdown2.play()
-            this.startingLights.mesh.material = this.startingLights.greenMaterial
+            this.startingLights.show(3, true)
 
             if(typeof this.startAnimation.endCallback === 'function')
                 this.startAnimation.endCallback()
@@ -710,17 +629,15 @@ export class CircuitArea extends Area
     setBounds()
     {
         this.bounds = {}
-        this.bounds.threshold = 0
+        this.bounds.threshold = - 0.2
         this.bounds.isOut = false
     }
 
     setAirDancers()
     {
-        const baseAirDancers = this.references.items.get('airDancers')
+        const model = this.model.getObjectByName('refAirDancers')
         const height = 5
-        const colorNode = uniform(color('#d684ff'))
-
-        const material = baseAirDancers[0].material.clone()
+        const material = model.material.clone()
 
         const rotation = float(0).toVarying()
         const intensity = float(0).toVarying()
@@ -761,386 +678,177 @@ export class CircuitArea extends Area
             return newNormalGeometry
         })()
 
-        // material.outputNode = Fn(() =>
-        // {
-        //     return vec4(vec3(intensity), 1)
-        // })()
-
-        for(const baseAirDancer of baseAirDancers)
+        for(const place of TRACK.dancers)
         {
-            baseAirDancer.material = material
+            const dancer = new THREE.Mesh(model.geometry, material)
+            dancer.position.copy(this.onGround(place))
+            dancer.rotation.y = FACING
+            dancer.castShadow = true
+            dancer.receiveShadow = true
+            this.game.scene.add(dancer)
         }
-
-        // Debug
-        if(this.game.debug.active)
-        {
-            const debugPanel = this.debugPanel.addFolder({ title: 'airDancers' })
-            this.game.debug.addThreeColorBinding(debugPanel, colorNode.value, 'color')
-            
-            // debugPanel.addBinding(doorIntensity, 'value', { label: 'intensity', min: 0, max: 5, step: 0.01 })
-        }
-    }
-
-    setBanners()
-    {
-        this.banners = this.references.items.get('banners')
     }
 
     setLeaderboard()
     {
+        const flags = new Map()
+
         this.leaderboard = {}
         this.leaderboard.maxTime = 0
         this.leaderboard.scores = null
-        const resolution = 512
 
-        // Canvas
-        const font = `700 ${resolution / 14}px "Nunito"`
-
-        const canvas = document.createElement('canvas')
-        canvas.style.position = 'fixed'
-        canvas.style.zIndex = 999
-        canvas.style.top = 0
-        canvas.style.left = 0
-        // document.body.append(canvas)
-
-        const context = canvas.getContext('2d')
-        context.font = font
-
-        canvas.width = resolution
-        canvas.height = resolution
-
-        // Texture
-        const textTexture = new THREE.Texture(canvas)
-        textTexture.minFilter = THREE.LinearFilter
-        textTexture.magFilter = THREE.LinearFilter
-        textTexture.colorSpace = THREE.SRGBColorSpace
-        textTexture.generateMipmaps = false
-
-        // Digits
-        // const geometry = new THREE.PlaneGeometry(this.timer.digits.ratio, 1)
-
-        const material = new MeshDefaultMaterial({
-            colorNode: color('#463F35'),
-            hasWater: false,
-        })
-        
-        const baseOutput = material.outputNode
-        
-        material.outputNode = Fn(() =>
+        const { x, z } = TRACK.leaderboard
+        const place = { ...TRACK.leaderboard, y: this.land.getHeight(x, z) + TRACK.leaderboard.clearance }
+        this.leaderboard.board = new Board(place, 130, (context, width, height) =>
         {
-            const text = texture(textTexture, uv(1))
+            const { scores } = this.leaderboard
 
-            return vec4(
-                mix(
-                    baseOutput.rgb,
-                    text.rgb.mul(1.3),
-                    text.a
-                ),
-                baseOutput.a
-            )
-        })()
+            context.fillStyle = '#0f1418'
+            context.fillRect(0, 0, width, height)
+            context.fillStyle = '#b3221c'
+            context.fillRect(0, 0, width, height * 0.13)
 
-        const mesh = this.references.items.get('leaderboard')[0]
-        mesh.material = material
+            write(context, 'Best laps today', width * 0.05, height * 0.068, height * 0.065)
+            if(this.resetTime.finalFormatedTime)
+                write(context, `Reset ${this.resetTime.finalFormatedTime}`, width * 0.95, height * 0.07, height * 0.036, { align: 'right', light: true })
 
-        const columsSettings = [
-            { align: 'right', x: resolution * 0.125 },
-            { x: resolution * 0.19},
-            { align: 'center', x: resolution * 0.43},
-            { align: 'left', x: resolution * 0.725 },
-        ]
-        const interline = resolution / 12
+            if(!scores?.length)
+            {
+                write(context, scores ? 'Nobody yet. Be the first!' : 'Offline', width * 0.5, height * 0.56, height * 0.06, { align: 'center', color: scores ? '#ffffff' : '#ff87a2', light: true })
+                return
+            }
 
-        const loadedFlags = new Map()
-        const flagsWidth = 54
-        const flagsHeight = 36
+            scores.forEach(([ tag, countryCode, duration ], i) =>
+            {
+                const y = height * (0.19 + i * 0.083)
+                const style = { color: [ '#ffd166', '#e3e8ec', '#e59f6a' ][i] ?? '#aeb8bf' }
+                if(i % 2 === 0)
+                {
+                    context.fillStyle = '#1a2126'
+                    context.fillRect(0, y - height * 0.0415, width, height * 0.083)
+                }
+                write(context, `${i + 1}`, width * 0.12, y, height * 0.05, { ...style, align: 'right' })
+                if(flags.get(countryCode)?.complete)
+                    context.drawImage(flags.get(countryCode), width * 0.18, y - height * 0.027, height * 0.08, height * 0.054)
+                write(context, tag, width * 0.35, y, height * 0.05, style)
+                write(context, timeToRaceString(duration / 1000), width * 0.94, y, height * 0.05, { ...style, align: 'right' })
+            })
+        })
+
         this.leaderboard.update = (scores = null) =>
         {
-            const draw = () =>
-            {
-                // Clear
-                context.clearRect(0, 0, canvas.width, canvas.height)
-
-                if(scores === null)
-                {
-                    context.font = font
-                    context.fillStyle = '#ff87a2'
-                    context.textBaseline = 'middle'
-                    context.textAlign = 'center'
-                    context.fillText('OFFLINE', resolution * 0.5, resolution * 0.5)
-                }
-                else if(scores.length === 0)
-                {
-                    context.font = font
-                    context.fillStyle = '#ffffff'
-                    context.textBaseline = 'middle'
-                    context.textAlign = 'center'
-                    context.fillText('NO SCORE YET TODAY', resolution * 0.5, resolution * 0.5)
-                }
-                else
-                {
-                    context.font = font
-                    context.fillStyle = '#ffffff'
-                    context.textBaseline = 'middle'
-
-                    let rank = 1
-                    for(const score of scores)
-                    {
-                        context.textAlign = columsSettings[0].align
-                        context.fillText(rank, columsSettings[0].x, (rank + 0.5) * interline)
-
-                        const image = loadedFlags.get(score[1])
-
-                        if(image)
-                            context.drawImage(
-                                image,
-                                columsSettings[1].x,
-                                (rank + 0.4) * interline - flagsHeight / 2,
-                                flagsWidth,
-                                flagsHeight
-                            )
-
-                        context.textAlign = columsSettings[2].align
-                        context.fillText(score[0], columsSettings[2].x, (rank + 0.5) * interline)
-
-                        context.textAlign = columsSettings[2].align
-                        context.fillText(timeToRaceString(score[2] / 1000), columsSettings[3].x, (rank + 0.5) * interline)
-
-                        rank++
-                    }
-                }
-                textTexture.needsUpdate = true
-            }
-            const testFlagsLoaded = () =>
-            {
-                if(flagsToLoad === 0)
-                    draw()
-            }
-
-            let flagsToLoad = 0
-
-            this.leaderboard.maxTime = 0
             this.leaderboard.scores = scores
+            this.leaderboard.maxTime = Math.max(0, ...(scores ?? []).map(score => score[2]))
 
-            if(scores)
+            for(const [ , countryCode ] of scores ?? [])
             {
-                for(const score of scores)
-                {
-                    const countryCode = score[1]
-                    if(countryCode)
-                    {                    
-                        const country = this.menu.inputFlag.countries.get(countryCode)
+                const country = this.menu.inputFlag.countries.get(countryCode)
+                if(!country || flags.has(countryCode))
+                    continue
 
-                        if(country)
-                        {
-                            if(!loadedFlags.has(countryCode))
-                            {
-                                const image = new Image()
-                                image.onload = () =>
-                                {
-                                    flagsToLoad--
-                                    testFlagsLoaded()
-                                }
-                                image.src = country.imageUrl
-
-                                loadedFlags.set(countryCode, image)
-
-                                flagsToLoad++
-                            }
-                        }
-                    }
-
-                    if(score[2] > this.leaderboard.maxTime)
-                        this.leaderboard.maxTime = score[2]
-                }
+                const image = new Image()
+                image.onload = () => this.leaderboard.board.paint()
+                image.src = country.imageUrl
+                flags.set(countryCode, image)
             }
 
-            testFlagsLoaded()
+            this.leaderboard.board.paint()
         }
-
-        this.leaderboard.update(null)
-        // this.leaderboard.update([
-        //     [ 'BRU', '00:25:150' ],
-        //     [ 'TTU', '00:27:153' ],
-        //     [ 'ORS', '00:27:002' ],
-        //     [ 'BAB', '00:29:193' ],
-        //     [ 'YOH', '00:30:159' ],
-        //     [ 'PUH', '00:37:103' ],
-        //     [ 'WWW', '00:40:253' ],
-        //     [ 'PWT', '00:41:315' ],
-        //     [ 'PRT', '00:45:035' ],
-        //     [ 'BOO', '00:49:531' ],
-        // ])
     }
 
     setResetTime()
     {
         this.resetTime = {}
-        this.resetTime.isActive = false
         this.resetTime.interval = null
         this.resetTime.resetTime = null
-        this.resetTime.lastTimeToReset = null
         this.resetTime.finalFormatedTime = null
-        this.resetTime.lastTimeDrawn = null
-
-        const width = 128
-        const height = 32
-
-        // Canvas
-        const font = `700 ${height / 1.75}px "Nunito"`
-
-        const canvas = document.createElement('canvas')
-        canvas.style.position = 'fixed'
-        canvas.style.zIndex = 999
-        canvas.style.top = 0
-        canvas.style.left = 0
-        // document.body.append(canvas)
-
-        const context = canvas.getContext('2d')
-        context.font = font
-
-        canvas.width = width
-        canvas.height = height
-
-        // Texture
-        const textTexture = new THREE.Texture(canvas)
-        textTexture.minFilter = THREE.LinearFilter
-        textTexture.magFilter = THREE.LinearFilter
-        textTexture.generateMipmaps = false
-
-        // Material
-        const material = new MeshDefaultMaterial({
-            colorNode: color('#463F35'),
-            hasWater: false,
-        })
-        
-        const baseOutput = material.outputNode
-        
-        material.outputNode = Fn(() =>
-        {
-            const text = texture(textTexture, uv(1)).r
-            return vec4(
-                mix(
-                    baseOutput.rgb,
-                    color('#ffffff').mul(1.3),
-                    text
-                ),
-                baseOutput.a
-            )
-        })()
-
-        const mesh = this.references.items.get('leaderboardReset')[0]
-        mesh.material = material
 
         this.resetTime.activate = (resetTime = 0) =>
         {
-            this.resetTime.isActive = true
             this.resetTime.resetTime = resetTime
 
-            this.resetTime.interval = setInterval(this.resetTime.tryDraw, 1000)
-            this.resetTime.tryDraw()
+            clearInterval(this.resetTime.interval)
+            this.resetTime.interval = setInterval(this.resetTime.update, 1000)
+            this.resetTime.update()
         }
 
         this.resetTime.deactivate = () =>
         {
-            this.resetTime.isActive = true
-            this.resetTime.lastTimeDrawn = null
             clearInterval(this.resetTime.interval)
-            this.resetTime.draw(null)
+            this.resetTime.finalFormatedTime = null
         }
 
         const dayDuration = 24 * 60 * 60 * 1000
 
-        this.resetTime.tryDraw = () =>
+        this.resetTime.update = () =>
         {
             const timeToReset = dayDuration - (Date.now() - this.resetTime.resetTime) % dayDuration
-
             const formatedTime = timeToReadableString(timeToReset / 1000, true, true, false)
+            const finalFormatedTime = formatedTime === '' ? 'now' : `in ${formatedTime}`
 
-            if(formatedTime !== this.resetTime.lastTimeDrawn)
-            {
-                this.resetTime.lastTimeDrawn = formatedTime
+            if(finalFormatedTime === this.resetTime.finalFormatedTime)
+                return
 
-                this.resetTime.finalFormatedTime = formatedTime === '' ? 'now' : `in ${formatedTime}`
-                this.resetTime.draw(this.resetTime.finalFormatedTime)
+            this.resetTime.finalFormatedTime = finalFormatedTime
+            this.leaderboard.board.paint()
 
-                if(this.menu.instance.isOpen)
-                    this.menu.resetTimeElement.textContent = this.resetTime.finalFormatedTime
-            }
-
-            this.resetTime.lastTimeToReset = timeToReset
-        }
-
-        this.resetTime.draw = (text = null) =>
-        {
-            // Clear
-            context.fillStyle = '#000000'
-            context.fillRect(0, 0, canvas.width, canvas.height)
-
-            // Draw text
-            if(text !== null)
-            {
-                context.fillStyle = '#ffffff'
-                context.textAlign = 'center'
-                context.textBaseline = 'middle'
-                context.font = font
-                context.fillText(text, canvas.width * 0.5, canvas.height * 0.5)
-            }
-
-            textTexture.needsUpdate = true
+            if(this.menu.instance.isOpen)
+                this.menu.resetTimeElement.textContent = finalFormatedTime
         }
     }
 
     setPodium()
     {
+        const { x, z, steps, width } = TRACK.podium
+        const ground = this.land.getHeight(x, z)
+        const toCamera = Math.SQRT1_2
+
         this.podium = {}
-        this.podium.object = this.references.items.get('podium')[0].userData.object
-        this.podium.confettiPositionA = this.references.items.get('podiumConfettiA')[0].position.clone()
-        this.podium.confettiPositionB = this.references.items.get('podiumConfettiB')[0].position.clone()
-        const respawn = this.game.respawns.getByName('circuit')
-        this.podium.viewFocusPosition = respawn.position.clone()
-        this.podium.viewFocusPosition.x -= 4
-        this.podium.viewFocusPosition.y = 0
-        this.podium.viewFocusPosition.z -= 3
+        this.podium.position = new THREE.Vector3(x, ground + steps[1] + 1, z)
+        this.podium.rotation = - Math.PI * 0.25 // Nose to the camera
+        this.podium.viewFocusPosition = new THREE.Vector3(x, 0, z)
         this.podium.confettiIndex = 0
-        
+        this.podium.confettiPositions = [ - 1, 1 ].map(side => this.onGround({
+            x: x + (side * width * 1.5 + 1.5) * toCamera,
+            z: z + (- side * width * 1.5 + 1.5) * toCamera,
+        }))
+
+        // Places on the front of the steps
+        steps.forEach((height, i) =>
+        {
+            const side = (i - 1) * width
+            const board = {
+                x: x + side * toCamera + (TRACK.podium.depth / 2 + 0.02) * toCamera,
+                y: ground + 0.06,
+                z: z - side * toCamera + (TRACK.podium.depth / 2 + 0.02) * toCamera,
+                angle: FACING, lean: 0, width: 1.2, height: height - 0.1,
+            }
+            new Board(board, 160, (context, wide, tall) =>
+            {
+                context.fillStyle = TRACK.podium.colors[i]
+                context.fillRect(0, 0, wide, tall)
+                write(context, `${[ 2, 1, 3 ][i]}`, wide / 2, tall * 0.54, tall * 0.86, { align: 'center' })
+            })
+        })
+
         this.podium.popConfetti = () =>
         {
             if(!this.game.world.confetti)
                 return
-            
-            this.game.world.confetti.pop(this.podium.confettiIndex % 2 === 0 ? this.podium.confettiPositionA : this.podium.confettiPositionB)
+
+            this.game.world.confetti.pop(this.podium.confettiPositions[this.podium.confettiIndex % 2])
             this.podium.confettiIndex++
-            
+
             if(!this.game.view.focusPoint.isTracking)
-            {
-                gsap.delayedCall(2 + Math.random() * 3, () =>
-                {
-                    this.podium.popConfetti()
-                })
-            }
+                gsap.delayedCall(2 + Math.random() * 3, () => this.podium.popConfetti())
         }
 
         this.podium.show = () =>
         {
-            // Object
-            this.game.objects.enable(this.podium.object)
-
-            // View
             this.game.view.focusPoint.isTracking = false
             this.game.view.focusPoint.position.copy(this.podium.viewFocusPosition)
-
-            // Confetti
             this.podium.popConfetti()
         }
-        
-        this.podium.hide = () =>
-        {
-            // Object
-            this.game.objects.disable(this.podium.object)
-        }
-
-        this.podium.hide()
     }
 
     setMenu()
@@ -1353,9 +1061,6 @@ export class CircuitArea extends Area
         if(this.state === CircuitArea.STATE_STARTING)
             return
 
-        // Area frustum
-        this.frustum.alwaysVisible = true
-
         // Timer
         this.timer.end()
             
@@ -1387,15 +1092,8 @@ export class CircuitArea extends Area
                 this.startPosition.rotation
             )
 
-            // Deactivate terrain physics
-            if(this.game.world.floor)
-                this.game.world.floor.physical.body.setEnabled(false)
-            
-            // Activate road physics (better collision)
-            this.roadBody.setEnabled(true)
-
             // Starting lights
-            this.startingLights.reset()
+            this.startingLights.show(0)
 
             // Checkpoints
             this.checkpoints.doorReached.mesh.visible = false
@@ -1412,7 +1110,7 @@ export class CircuitArea extends Area
             this.resetObjects.reset()
 
             // Crates (all crates in the world?)
-            this.game.world.explosiveCrates.reset()
+            this.game.world.explosiveCrates?.reset()
 
             // Weather
             this.game.weather.override.start(
@@ -1437,12 +1135,6 @@ export class CircuitArea extends Area
 
             // Timer
             this.timer.show()
-
-            // Rails
-            this.rails.activate()
-
-            // Podium => Hide
-            this.podium.hide()
 
             // Overlay > Hide
             this.game.overlay.hide(() =>
@@ -1499,14 +1191,6 @@ export class CircuitArea extends Area
         }
     }
 
-    setAchievement()
-    {
-        this.events.on('boundingIn', () =>
-        {
-            this.game.achievements.setProgress('areas', 'circuit')
-        })
-    }
-
     finish(forced = false)
     {
         // Not running
@@ -1539,9 +1223,6 @@ export class CircuitArea extends Area
                 // State
                 this.state = CircuitArea.STATE_PENDING
 
-                // Area frustum
-                this.frustum.alwaysVisible = false
-
                 // Menu buttons
                 this.menu.racingButtons.classList.remove('is-active')
 
@@ -1553,16 +1234,9 @@ export class CircuitArea extends Area
                 this.game.inputs.filters.add('wandering')
                 
                 // Update physical vehicle
-                const respawn = this.game.respawns.getByName('circuit')
-                this.game.physicalVehicle.moveTo(respawn.position, respawn.rotation)
+                const place = forced ? this.game.respawns.getByName('circuit') : this.podium
+                this.game.physicalVehicle.moveTo(place.position, place.rotation)
 
-                // Activate terrain physics
-                if(this.game.world.floor)
-                    this.game.world.floor.physical.body.setEnabled(true)
-                
-                // Deactivate road physics
-                this.roadBody.setEnabled(false)
-        
                 // Weather and day cycles
                 this.game.weather.override.end(0)
                 this.game.dayCycles.override.end(0)
@@ -1572,13 +1246,10 @@ export class CircuitArea extends Area
                 this.checkpoints.doorTarget.mesh.visible = false
 
                 // Starting lights
-                this.startingLights.reset()
+                this.startingLights.show(0)
 
-                // Rails
-                this.rails.deactivate()
-                
                 // Crates (all crates in the world?)
-                this.game.world.explosiveCrates.reset()
+                this.game.world.explosiveCrates?.reset()
 
                 // Podium => Show
                 if(!forced)
@@ -1589,7 +1260,7 @@ export class CircuitArea extends Area
                 {
                     this.game.achievements.setProgress('circuitFinish', 1)
 
-                    if(this.timer.elapsedTime < 30)
+                    if(this.timer.elapsedTime < TRACK.fast)
                         this.game.achievements.setProgress('circuitFinishFast', 1)
                 }
 
@@ -1648,17 +1319,6 @@ export class CircuitArea extends Area
                     checkpoint.reach()
             }
 
-            // Obstacles
-            for(const obstacle of this.obstacles.items)
-            {
-                const newPosition = obstacle.basePosition.clone()
-                const osciliation = Math.sin(this.timer.elapsedTime * 1.25 + obstacle.osciliationOffset) * 5
-                newPosition.z += osciliation
-                
-                obstacle.object.physical.body.setNextKinematicTranslation(newPosition)
-                obstacle.object.needsUpdate = true
-            }
-
             // If out of bounds
             if(this.game.player.position.y < this.bounds.threshold)
             {
@@ -1672,17 +1332,6 @@ export class CircuitArea extends Area
             {
                 this.bounds.isOut = false
             }
-        }
-
-        // Banners
-        let i = 0
-        for(const banner of this.banners)
-        {
-            const time = this.game.wind.localTime.value * 10 + i * 0.5
-            const rotation = Math.sin(time) + Math.sin(time * 2.34) * 0.5 + Math.sin(time * 3.45) * 0.25
-            banner.rotation.y = 0.5 + rotation * 0.5
-
-            i++
         }
 
         // Timer

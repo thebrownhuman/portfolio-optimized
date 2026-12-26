@@ -57,7 +57,7 @@ export class Leaves
         this.focusPoint = uniform(vec2())
         this.vehicleVelocity = uniform(vec3())
         this.vehiclePosition = uniform(vec3())
-        this.scale = uniform(0.25)
+        this.scale = uniform(0.15)
         this.rotationFrequency = uniform(3)
         this.rotationElevationMultiplier = uniform(1)
         this.pushSidewaysMultiplier = uniform(20)
@@ -177,6 +177,7 @@ export class Leaves
             // Terrain
             // const terrainUv = this.game.terrain.worldPositionToUvNode(position.xz)
             const terrainData = this.game.terrain.terrainNode(position.xz)
+            const groundHeight = this.game.terrain.heightNode(position.xz).toVar()
             
             // Push from vehicle
             const vehicleDelta = position.sub(this.vehiclePosition)
@@ -227,12 +228,12 @@ export class Leaves
             // this.chassis.physical.body.applyImpulse(force)
 
             // Upward fly
-            const upwardDim = position.y.remapClamp(0, 6, 1, 0)
+            const upwardDim = position.y.sub(groundHeight).remapClamp(0, 6, 1, 0)
             velocity.y = velocity.xz.length().min(2).mul(this.upwardMultiplier).mul(upwardDim)
 
             // Damping
             const groundDamping = terrainData.b.remapClamp(0.4, 0, this.waterDamping, this.defaultDamping) // Low on water
-            const inTheAirDamping = step(0.05, position.y).mul(this.defaultDamping) // High in the air
+            const inTheAirDamping = step(0.05, position.y.sub(groundHeight)).mul(this.defaultDamping) // High in the air
             const damping = max(groundDamping, inTheAirDamping).mul(this.game.ticker.deltaScaledUniform)
             velocity.mulAssign(float(1).sub(damping))
 
@@ -243,7 +244,7 @@ export class Leaves
             position.addAssign(velocity.mul(this.game.ticker.deltaScaledUniform))
 
             // Clamp to floor / water
-            const floorY = terrainData.b.remapClamp(0.02, 0.13, 0, this.game.water.surfaceElevationUniform).add(0.02)
+            const floorY = max(groundHeight, this.game.water.surfaceElevationUniform).add(0.02)
             position.y.assign(max(position.y, floorY))
 
             // Loop

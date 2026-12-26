@@ -128,8 +128,20 @@ export class Grass
         // Instance
         const tipnessShadowMix = tipness.oneMinus().mul(terrainDataGrass)
 
+        // Dark at the root, bright at the tip, some blades dry, white when it snows
+        const colorNode = Fn(() =>
+        {
+            const { nature } = this.game
+            const base = nature.meadowNode(bladePosition).mul(mix(0.5, 1.35, tipness))
+            const snow = nature.snowNode(bladePosition, 0).mul(tipness.smoothstep(0.15, 0.7))
+
+            return mix(base, nature.snowColorNode(0.6), snow)
+        })()
+
         this.material = new MeshDefaultMaterial({
-            colorNode: this.game.terrain.colorNode(terrainData),
+            colorNode: colorNode,
+            roughnessNode: float(0.55),
+            thinNode: float(0.6),
             normalNode: vec3(0, 1, 0),
             hasWater: false,
             hasLightBounce: false,
@@ -146,9 +158,10 @@ export class Grass
             loopPosition.x.assign(mod(loopPosition.x.add(halfSize), this.sizeUniform).sub(halfSize))
             loopPosition.y.assign(mod(loopPosition.y.add(halfSize), this.sizeUniform).sub(halfSize))
 
-            const position3 = vec3(loopPosition.x, 0, loopPosition.y).add(vec3(this.center.x, 0, this.center.y))
+            const position3 = vec3(loopPosition.x, 0, loopPosition.y).add(vec3(this.center.x, 0, this.center.y)).toVar()
             const worldPosition = modelWorldMatrix.mul(position3)
             bladePosition.assign(worldPosition.xz)
+            position3.y.assign(this.game.terrain.heightNode(bladePosition).sub(0.02))
 
             // Height
             const heightVariation = texture(this.game.noises.perlin, bladePosition.mul(0.0321)).r.add(0.5)

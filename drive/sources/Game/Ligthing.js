@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
-import { uniform, color, float, Fn, vec4, positionWorld, vec3, mix, max, If, frontFacing } from 'three/tsl'
+import { uniform, color, float, Fn, vec3 } from 'three/tsl'
 
 export class Lighting
 {
@@ -85,15 +85,21 @@ export class Lighting
         this.lightBounceDistance = uniform(float(1.5))
         this.lightBounceMultiplier = uniform(float(1))
 
+        // Same colour objects as the ones the cycles update
         this.shadowColor = uniform(this.game.dayCycles.properties.shadowColor.value)
-        this.bounceColor = uniform(color('#82487f'))
+        this.ambientColor = uniform(color('#ffffff'))
+        this.bounceColor = uniform(this.game.dayCycles.properties.bounceColor.value)
+        this.ambientIntensity = uniform(1)
+        this.lampsIntensity = uniform(0)
+
+        /** Pools of light around street lamps, windows and fires. Filled in by Lamps once they stand */
+        this.lampNode = Fn(([ position, normal ]) => this.game.lamps ? this.game.lamps.lightNode(position, normal) : vec3(0))
         this.coreShadowEdgeLow = uniform(float(-0.25))
         this.coreShadowEdgeHigh = uniform(float(1))
 
         // Debug
         if(this.game.debug.active)
         {
-            this.game.debug.addThreeColorBinding(this.debugPanel, this.bounceColor.value, 'bounceColor')
             this.debugPanel.addBinding(this.lightBounceEdgeLow, 'value', { label: 'lightBounceEdgeLow', min: - 1, max: 1, step: 0.01 })
             this.debugPanel.addBinding(this.lightBounceEdgeHigh, 'value', { label: 'lightBounceEdgeHigh', min: - 1, max: 1, step: 0.01 })
             this.debugPanel.addBinding(this.lightBounceDistance, 'value', { label: 'lightBounceDistance', min: 0, max: 5, step: 0.01 })
@@ -150,19 +156,31 @@ export class Lighting
         }
     }
 
+    /** The part of the world that throws shadows, larger while the camera is high up */
+    fitShadow()
+    {
+        this.shadowReach = this.game.view.reach
+        const grown = Math.min(this.shadowReach, 190 / this.shadowAmplitude)
+        const amplitude = this.shadowAmplitude * grown
+
+        this.light.shadow.camera.top = amplitude
+        this.light.shadow.camera.right = amplitude
+        this.light.shadow.camera.bottom = - amplitude
+        this.light.shadow.camera.left = - amplitude
+        this.light.shadow.camera.near = this.near
+        this.light.shadow.camera.far = this.near + this.depth * grown
+        this.light.shadow.camera.updateProjectionMatrix()
+
+        this.spherical.radius = this.game.view.optimalArea.radius * grown
+    }
+
     updateShadow()
     {
-        this.light.shadow.camera.top = this.shadowAmplitude
-        this.light.shadow.camera.right = this.shadowAmplitude
-        this.light.shadow.camera.bottom = - this.shadowAmplitude
-        this.light.shadow.camera.left = - this.shadowAmplitude
-        this.light.shadow.camera.near = this.near
-        this.light.shadow.camera.far = this.near + this.depth
+        this.fitShadow()
         this.light.shadow.bias = this.shadowBias
         this.light.shadow.normalBias = this.shadowNormalBias
         this.light.shadow.radius = this.shadowRadius
 
-        this.light.shadow.camera.updateProjectionMatrix()
         this.light.shadow.mapSize.set(this.mapSize, this.mapSize)
 
         this.game.quality.events.on('change', () =>
@@ -192,15 +210,15 @@ export class Lighting
             this.spherical.phi = this.phi
         }
 
+        if(this.shadowReach !== this.game.view.reach)
+            this.fitShadow()
+
         // Direction (for shaders)
         this.direction.setFromSpherical(this.spherical).normalize()
         
         // Actual lights transform
         const optimalRoundedPosition = this.game.view.optimalArea.position.clone()
-        // optimalRoundedPosition.x = Math.round(optimalRoundedPosition.x)
-        // optimalRoundedPosition.y = Math.round(optimalRoundedPosition.y)
-        // optimalRoundedPosition.z = Math.round(optimalRoundedPosition.z)
-        
+
         this.light.position.setFromSpherical(this.spherical).add(optimalRoundedPosition)
         this.light.target.position.copy(optimalRoundedPosition)
 
@@ -211,6 +229,10 @@ export class Lighting
         // Apply day cycles values
         this.colorUniform.value.copy(this.game.dayCycles.properties.lightColor.value)
         this.game.atmosphere.tint(this.colorUniform.value, 0.6)
+        this.ambientColor.value.copy(this.game.dayCycles.properties.ambientColor.value)
+        this.game.atmosphere.tint(this.ambientColor.value, 0.5)
+        this.ambientIntensity.value = this.game.dayCycles.properties.ambientIntensity.value
+        this.lampsIntensity.value = this.game.dayCycles.properties.lamps.value
         this.intensityUniform.value = this.game.atmosphere.getIntensity(this.game.dayCycles.properties.lightIntensity.value)
     }
 }
