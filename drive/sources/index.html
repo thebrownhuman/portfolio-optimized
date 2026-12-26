@@ -51,7 +51,14 @@
                 <h1 class="name">Shivansh<br>Mishra</h1>
                 <p class="about">Software Engineer. My résumé is an island: take the car and drive through it.</p>
                 <div class="actions">
-                    <div class="js-intro-bar bar" role="progressbar" aria-label="Drawing the map" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                    <div class="loading">
+                        <div class="line">
+                            <span class="js-intro-text">Packing the cars</span>
+                            <span class="js-intro-percentage percentage">0%</span>
+                        </div>
+                        <div class="js-intro-bar bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                        <button class="js-intro-retry retry">Try again</button>
+                    </div>
                     <button class="js-intro-start start" disabled>
                         <span>Start driving</span>
                         <kbd class="for-keyboard">Enter</kbd>
@@ -106,6 +113,10 @@
             <div class="nitro">
                 <span class="key">N</span>
                 <div class="tank"><div class="js-hud-nitro fuel"></div></div>
+            </div>
+            <div class="seat">
+                <span class="key">V</span>
+                <span class="js-hud-seat">View from above</span>
             </div>
         </div>
 
@@ -311,6 +322,17 @@
                                         </tr>
                                         <tr>
                                             <td>
+                                                Camera 
+                                            </td>
+                                            <td>
+                                                <button class="js-seat-toggle seat-toggle button is-small has-tooltip">
+                                                    <div class="tooltip">Where you look from</div>
+                                                    <span>Above</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                        <tr>
+                                            <td>
                                                 Weather
                                             </td>
                                             <td>
@@ -443,6 +465,10 @@
                                                             <td>Interact</td>
                                                         </tr>
                                                         <tr>
+                                                            <td><span class="key">V</span></td>
+                                                            <td>Camera: above, behind or bonnet</td>
+                                                        </tr>
+                                                        <tr>
                                                             <td><span class="key">G</span></td>
                                                             <td>Garage, choose a car</td>
                                                         </tr>
@@ -566,6 +592,13 @@
                                                                 <span class="is-gamepad-button is-playstation key">R1</span>
                                                             </td>
                                                             <td>Nitro</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td>
+                                                                <span class="is-gamepad-button is-xbox key">RS</span>
+                                                                <span class="is-gamepad-button is-playstation key">R3</span>
+                                                            </td>
+                                                            <td>Press: camera. Hold: zoom</td>
                                                         </tr>
                                                         <tr>
                                                             <td><span class="key">Joystick Left</span></td>

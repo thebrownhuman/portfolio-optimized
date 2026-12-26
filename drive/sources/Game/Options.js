@@ -10,6 +10,7 @@ export class Options
 
         this.setSound()
         this.setQuality()
+        this.setSeat()
         this.setClimate()
         this.setRespawn()
         this.setReset()
@@ -37,6 +38,20 @@ export class Options
             this.game.quality.setMode(modes[(modes.indexOf(this.game.quality.mode) + 1) % modes.length])
             text.textContent = labels[this.game.quality.mode]
         })
+    }
+
+    setSeat()
+    {
+        const { drive } = this.game.view
+        const element = this.element.querySelector('.js-seat-toggle')
+        const text = element.querySelector('span')
+        const labels = { top: 'Above', behind: 'Behind', bonnet: 'Bonnet' }
+
+        const show = () => text.textContent = labels[drive.wanted]
+        show()
+
+        drive.events.on('change', show)
+        element.addEventListener('click', () => drive.next())
     }
 
     setClimate()

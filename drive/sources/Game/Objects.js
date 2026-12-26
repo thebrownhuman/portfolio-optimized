@@ -353,7 +353,7 @@ export class Objects
                 {
                     const distanceToView = Math.hypot(this.roundedViewPosition.x - position.x, this.roundedViewPosition.z - position.z)
                 
-                    if(_object.physical.body.isEnabled() && !_object.physical.body.isSleeping() && distanceToView > this.game.view.optimalArea.radius)
+                    if(_object.physical.body.isEnabled() && !_object.physical.body.isSleeping() && distanceToView > this.game.view.optimalArea.radius * this.game.view.sight * this.game.view.sight)
                     {
                         _object.physical.body.sleep()
                     }

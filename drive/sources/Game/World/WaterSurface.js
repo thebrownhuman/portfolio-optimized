@@ -70,7 +70,15 @@ export class WaterSurface
         this.mesh.renderOrder = 1
         this.game.scene.children.unshift(this.mesh)
 
-        const resize = () => this.mesh.scale.setScalar(this.isWhole ? 2000 : this.game.view.optimalArea.radius * 2 + 80)
+        const resize = () => this.mesh.scale.setScalar(this.isWhole || this.isWide ? 2000 : this.game.view.optimalArea.radius * 2 + 80)
+
+        /** Up to the horizon, for the road ahead */
+        this.isWide = false
+        this.setWide = (isWide) =>
+        {
+            this.isWide = isWide
+            resize()
+        }
 
         /** The whole sea, for the flight at the start */
         this.isWhole = false
@@ -108,6 +116,10 @@ export class WaterSurface
         this.iceRatioBinding.update()
 
         // Mesh
+        const isWide = this.game.view.drive.weight > 0
+        if(isWide !== this.isWide)
+            this.setWide(isWide)
+
         this.mesh.position.x = this.game.view.optimalArea.position.x
         this.mesh.position.z = this.game.view.optimalArea.position.z
 

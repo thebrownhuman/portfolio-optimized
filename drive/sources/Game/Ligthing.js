@@ -159,7 +159,7 @@ export class Lighting
     /** The part of the world that throws shadows, larger while the camera is high up */
     fitShadow()
     {
-        this.shadowReach = this.game.view.reach
+        this.shadowReach = this.game.view.sight
         const grown = Math.min(this.shadowReach, 190 / this.shadowAmplitude)
         const amplitude = this.shadowAmplitude * grown
 
@@ -210,7 +210,7 @@ export class Lighting
             this.spherical.phi = this.phi
         }
 
-        if(this.shadowReach !== this.game.view.reach)
+        if(this.shadowReach !== this.game.view.sight)
             this.fitShadow()
 
         // Direction (for shaders)

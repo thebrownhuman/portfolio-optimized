@@ -12,6 +12,7 @@ import { View } from './View.js'
 import { Viewport } from './Viewport.js'
 import { Cars } from './Cars/Cars.js'
 import { World } from './World/World.js'
+import { Intro, INTRO_LAYER } from './World/Intro.js'
 import { Tracks } from './Tracks.js'
 import { Lighting } from './Ligthing.js'
 import { Materials } from './Materials.js'
@@ -46,7 +47,6 @@ import { Quality } from './Quality.js'
 import { Menu } from './Menu.js'
 import { Title } from './Title.js'
 import { Hud } from './Hud.js'
-import { PreRenderer } from './PreRenderer.js'
 import { Options } from './Options.js'
 import gsap from 'gsap'
 import { Map } from './Map.js'
@@ -68,7 +68,11 @@ export class Game
 
         Game.instance = this
 
-        this.init()
+        this.init().catch((error) =>
+        {
+            console.error(error)
+            Intro.fail(this.domElement)
+        })
     }
 
     async init()
@@ -112,9 +116,9 @@ export class Game
             [ 'paletteTexture',             `palette.${compressedTextureExtension}${cb}`,                   compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.colorSpace = THREE.SRGBColorSpace; } ],
 
         ])
-        this.options = new Options()
         this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'landing')
         this.view = new View()
+        this.options = new Options()
         this.rendering.setPostprocessing()
         this.rendering.start()
         this.reveal = new Reveal()
@@ -132,6 +136,8 @@ export class Game
         this.explosions = new Explosions()
         this.cars = new Cars()
         this.world = new World()
+
+        const { intro } = this.world
 
         // Load and init RAPIER
         const rapierPromise = import('@dimforge/rapier3d')
@@ -157,13 +163,18 @@ export class Game
             ],
             (toLoad, total) =>
             {
-                this.world.intro.updateProgress(1 - toLoad / total)
+                intro.updateProgress('files', 1 - toLoad / total)
             }
         )
 
         const [ newResources, RAPIER ] = await Promise.all([ resourcesPromise, rapierPromise, this.land.promise, this.cars.promise ])
         this.RAPIER = RAPIER
         this.resources = { ...newResources, ...this.resources }
+
+        // From here on only the start screen ticks, until everything stands
+        this.ticker.isBuilding = true
+        this.view.camera.layers.set(INTRO_LAYER)
+        await this.ticker.breathe()
 
         this.respawns.settle()
         this.terrain = new Terrain()
@@ -181,12 +192,17 @@ export class Game
         this.title = new Title()
         this.hud = new Hud()
         this.cars.setPaints()
-        this.world.step(1)
+        await this.world.build(progress => intro.updateProgress('world', progress))
         this.overlay = new Overlay()
 
-        // Pre-render if quality high
-        if(this.quality.level === 0 && this.rendering.renderer.backend.isWebGPUBackend)
-            PreRenderer.render()
+        // Not a reason to keep anybody waiting for ever: what is missing gets ready when it is seen
+        await Promise.race([
+            this.rendering.warmUp(progress => intro.updateProgress('light', progress)).catch(error => console.warn('Warm up', error)),
+            new Promise(resolve => setTimeout(resolve, 20000)),
+        ])
+
+        this.view.camera.layers.set(0)
+        this.ticker.isBuilding = false
 
         this.ticker.wait(3, () =>
         {

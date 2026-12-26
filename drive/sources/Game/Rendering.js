@@ -31,6 +31,11 @@ export class Rendering
             this.render()
         }, 998)
 
+        this.game.ticker.events.on('build', () =>
+        {
+            this.render()
+        }, 998)
+
         this.game.viewport.events.on('change', () =>
         {
             this.resize()
@@ -133,6 +138,7 @@ export class Rendering
         this.postProcessing = new THREE.RenderPipeline(this.renderer)
 
         const scenePass = pass(this.game.scene, this.game.view.camera)
+        this.scenePass = scenePass
         const scenePassColor = scenePass.getTextureNode('output')
 
         this.bloomPass = bloom(scenePassColor)
@@ -225,8 +231,50 @@ export class Rendering
         this.renderer.setSize(this.game.viewport.width, this.game.viewport.height)
     }
 
+    /**
+     * Gets the shaders of the whole world ready, also of what is hidden or behind the camera, while the
+     * start screen keeps moving. Without this the first look at anything new would stop the game.
+     */
+    async warmUp(onProgress)
+    {
+        const { scene, view } = this.game
+        const changed = []
+
+        scene.traverse((child) =>
+        {
+            if(child.userData.preventPreRender)
+                return
+
+            changed.push([ child, child.visible, child.frustumCulled ])
+            child.visible = true
+            child.frustumCulled = false
+        })
+
+        // Lists everything at once, then works through it with a frame every few milliseconds
+        const mask = view.camera.layers.mask
+        view.camera.layers.enableAll()
+        this.renderer.setRenderTarget(this.scenePass.renderTarget)
+        const promise = this.renderer.compileAsync(scene, view.camera, null, ({ loaded, total }) => onProgress(loaded / total))
+        view.camera.layers.mask = mask
+
+        for(const [ child, visible, frustumCulled ] of changed)
+        {
+            child.visible = visible
+            child.frustumCulled = frustumCulled
+        }
+
+        this.isWarmingUp = true
+        await promise
+        this.isWarmingUp = false
+        this.renderer.setRenderTarget(null)
+    }
+
     async render()
     {
+        // The frames in between go on the screen
+        if(this.isWarmingUp)
+            this.renderer.setRenderTarget(null)
+
         // this.renderer.render(this.game.scene, this.game.view.camera)
         this.postProcessing.render()
         this.pace.follow()

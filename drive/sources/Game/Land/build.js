@@ -41,8 +41,8 @@ export function heightsForPhysics(heights)
     return turned
 }
 
-/** Calls back for every node of a grid closer than `range` to a segment of the curve */
-function eachNear(samples, closed, range, count, step, callback)
+/** Calls back for every node of a grid closer than `range` to a segment of the curve, if wanted only between two rows */
+function eachNear(samples, closed, range, count, step, callback, from = 0, to = count)
 {
     const out = { squared: 0, ratio: 0 }
     const rangeSquared = range * range
@@ -54,8 +54,8 @@ function eachNear(samples, closed, range, count, step, callback)
         const b = samples[(i + 1) % samples.length]
         const minX = Math.max(0, Math.ceil((Math.min(a[0], b[0]) - range + HALF) / step))
         const maxX = Math.min(count - 1, Math.floor((Math.max(a[0], b[0]) + range + HALF) / step))
-        const minZ = Math.max(0, Math.ceil((Math.min(a[1], b[1]) - range + HALF) / step))
-        const maxZ = Math.min(count - 1, Math.floor((Math.max(a[1], b[1]) + range + HALF) / step))
+        const minZ = Math.max(from, Math.ceil((Math.min(a[1], b[1]) - range + HALF) / step))
+        const maxZ = Math.min(to - 1, Math.floor((Math.max(a[1], b[1]) + range + HALF) / step))
 
         for(let iZ = minZ; iZ <= maxZ; iZ++)
         {
@@ -163,15 +163,15 @@ function naturalHeight(x, z, land)
 
     // Gentle bumps everywhere, calm in the towns
     const calm = Math.min(
-        smoothstep(MEDINA.radius, MEDINA.radius + 14, Math.hypot(x - MEDINA.x, z - MEDINA.z)),
-        smoothstep(34, 48, Math.hypot(x - 18, z - 14))
+        smoothstep(MEDINA.radius, MEDINA.radius + 14, span(x - MEDINA.x, z - MEDINA.z)),
+        smoothstep(34, 48, span(x - 18, z - 14))
     )
     let height = Math.max(0, fbm(x * 0.045, z * 0.045, 3) - 0.38) * 2.2 * calm
 
     // Dunes: long waves, steep on the side away from the wind
     for(const dune of DUNES)
     {
-        const amount = smoothstep(dune.radius, dune.radius * 0.35, Math.hypot(x - dune.x, z - dune.z))
+        const amount = smoothstep(dune.radius, dune.radius * 0.35, span(x - dune.x, z - dune.z))
         if(amount > 0)
         {
             const phase = (x * 0.82 + z * 0.4) * 0.3 + fbm(x * 0.035 + 7, z * 0.035, 2) * 9
@@ -184,7 +184,7 @@ function naturalHeight(x, z, land)
     for(const mountain of [ MOUNTAIN, SECOND_MOUNTAIN ])
     {
         const wobble = 0.82 + 0.36 * fbm(x * 0.06 + 40, z * 0.06, 3)
-        const ratio = Math.hypot(x - mountain.x, z - mountain.z) / (mountain.radius * wobble)
+        const ratio = span(x - mountain.x, z - mountain.z) / (mountain.radius * wobble)
         if(ratio < 1)
         {
             const foot = Math.pow(1 - ratio, 1.15)
@@ -194,6 +194,9 @@ function naturalHeight(x, z, land)
 
     return height * inland
 }
+
+/** Many times faster than Math.hypot, which looks after numbers we never have */
+const span = (x, z) => Math.sqrt(x * x + z * z)
 
 const surroundings = (field, x, z) =>
 {
@@ -262,7 +265,7 @@ function carveRoads(heights, natural)
             for(let iX = 0; iX < FINE_COUNT; iX++)
             {
                 const x = iX * FINE_STEP - HALF
-                const outside = Math.hypot(x - pad.x, z - pad.z) - pad.radius
+                const outside = span(x - pad.x, z - pad.z) - pad.radius
                 if(outside > reach)
                     continue
 
@@ -311,7 +314,7 @@ function carveWater(heights, shores)
         for(let iX = 0; iX < FINE_COUNT; iX++)
         {
             const x = iX * FINE_STEP - HALF
-            const outside = Math.hypot(x - poolX, z - poolZ) - poolRadius
+            const outside = span(x - poolX, z - poolZ) - poolRadius
             if(outside > 5)
                 continue
 
@@ -321,7 +324,7 @@ function carveWater(heights, shores)
 
             // Gap in the rim where the water leaves
             const [ lipX, lipZ ] = FALL.lip
-            const reach = Math.hypot(lipX - poolX, lipZ - poolZ)
+            const reach = span(lipX - poolX, lipZ - poolZ)
             const [ dirX, dirZ ] = [ (lipX - poolX) / reach, (lipZ - poolZ) / reach ]
             const along = (x - poolX) * dirX + (z - poolZ) * dirZ
             const aside = Math.abs((z - poolZ) * dirX - (x - poolX) * dirZ)
@@ -422,20 +425,23 @@ function buildRelief(fine)
  * Two pictures of what is on the ground, stretched over the whole land:
  * surface: paved, grass, water depth, old town
  * ways: meters to the middle (negative on the left), meters to the edge (positive on the road), dashes (-1 to 1), kind of road
+ * Only the rows between `from` and `to`, so that several workers can share the work
  */
-function buildMaps(fine, shores)
+export function buildMaps({ fine, shores }, from = 0, to = MAP_RESOLUTION)
 {
     const count = MAP_RESOLUTION
     const step = SIZE / count
-    const surface = new Uint8Array(count * count * 4)
-    const ways = new Uint16Array(count * count * 4)
-    const middle = new Float32Array(count * count).fill(ROAD_RANGE)
-    const edge = new Float32Array(count * count).fill(- ROAD_RANGE)
-    const second = new Float32Array(count * count).fill(- ROAD_RANGE)
-    const owner = new Uint8Array(count * count).fill(255)
-    const dash = new Float32Array(count * count).fill(-1)
-    const kind = new Float32Array(count * count)
-    const sidewalk = new Float32Array(count * count).fill(- ROAD_RANGE)
+    const first = from * count
+    const size = (to - from) * count
+    const surface = new Uint8Array(size * 4)
+    const ways = new Uint16Array(size * 4)
+    const middle = new Float32Array(size).fill(ROAD_RANGE)
+    const edge = new Float32Array(size).fill(- ROAD_RANGE)
+    const second = new Float32Array(size).fill(- ROAD_RANGE)
+    const owner = new Uint8Array(size).fill(255)
+    const dash = new Float32Array(size).fill(-1)
+    const kind = new Float32Array(size)
+    const sidewalk = new Float32Array(size).fill(- ROAD_RANGE)
 
     roads.forEach((road, roadIndex) =>
     {
@@ -444,8 +450,9 @@ function buildMaps(fine, shores)
         const dashLength = road.total / Math.round(road.total / wanted)
         const hasSidewalk = [ 'boulevard', 'palmGate', 'crescent' ].includes(road.name)
 
-        eachNear(road.samples, road.closed, road.half + ROAD_RANGE, count, step, (index, distance, i, ratio) =>
+        eachNear(road.samples, road.closed, road.half + ROAD_RANGE, count, step, (node, distance, i, ratio) =>
         {
+            const index = node - first
             const inside = road.half - distance
             const next = i === road.samples.length - 1 ? road.total : road.lengths[i + 1]
 
@@ -462,8 +469,8 @@ function buildMaps(fine, shores)
                 // Signed, so the middle line stays sharp between two pixels
                 const a = road.samples[i]
                 const b = road.samples[(i + 1) % road.samples.length]
-                const x = (index % count) * step - HALF - a[0]
-                const z = Math.floor(index / count) * step - HALF - a[1]
+                const x = (node % count) * step - HALF - a[0]
+                const z = Math.floor(node / count) * step - HALF - a[1]
                 middle[index] = (b[0] - a[0]) * z - (b[1] - a[1]) * x < 0 ? - distance : distance
                 kind[index] = KINDS[road.kind]
                 dash[index] = Math.cos(mix(road.lengths[i], next, ratio) / dashLength * Math.PI * 2)
@@ -472,17 +479,17 @@ function buildMaps(fine, shores)
             {
                 second[index] = inside
             }
-        })
+        }, from, to)
     })
 
     const pads = Object.values(PADS).filter(pad => pad.paved)
     const byte = (value) => clamp(Math.round(value * 255), 0, 255)
 
-    for(let iZ = 0; iZ < count; iZ++)
+    for(let iZ = from; iZ < to; iZ++)
     {
         for(let iX = 0; iX < count; iX++)
         {
-            const index = iZ * count + iX
+            const index = iZ * count + iX - first
             const x = iX * step - HALF
             const z = iZ * step - HALF
 
@@ -508,11 +515,11 @@ function buildMaps(fine, shores)
             const wet = Math.min(river, lake)
 
             // Paved
-            const townDistance = Math.hypot(x - MEDINA.x, z - MEDINA.z) - MEDINA.radius + (fbm(x * 0.12, z * 0.12, 2) - 0.5) * 9
+            const townDistance = span(x - MEDINA.x, z - MEDINA.z) - MEDINA.radius + (fbm(x * 0.12, z * 0.12, 2) - 0.5) * 9
             const town = smoothstep(1.5, -1.5, townDistance)
             let paved = Math.max(town, smoothstep(-0.15, 0.15, sidewalk[index]))
             for(const pad of pads)
-                paved = Math.max(paved, smoothstep(0.2, -0.2, Math.hypot(x - pad.x, z - pad.z) - pad.radius))
+                paved = Math.max(paved, smoothstep(0.2, -0.2, span(x - pad.x, z - pad.z) - pad.radius))
             paved = Math.max(paved, smoothstep(1.9, 1.6, Math.abs(lake - 1.2) + 0.4)) // Quay around the lake
             paved *= smoothstep(-0.28, -0.1, height)
 
@@ -586,7 +593,7 @@ function buildFlow(shores)
         nearest[index] = distance
         const a = coast.river[i]
         const b = coast.river[i + 1]
-        const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+        const length = span(b[0] - a[0], b[1] - a[1]) || 1
         const half = mix(a[2], b[2], ratio)
         const part = (i + ratio) / coast.river.length
         const strength = smoothstep(half + 1.5, half * 0.3, distance) * smoothstep(1, 0.86, part) * mix(1, 0.55, part)
@@ -598,12 +605,25 @@ function buildFlow(shores)
     return flow
 }
 
-export function buildLand()
+/** What everything else starts from: where the water is and how high the ground */
+export function buildBase()
 {
     const shores = buildShores()
-    const fine = buildHeights(shores)
 
-    return { ...buildRelief(fine), ...buildMaps(fine, shores), flow: buildFlow(shores), bridges: findBridges() }
+    return { shores, fine: buildHeights(shores) }
+}
+
+/** The ground without its pictures */
+export function buildGround({ shores, fine })
+{
+    return { ...buildRelief(fine), flow: buildFlow(shores), bridges: findBridges() }
+}
+
+export function buildLand()
+{
+    const base = buildBase()
+
+    return { ...buildGround(base), ...buildMaps(base) }
 }
 
 /** The triangle of the ground under a place: height of its corner, slopes towards x and z, place in the cell */

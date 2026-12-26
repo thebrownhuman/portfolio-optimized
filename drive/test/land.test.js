@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as rapier from '../node_modules/@dimforge/rapier3d/rapier_wasm3d_bg.js'
-import { buildLand, heightAt, heightsForPhysics, HEIGHT_CELLS, MAP_RESOLUTION, toHalf } from '../sources/Game/Land/build.js'
+import { buildBase, buildLand, buildMaps, heightAt, heightsForPhysics, HEIGHT_CELLS, MAP_RESOLUTION, toHalf } from '../sources/Game/Land/build.js'
 import { along, HALF, PADS, PALM, roads, SIZE, WATER_LEVEL } from '../sources/Game/Land/layout.js'
 import { closest, isInside, measure, sampleCurve, smoothstep } from '../sources/Game/Land/curves.js'
 
@@ -150,6 +150,23 @@ describe('land', () =>
                 const height = heightAt(land.heights, pad.x + Math.cos(angle) * pad.radius * 0.6, pad.z + Math.sin(angle) * pad.radius * 0.6)
                 expect([ name, Math.abs(height - (pad.height ?? 0)) < 0.6 ]).toEqual([ name, true ])
             }
+        }
+    })
+})
+
+describe('pictures of the ground', () =>
+{
+    it('are the same when several workers share them', () =>
+    {
+        const base = buildBase()
+        const middle = MAP_RESOLUTION / 2
+        const [ top, bottom ] = [ buildMaps(base, 0, middle), buildMaps(base, middle, MAP_RESOLUTION) ]
+        const start = middle * MAP_RESOLUTION * 4
+
+        for(const name of [ 'surface', 'ways' ])
+        {
+            expect(Buffer.compare(Buffer.from(top[name].buffer), Buffer.from(land[name].slice(0, start).buffer)), name).toBe(0)
+            expect(Buffer.compare(Buffer.from(bottom[name].buffer), Buffer.from(land[name].slice(start).buffer)), name).toBe(0)
         }
     })
 })

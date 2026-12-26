@@ -1,4 +1,4 @@
-import { abs, cross, dFdx, dFdy, dot, Fn, fract, max, mix, normalize, positionView, positionWorld, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, step, texture, time, uniform, vec2, vec3 } from 'three/tsl'
+import { abs, cross, dFdx, dFdy, dot, Fn, fract, luminance, max, mix, normalize, positionView, positionWorld, screenCoordinate, screenSize, screenUV, select, sign, sin, smoothstep, step, texture, time, uniform, vec2, vec3 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { MOUNTAIN } from './layout.js'
@@ -49,6 +49,8 @@ export class Nature
         this.cover = uniform(0) // How much of the lowland is white, 0 to 1
         this.snowLine = uniform(6.2) // Above it the snow never melts
         this.skyLow = uniform(this.game.dayCycles.properties.skyLow.value)
+        this.opening = uniform(new THREE.Vector2(0.1, 0.24)) // What is in the way disappears up to here and from here on it doesn't, in heights of the screen
+        this.overcast = uniform(0) // How grey the sky is, 0 to 1
         this.carOnScreen = uniform(new THREE.Vector4(0.5, 0.5, 20, 0)) // Place on the screen, distance to the camera, height
         this.skyHigh = uniform(this.game.dayCycles.properties.skyHigh.value)
 
@@ -78,7 +80,7 @@ export class Nature
         this.openNode = Fn(() =>
         {
             const toCar = screenUV.sub(this.carOnScreen.xy).mul(vec2(screenSize.x.div(screenSize.y), 1)).length()
-            const hides = toCar.smoothstep(0.1, 0.24).oneMinus()
+            const hides = toCar.smoothstep(this.opening.x, this.opening.y).oneMinus()
                 .mul(step(positionView.z.negate().add(1.6), this.carOnScreen.z))
                 .mul(step(this.carOnScreen.w.add(0.35), positionWorld.y))
             const dither = fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189))
@@ -86,7 +88,8 @@ export class Nature
             return step(hides.mul(0.96), dither)
         })
 
-        this.skyNode = Fn(([ direction ]) => mix(this.skyLow, this.skyHigh, direction.y.smoothstep(0, 0.6)))
+        this.greyNode = Fn(([ sky ]) => mix(sky, vec3(0.9, 0.96, 1.06).mul(luminance(sky).mul(0.72)), this.overcast.mul(0.8)))
+        this.skyNode = Fn(([ direction ]) => this.greyNode(mix(this.skyLow, this.skyHigh, direction.y.smoothstep(0, 0.6))))
 
         /** How much snow lies at a place, 0 to 1. It comes and goes in patches, and stays on the mountain */
         this.snowNode = Fn(([ position, height ]) =>
@@ -156,6 +159,12 @@ export class Nature
         // Same signal as the snow that piles up on the ground: -1 is none, 0.5 is thick
         const elevation = this.game.world?.snow?.elevation.value ?? - 1
         this.cover.value = Math.max(0, Math.min(1, elevation + 0.6))
+
+        this.overcast.value = this.game.atmosphere.overcast
+
+        // On the road the camera is among the trees, and the car large
+        const { weight } = this.game.view.drive
+        this.opening.value.set(0.1 + weight * 0.45, 0.24 + weight * 0.66)
 
         const car = this.game.physicalVehicle?.position
         if(car)

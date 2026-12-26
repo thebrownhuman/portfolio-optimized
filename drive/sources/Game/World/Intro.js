@@ -7,6 +7,17 @@ import { Chart } from './Chart.js'
 /** How long the camera takes from the sky to the car */
 export const FLIGHT = 4.2
 
+/** Only what is on it shows while the world is being built */
+export const INTRO_LAYER = 1
+
+/** What there is to wait for, in this order, and about how much of the time each takes */
+const PARTS = {
+    files: { share: 0.3, text: 'Packing the cars' },
+    land: { share: 0.25, text: 'Shaping the island' },
+    world: { share: 0.1, text: 'Building the town' },
+    light: { share: 0.35, text: 'Turning on the lights' },
+}
+
 /**
  * The way in: the map draws itself while things load, the real world opens around the car like through
  * a round window, and on "Drive" it spreads over the map while the camera comes down in one long turn.
@@ -17,9 +28,15 @@ export class Intro
     {
         this.game = Game.getInstance()
 
-        this.loaded = 0
+        this.loaded = { files: 0, land: 0, world: 0, light: 0 }
         this.isReady = false
         this.chart = new Chart()
+        this.chart.group.traverse(child => child.layers.enable(INTRO_LAYER))
+
+        // The sun, too: shaders are made for the lights there are
+        const { light } = this.game.lighting
+        light.layers.enable(INTRO_LAYER)
+        light.shadow.camera.layers.enable(INTRO_LAYER)
 
         this.setLabel()
         this.setCamera()
@@ -27,6 +44,7 @@ export class Intro
         // Before the view (7)
         this.update = this.update.bind(this)
         this.game.ticker.events.on('tick', this.update, 6)
+        this.game.ticker.events.on('build', this.update, 6)
     }
 
     setLabel()
@@ -36,6 +54,8 @@ export class Intro
         this.label = {
             element,
             bar: element.querySelector('.js-intro-bar'),
+            text: element.querySelector('.js-intro-text'),
+            percentage: element.querySelector('.js-intro-percentage'),
             start: element.querySelector('.js-intro-start'),
             sound: element.querySelector('.js-intro-sound'),
         }
@@ -65,10 +85,22 @@ export class Intro
         rendering.cheapDOFPass.strength.value = 0
     }
 
-    /** Share of the files that are here */
-    updateProgress(progress)
+    /** How much of one of the parts is done, 0 to 1 */
+    updateProgress(part, progress)
     {
-        this.loaded = progress
+        this.loaded[part] = progress
+    }
+
+    /** Something is missing without which there is no game. Works before there is an intro, too */
+    static fail(domElement)
+    {
+        const element = domElement.querySelector('.js-intro')
+        if(!element)
+            return
+
+        element.classList.add('is-failed')
+        element.querySelector('.js-intro-text').textContent = 'Something did not load. Are you online?'
+        element.querySelector('.js-intro-retry').addEventListener('click', () => location.reload())
     }
 
     /** Everything stands: finish the drawing, then open the window */
@@ -84,10 +116,9 @@ export class Intro
     /** Enter, a click anywhere, or a button of a gamepad */
     waitForStart(callback)
     {
-        const { element, start, bar } = this.label
+        const { element, start } = this.label
 
         element.classList.add('is-ready')
-        bar.setAttribute('aria-valuenow', 100)
         start.disabled = false
         start.focus({ preventScroll: true })
 
@@ -138,6 +169,7 @@ export class Intro
         world.waterSurface.showAll(false)
 
         this.game.quality.start()
+        view.drive.start()
     }
 
     update()
@@ -146,8 +178,13 @@ export class Intro
 
         // Pen: not faster than the eye, and the last lines come when everything stands
         const { drawn } = this.chart
-        const wanted = this.isReady ? 1 : this.loaded * 0.85
-        drawn.value = Math.min(drawn.value + clamp((wanted - drawn.value) * 3, 0.02, 0.5) * ticker.delta, wanted)
+        this.loaded.land = this.game.land.progress
+
+        const names = Object.keys(PARTS)
+        const loaded = names.reduce((sum, name) => sum + this.loaded[name] * PARTS[name].share, 0)
+        const wanted = this.isReady ? 1 : loaded * 0.97
+        const slowest = this.isReady ? 0.3 : 0.02
+        drawn.value = Math.min(drawn.value + clamp((wanted - drawn.value) * 3, slowest, 0.7) * ticker.delta, wanted)
 
         if(this.isReady && drawn.value >= 1 && this.onDrawn)
         {
@@ -161,6 +198,8 @@ export class Intro
             this.percentage = percentage
             this.label.bar.style.setProperty('--progress', drawn.value)
             this.label.bar.setAttribute('aria-valuenow', percentage)
+            this.label.percentage.textContent = `${percentage}%`
+            this.label.text.textContent = PARTS[names.find(name => this.loaded[name] < 1) ?? names.at(-1)].text
         }
 
         if(!view.cinematic.active)
@@ -194,6 +233,7 @@ export class Intro
     destroy()
     {
         this.game.ticker.events.off('tick', this.update)
+        this.game.ticker.events.off('build', this.update)
         this.game.audio.events.off('muteChange', this.label.onMute)
         this.label.sound.removeEventListener('click', this.label.onSound)
         this.label.element.remove()

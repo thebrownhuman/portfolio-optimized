@@ -12,6 +12,7 @@ import { VisualVehicle } from './VisualVehicle.js'
 import { VisualTornado } from './VisualTornado.js'
 import { Plants } from './Plants.js'
 import { Town } from './Town.js'
+import { Herds } from './Herds.js'
 import { Mirror } from './Mirror.js'
 import { SunRays } from './SunRays.js'
 import { Waterfall } from './Waterfall.js'
@@ -29,42 +30,51 @@ export class World
     {
         this.game = Game.getInstance()
 
-        this.step(0)
+        this.intro = new Intro()
     }
 
-    step(step)
+    /** Everything but the start screen, which keeps moving meanwhile. `onProgress` gets the share that stands */
+    async build(onProgress)
     {
-        if(step === 0)
-        {
-            this.intro = new Intro()
+        const { cars, ticker } = this.game
+
+        const parts = {
+            visualVehicle: () => new VisualVehicle(cars.getModel(cars.current), cars.current),
+            floor: () => new Floor(),
+            mirror: () => new Mirror(),
+            herds: () => new Herds(),
+            waterSurface: () => new WaterSurface(),
+            town: () => new Town(),
+            grass: () => new Grass(),
+            plants: () => new Plants(),
+            waterfall: () => new Waterfall(),
+            sunRays: () => new SunRays(),
+            windLines: () => new WindLines(),
+            confetti: () => new Confetti(),
+            bricks: () => new Bricks(),
+            explosiveCrates: () => new ExplosiveCrates(),
+            leaves: () => new Leaves(),
+            rain: () => new RainLines(),
+            lightnings: () => new Lightnings(),
+            fireballs: () => new Fireballs(),
+            snow: () => new Snow(),
+            visualTornado: () => new VisualTornado(),
+            places: () => new Places(),
+            areas: () => new Areas(),
         }
-        else if(step === 1)
+        const names = Object.keys(parts)
+
+        for(const [ index, name ] of names.entries())
         {
-            this.visualVehicle = new VisualVehicle(this.game.cars.getModel(this.game.cars.current), this.game.cars.current)
-            this.floor = new Floor()
-            this.mirror = new Mirror()
-            this.waterSurface = new WaterSurface()
-            this.town = new Town()
-            this.grass = new Grass()
-            this.plants = new Plants()
-            this.waterfall = new Waterfall()
-            this.sunRays = new SunRays()
-            this.windLines = new WindLines()
-            this.confetti = new Confetti()
-            this.bricks = new Bricks()
-            this.explosiveCrates = new ExplosiveCrates()
-            this.leaves = new Leaves()
-            this.rain = new RainLines()
-            this.lightnings = new Lightnings()
-            this.fireballs = new Fireballs()
-            this.snow = new Snow()
-            this.visualTornado = new VisualTornado()
-            this.places = new Places()
-            this.areas = new Areas()
+            this[name] = parts[name]()
+            onProgress((index + 1) / names.length)
+            await ticker.breathe()
         }
-        else if(step === 2)
-        {
-            this.whispers = new Whispers()
-        }
+    }
+
+    /** What only makes sense once somebody drives */
+    start()
+    {
+        this.whispers = new Whispers()
     }
 }

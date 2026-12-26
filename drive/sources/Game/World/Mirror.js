@@ -98,7 +98,7 @@ export class Mirror
         }
     }
 
-    /** Palms and pines: the same instances once more */
+    /** Palms and pines once more: all of them, as the camera under the surface sees others */
     addPlants(instanced, color)
     {
         const { lighting } = this.game
@@ -114,7 +114,7 @@ export class Mirror
         })()
 
         const mesh = new THREE.InstancedMesh(instanced.geometry, material, instanced.count)
-        mesh.instanceMatrix = instanced.instanceMatrix
+        mesh.instanceMatrix.copy(instanced.instanceMatrix)
         mesh.frustumCulled = false
         this.scene.add(mesh)
     }

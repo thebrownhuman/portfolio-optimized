@@ -40,6 +40,7 @@ export const cars = [
         kind: 'Off-roader',
         text: 'The one you came with. Goes anywhere, forgives everything.',
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
+        eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
         colliders: [
             { size: [ 1.3, 0.4, 0.85 ], y: - 0.1 },
             { size: [ 0.5, 0.15, 0.65 ], y: 0.4 },
@@ -72,6 +73,7 @@ export const cars = [
         nitro: { push: 19, topSpeed: 82, capacity: 1 },
         inertia: 1.8,
         grip: { ...base.grip, frictionSlip: 1.15, suspensionCompression: 6.5 },
+        eye: [ 0.6, 0.45 ],
         colliders: [
             { size: [ 1.72, 0.27, 0.85 ], y: - 0.43 },
             { size: [ 0.8, 0.2, 0.6 ], x: - 0.1, y: 0 },
@@ -106,6 +108,7 @@ export const cars = [
         nitro: { push: 16, topSpeed: 68, capacity: 1.15 },
         inertia: 1.9,
         grip: { ...base.grip, frictionSlip: 1.1, maxSuspensionForce: 200, suspensionCompression: 5 },
+        eye: [ 0.5, 0.72 ],
         colliders: [
             { size: [ 1.72, 0.36, 0.88 ], y: - 0.32 },
             { size: [ 0.9, 0.2, 0.62 ], x: - 0.4, y: 0.2 },
@@ -139,6 +142,7 @@ export const cars = [
         engine: { force: 330, boost: 2, topSpeed: 5, topSpeedBoost: 36, brake: 35 },
         nitro: { push: 15, topSpeed: 52, capacity: 1.3 },
         grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 2.7, suspensionRelaxation: 2 },
+        eye: [ 0.6, 1.25 ],
         colliders: [
             { size: [ 1.65, 0.3, 0.85 ], y: 0.12 },
             { size: [ 0.7, 0.28, 0.66 ], y: 0.7 },
@@ -173,6 +177,7 @@ export const cars = [
         nitro: { push: 18, topSpeed: 76, capacity: 0.9 },
         inertia: 2,
         grip: { ...base.grip, frictionSlip: 1.4, sideFrictionStiffness: 3.4, suspensionCompression: 6 },
+        eye: [ 0.75, 0.35 ],
         colliders: [
             { size: [ 1.6, 0.22, 0.6 ], y: - 0.48 },
             { size: [ 0.3, 0.2, 0.22 ], x: - 0.3, y: - 0.04 },

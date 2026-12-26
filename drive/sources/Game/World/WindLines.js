@@ -39,7 +39,7 @@ class WindLine
             const baseThickness = ratio.sub(0.5).abs().mul(2).oneMinus().smoothstep(0, 1)
             const remapedProgress = this.progress.mul(3).sub(1)
             const progressThickness = ratio.sub(remapedProgress).abs().oneMinus().smoothstep(0, 1)
-            const finalThickness = mul(this.thickness, baseThickness, progressThickness)
+            const finalThickness = mul(this.thickness, baseThickness, progressThickness, this.game.view.drive.slimNode(worldPosition.xyz))
 
             const sideStep = floor(vertexIndex.toFloat().mul(3).sub(2).div(3).mod(2)).sub(0.5)
             const sideOffset = tangent.mul(sideStep.mul(finalThickness))

@@ -103,6 +103,8 @@ export class Grass
         this.bladeHeight = uniform(0.6 * (1 + this.surfaceOverflow * 0.5))
         this.bladeHeightRandomness = uniform(0.6)
         this.sizeUniform = uniform(this.size)
+        this.spread = uniform(1) // Further apart, for the road ahead
+        this.fade = uniform(0) // Shorter towards the edge, which can be seen there
 
         const bladeShape = uniformArray([
 
@@ -151,12 +153,14 @@ export class Grass
         this.material.positionNode = Fn(() =>
         {
             // Blade position
-            const position = attribute('position')
+            const position = attribute('position').mul(this.spread)
 
             const loopPosition = position.sub(this.center)
-            const halfSize = this.sizeUniform.mul(0.5)
-            loopPosition.x.assign(mod(loopPosition.x.add(halfSize), this.sizeUniform).sub(halfSize))
-            loopPosition.y.assign(mod(loopPosition.y.add(halfSize), this.sizeUniform).sub(halfSize))
+            const size = this.sizeUniform.mul(this.spread)
+            const halfSize = size.mul(0.5)
+            loopPosition.x.assign(mod(loopPosition.x.add(halfSize), size).sub(halfSize))
+            loopPosition.y.assign(mod(loopPosition.y.add(halfSize), size).sub(halfSize))
+            const edge = max(loopPosition.x.abs(), loopPosition.y.abs()).div(halfSize).smoothstep(0.7, 1).mul(this.fade).oneMinus()
 
             const position3 = vec3(loopPosition.x, 0, loopPosition.y).add(vec3(this.center.x, 0, this.center.y)).toVar()
             const worldPosition = modelWorldMatrix.mul(position3)
@@ -169,6 +173,7 @@ export class Grass
                 .mul(this.bladeHeightRandomness.mul(attribute('heightRandomness')).add(this.bladeHeightRandomness.oneMinus()))
                 .mul(heightVariation)
                 .mul(terrainDataGrass)
+                .mul(edge)
 
             // Shape
             const shape = vec3(
@@ -219,6 +224,10 @@ export class Grass
 
     update()
     {
-        this.center.value.set(this.game.view.optimalArea.position.x, this.game.view.optimalArea.position.z)
+        const { drive, optimalArea } = this.game.view
+
+        this.center.value.set(optimalArea.position.x, optimalArea.position.z)
+        this.spread.value = drive.weight > 0.5 ? 1.5 : 1
+        this.fade.value = drive.weight
     }
 }

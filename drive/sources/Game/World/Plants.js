@@ -74,6 +74,7 @@ export class Plants
         mesh.frustumCulled = false
         this.game.scene.add(mesh)
         this.game.world.mirror.addPlants(mesh, mix(color(dark), color(bright), 0.5))
+        this.game.world.herds.add(mesh)
 
         return mesh
     }

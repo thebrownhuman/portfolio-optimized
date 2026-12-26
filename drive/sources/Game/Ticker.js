@@ -18,6 +18,10 @@ export class Ticker
         this.waits = []
         this.lastDeltas = []
 
+        // While the world is being built only the start screen moves
+        this.isBuilding = false
+        this.lastBreath = performance.now()
+
         this.elapsedUniform = uniform(this.elapsed)
         this.deltaUniform = uniform(this.delta)
         this.elapsedScaledUniform = uniform(this.elapsedScaled)
@@ -49,6 +53,12 @@ export class Ticker
         this.elapsedScaledUniform.value = this.elapsedScaled
         this.deltaScaledUniform.value = this.deltaScaled
 
+        if(this.isBuilding)
+        {
+            this.events.trigger('build')
+            return
+        }
+
         for(let i = 0; i < this.waits.length; i++)
         {
             const wait = this.waits[i]
@@ -63,6 +73,26 @@ export class Ticker
         }
         
         this.events.trigger('tick')
+    }
+
+    /** For long work in small parts: lets the page draw a frame when the last one is a while ago */
+    async breathe(budget = 12)
+    {
+        if(performance.now() - this.lastBreath < budget)
+            return
+
+        // Hidden pages get no frames, but go on loading
+        await new Promise((resolve) =>
+        {
+            const timeout = setTimeout(resolve, 100)
+            requestAnimationFrame(() =>
+            {
+                clearTimeout(timeout)
+                setTimeout(resolve)
+            })
+        })
+
+        this.lastBreath = performance.now()
     }
 
     wait(frames, callback)
