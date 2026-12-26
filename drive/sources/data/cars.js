@@ -21,6 +21,10 @@ const base = {
     engine: { force: 300, boost: 2, topSpeed: 5, topSpeedBoost: 40, brake: 35 },
     nitro: { push: 13, topSpeed: 58, capacity: 1 },
 
+    // Against being turned around. Too little for its length and grip, and the side friction of the tyres swings
+    // the car around by more than it was off, again and again. See test/physics.test.js
+    inertia: 1.4,
+
     // A stiff compression makes the light bodies shake while they stand still
     grip: { frictionSlip: 0.9, sideFrictionStiffness: 3, maxSuspensionForce: 150, suspensionCompression: 10, suspensionRelaxation: 2.7 },
     sound: { low: 0.6, high: 1.1, volume: 1 },
@@ -66,6 +70,7 @@ export const cars = [
         turn: 38,
         engine: { force: 420, boost: 2, topSpeed: 9, topSpeedBoost: 58, brake: 45 },
         nitro: { push: 19, topSpeed: 82, capacity: 1 },
+        inertia: 1.8,
         grip: { ...base.grip, frictionSlip: 1.15, suspensionCompression: 6.5 },
         colliders: [
             { size: [ 1.72, 0.27, 0.85 ], y: - 0.43 },
@@ -99,6 +104,7 @@ export const cars = [
         turn: 34,
         engine: { force: 380, boost: 2, topSpeed: 7, topSpeedBoost: 48, brake: 42 },
         nitro: { push: 16, topSpeed: 68, capacity: 1.15 },
+        inertia: 1.9,
         grip: { ...base.grip, frictionSlip: 1.1, maxSuspensionForce: 200, suspensionCompression: 5 },
         colliders: [
             { size: [ 1.72, 0.36, 0.88 ], y: - 0.32 },
@@ -132,7 +138,7 @@ export const cars = [
         turn: 24,
         engine: { force: 330, boost: 2, topSpeed: 5, topSpeedBoost: 36, brake: 35 },
         nitro: { push: 15, topSpeed: 52, capacity: 1.3 },
-        grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 4, suspensionRelaxation: 2 },
+        grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 2.7, suspensionRelaxation: 2 },
         colliders: [
             { size: [ 1.65, 0.3, 0.85 ], y: 0.12 },
             { size: [ 0.7, 0.28, 0.66 ], y: 0.7 },
@@ -165,6 +171,7 @@ export const cars = [
         turn: 42,
         engine: { force: 460, boost: 2, topSpeed: 8, topSpeedBoost: 54, brake: 60 },
         nitro: { push: 18, topSpeed: 76, capacity: 0.9 },
+        inertia: 2,
         grip: { ...base.grip, frictionSlip: 1.4, sideFrictionStiffness: 3.4, suspensionCompression: 6 },
         colliders: [
             { size: [ 1.6, 0.22, 0.6 ], y: - 0.48 },

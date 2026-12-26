@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getStepsCount, getTurn, getWheelieGrip } from '../sources/Game/Physics/driving.js'
+import { getParkingBrake, getSlopeHold, getStepsCount, getTurn, getWheelieGrip } from '../sources/Game/Physics/driving.js'
 import { cars } from '../sources/data/cars.js'
 
 describe('getStepsCount', () =>
@@ -25,6 +25,33 @@ describe('getWheelieGrip', () =>
         expect(getWheelieGrip(0)).toBe(1)
         expect(getWheelieGrip(0.2)).toBeGreaterThan(0.3)
         expect(getWheelieGrip(0.5)).toBe(0)
+    })
+})
+
+describe('getSlopeHold', () =>
+{
+    it('carries the weight of the car on a road, up and down alike', () =>
+    {
+        expect(getSlopeHold(0)).toBe(0)
+        expect(getSlopeHold(0.3)).toBeCloseTo(0.3)
+        expect(getSlopeHold(- 0.3)).toBeCloseTo(- 0.3)
+    })
+
+    it('lets it slide down a cliff', () =>
+    {
+        expect(getSlopeHold(0.6)).toBeCloseTo(0)
+        expect(getSlopeHold(- 0.6)).toBeCloseTo(0)
+    })
+})
+
+describe('getParkingBrake', () =>
+{
+    it('only holds a car that nobody drives and that has nearly stopped', () =>
+    {
+        expect(getParkingBrake(0, 0)).toBe(1)
+        expect(getParkingBrake(0, 5)).toBe(0)
+        expect(getParkingBrake(1, 0)).toBe(0)
+        expect(getParkingBrake(- 1, 0)).toBe(0)
     })
 })
 

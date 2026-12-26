@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
 import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
-import { ENGINE_STEP, getTurn, getWheelieGrip } from './driving.js'
+import { ENGINE_STEP, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
 
@@ -703,8 +703,65 @@ export class PhysicsVehicle
             this.controller.setWheelFrictionSlip(i, friction)
         }
 
+        this.updateController(delta)
+        this.carryWeight(delta)
+    }
+
+    updateController(delta)
+    {
+        const { body } = this.chassis.physical
+        const { y } = body.angvel()
+
         // The cars are tuned with a controller that runs in real time, slower than the rest of the physics
         this.controller.updateVehicle(delta / this.game.ticker.scale)
+
+        // All four wheels turn the car back at once, which is more than it was off if the car turns easily
+        const angularVelocity = body.angvel()
+        angularVelocity.y = y + (angularVelocity.y - y) / this.car.inertia
+
+        // Parked on uneven ground, it would come around bit by bit
+        const isParked = this.wheels.inContactCount >= 3 && getParkingBrake(this.game.player.accelerating, this.xzSpeed) === 1
+        if(isParked && Math.abs(angularVelocity.y) < 0.05)
+            angularVelocity.y = 0
+
+        body.setAngvel(angularVelocity, true)
+    }
+
+    /**
+     * The tyres of the controller only hold what already moves, so a car would creep down any slope. And it
+     * pushes at the start of a step while gravity pulls all along it, so a parked car would go up and down
+     * with every frame that is a bit late. On the ground, gravity comes at once too, without what the tyres hold.
+     */
+    carryWeight(delta)
+    {
+        const { body } = this.chassis.physical
+        body.resetForces(false)
+
+        if(this.wheels.inContactCount < 3)
+            return
+
+        // The ground under the wheels, the body itself leans on its springs
+        const ground = new THREE.Vector3()
+        for(let i = 0; i < 4; i++)
+        {
+            if(this.wheels.items[i].inContact)
+                ground.add(this.controller.wheelContactNormal(i))
+        }
+        ground.normalize()
+
+        const front = this.forward.clone().projectOnPlane(ground).normalize()
+        const side = this.sideward.clone().projectOnPlane(ground).normalize()
+
+        const weight = - this.game.physics.world.gravity.y * this.chassis.mass
+        const grip = (1 - this.drift.strength) * (1 - this.wheels.iceRatio)
+        const brake = getParkingBrake(this.game.player.accelerating, this.xzSpeed)
+
+        const pull = new THREE.Vector3(0, - 1, 0)
+        pull.addScaledVector(side, getSlopeHold(side.y) * grip)
+        pull.addScaledVector(front, getSlopeHold(front.y) * grip * brake)
+
+        body.addForce({ x: 0, y: weight, z: 0 }, true)
+        body.applyImpulse(pull.multiplyScalar(weight * delta), true)
     }
 
     /** How far the nose is up from the ground under the back wheels, as a sine */

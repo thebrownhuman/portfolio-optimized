@@ -24,6 +24,21 @@ export function getWheelieGrip(lift)
     return remapClamp(lift, 0.08, 0.34, 1, 0)
 }
 
+/**
+ * How much of its own weight a car needs along one of its axes to stay on a slope. `lift` is the sine of
+ * the angle of that axis. Too steep and it slides.
+ */
+export function getSlopeHold(lift)
+{
+    return lift * remapClamp(Math.abs(lift), 0.4, 0.55, 1, 0)
+}
+
+/** From 0 to 1, how tight the wheels of a car are held that nobody drives */
+export function getParkingBrake(accelerating, speed)
+{
+    return accelerating === 0 ? remapClamp(speed, 0.6, 2, 1, 0) : 0
+}
+
 export const ASSIST = {
     speeds: [ 8, 26 ],  // The tyres do it alone below the first one
     tyres: 9,           // What they can pull sideways, about the gravity
