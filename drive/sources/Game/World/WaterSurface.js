@@ -68,7 +68,7 @@ export class WaterSurface
         this.mesh.position.y = this.game.water.surfaceElevation
         this.mesh.receiveShadow = true
         this.mesh.renderOrder = 1
-        this.game.scene.children.unshift(this.mesh)
+        this.game.scene.children.unshift(this.mesh, this.game.cars.group) // Drawn in this order
 
         const resize = () => this.mesh.scale.setScalar(this.isWhole || this.isWide ? 2000 : this.game.view.optimalArea.radius * 2 + 80)
 

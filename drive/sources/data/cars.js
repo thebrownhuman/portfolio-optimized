@@ -15,7 +15,7 @@ const base = {
     paint: null, // Top and bottom of the gradient, or null for the colours that come with the model
     build: null, // Loads the function that makes the body, or null for the model
     extras: null, // Loads the function that adds to the model
-    stacks: [], // Exhausts that smoke
+    smokes: false, // Old diesel: its exhausts can be seen
     wade: null, // Water the engine takes, in metres from the ground, or null for any
     offRoad: 0.9, // Grip on loose ground, compared to a road
     mass: 2.5,
@@ -46,7 +46,7 @@ export const cars = [
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
         eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
         extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
-        stacks: [ [ - 0.75, 1.68, 0.8 ], [ - 0.75, 1.68, - 0.8 ] ],
+        smokes: true,
         offRoad: 1,
         colliders: [
             { size: [ 1.3, 0.4, 0.85 ], y: - 0.1 },
@@ -170,7 +170,7 @@ export const cars = [
             stiffness: { low: 18, mid: 28, high: 38 },
         },
         drift: { ...DRIFT, turnRates: [ 0.14, 0.6, 1.15 ], slipAngles: [ 0.32, 0.55, 0.85 ], speeds: [ 15, 12, 9.5 ] },
-        exhausts: [ [ - 1.06, 1.4, 0.62 ], [ - 1.06, 1.4, - 0.62 ] ],
+        exhausts: [ [ - 1, 1.04, 0.62 ], [ - 1, 1.04, - 0.62 ] ],
         exhaustAngle: 1,
         trails: [ - 1.76, 0.28, 0.68 ],
         lamps: { at: [ 1.76, 0.13, 0.6 ], roof: [ - 0.62, 1.24, 0.3 ], color: '#ffe0a6', reach: 42 },

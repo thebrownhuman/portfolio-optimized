@@ -61,7 +61,7 @@ export class Garage
     {
         this.statues = new THREE.Group()
         this.statues.visible = false
-        this.game.scene.add(this.statues)
+        this.cars.group.add(this.statues)
 
         let loading = null
 

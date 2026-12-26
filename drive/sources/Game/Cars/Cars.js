@@ -5,6 +5,7 @@ import { cars, getCar, getWheelY } from '../../data/cars.js'
 import { CarPaints } from './CarPaints.js'
 import { CarKit } from './carKit.js'
 import { assembleCar, assembleExtras } from './assembleCar.js'
+import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
 
 // Loaded models have numbers after their names
 const findByName = (object, name) =>
@@ -32,6 +33,9 @@ export class Cars
         this.current = getCar(localStorage.getItem('car'))
         this.layers = new Map()
         this.models = new Map()
+
+        // Everything that has the body of a car. Water puts it into the scene, right after itself
+        this.group = new THREE.Group()
 
         // Only the body of the car in use has to be there at the start
         this.promise = this.load(this.current)
@@ -116,15 +120,18 @@ export class Cars
         const paint = this.paints.getMaterial(car)
         chassis.traverse((child) =>
         {
+            if(/^(bodyPainted|wheelPainted)/.test(child.name))
+                child.material = paint
+
             if(child.isMesh)
             {
                 child.receiveShadow = true
                 child.castShadow = true
                 child.userData.isClean = true
-            }
 
-            if(/^(bodyPainted|wheelPainted)/.test(child.name))
-                child.material = paint
+                // The shaders are the ones of the car on the road, so that it can change without a stop
+                child.material = getWadingMaterial(child.material)
+            }
 
             if(/^wheelCylinder/.test(child.name))
                 child.position.set(0, 0, 0)

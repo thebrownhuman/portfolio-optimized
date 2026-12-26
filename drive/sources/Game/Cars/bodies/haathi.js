@@ -65,23 +65,23 @@ export function buildHaathi(kit, { wheels })
 
     // Pipes over the bed
     for(const z of [ 0.62 ])
-        kit.add('detail', tube([ [ - 1.6, 0.46, z ], [ - 1.2, 0.78, z ], [ - 0.78, 1.06, z * 0.95 ], [ - 0.72, 1.1, z * 0.8 ] ], 0.045, { sides: 8 }), { ...frame, mirror: true })
-    kit.add('detail', tube([ [ - 0.74, 0.46, 0.68 ], [ - 0.74, 1.02, 0.63 ], [ - 0.74, 1.12, 0.48 ], [ - 0.74, 1.12, - 0.48 ], [ - 0.74, 1.02, - 0.63 ], [ - 0.74, 0.46, - 0.68 ] ], 0.05, { sides: 8, steps: 40 }), frame)
+        kit.add('detail', tube([ [ - 1.6, 0.46, z ], [ - 1.2, 0.7, z ], [ - 0.78, 0.92, z * 0.95 ], [ - 0.72, 0.96, z * 0.8 ] ], 0.045, { sides: 8 }), { ...frame, mirror: true })
+    kit.add('detail', tube([ [ - 0.74, 0.46, 0.68 ], [ - 0.74, 0.88, 0.63 ], [ - 0.74, 0.98, 0.48 ], [ - 0.74, 0.98, - 0.48 ], [ - 0.74, 0.88, - 0.63 ], [ - 0.74, 0.46, - 0.68 ] ], 0.05, { sides: 8, steps: 40 }), frame)
     for(const z of [ 0.14, 0.42 ])
     {
-        kit.add('detail', drum(0.095, 0.1, { sides: 18, end: 0.07 }), { ...black, at: [ - 0.72, 1.24, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
-        kit.add('headLights', drum(0.08, 0.02, { sides: 18 }), { color: '#ffd089', at: [ - 0.66, 1.24, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
+        kit.add('detail', drum(0.095, 0.1, { sides: 18, end: 0.07 }), { ...black, at: [ - 0.72, 1.1, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
+        kit.add('headLights', drum(0.08, 0.02, { sides: 18 }), { color: '#ffd089', at: [ - 0.66, 1.1, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
     }
 
-    // Two chimneys
-    kit.add('detail', rod([ - 0.86, 0.4, 0.62 ], [ - 0.92, 1.25, 0.62 ], 0.06, { sides: 14 }), { ...chrome, mirror: true })
-    kit.add('detail', rod([ - 0.92, 1.24, 0.62 ], [ - 1.04, 1.38, 0.62 ], 0.066, { sides: 14, end: 0.055 }), { ...black, mirror: true })
+    // Two exhausts, as high as the roof
+    kit.add('detail', rod([ - 0.86, 0.4, 0.62 ], [ - 0.9, 0.93, 0.62 ], 0.055, { sides: 14 }), { ...chrome, mirror: true })
+    kit.add('detail', rod([ - 0.9, 0.92, 0.62 ], [ - 0.98, 1.02, 0.62 ], 0.06, { sides: 14, end: 0.05 }), { ...black, mirror: true })
 
     // Engine through the bonnet
-    kit.add('detail', box(0.46, 0.16, 0.46), { ...black, at: [ 1.12, 0.52, 0 ] })
-    kit.add('detail', box(0.4, 0.14, 0.34, { taper: 0.8 }), { ...chrome, at: [ 1.12, 0.66, 0 ] })
+    kit.add('detail', box(0.46, 0.14, 0.46), { ...black, at: [ 1.12, 0.48, 0 ] })
+    kit.add('detail', box(0.4, 0.1, 0.34, { taper: 0.8 }), { ...chrome, at: [ 1.12, 0.58, 0 ] })
     for(const x of [ 1.0, 1.24 ])
-        kit.add('detail', drum(0.07, 0.36, { sides: 14 }), { color: '#e2532f', roughness: 0.5, at: [ x, 0.76, 0 ] })
+        kit.add('detail', drum(0.055, 0.32, { sides: 14 }), { color: '#e2532f', roughness: 0.5, at: [ x, 0.655, 0 ] })
     for(const x of [ 0.98, 1.12, 1.26 ])
         kit.add('detail', tube([ [ x, 0.54, 0.22 ], [ x, 0.56, 0.36 ], [ x - 0.03, 0.44, 0.46 ] ], 0.028), { ...chrome, mirror: true })
 

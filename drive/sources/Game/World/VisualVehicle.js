@@ -6,7 +6,8 @@ import { remapClamp } from '../utilities/maths.js'
 import { getWheelY } from '../../data/cars.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
-import { float, luminance, mix, texture, uniform, vec3 } from 'three/tsl'
+import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
+import { float, luminance, mix, texture, uniform, vec4 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
 import gsap from 'gsap'
 
@@ -56,6 +57,12 @@ export class VisualVehicle
         this.setAntenna()
         this.setEnergy()
         this.setPaint()
+
+        this.parts.chassis.traverse((child) =>
+        {
+            if(child.isMesh)
+                child.material = getWadingMaterial(child.material)
+        })
 
         const [ x, y, z ] = car.trails
         this.boostTrails.leftReference.position.set(x, y, - z)
@@ -112,7 +119,7 @@ export class VisualVehicle
 
         // Chassis
         this.parts.chassis.rotation.reorder('YXZ')
-        this.game.scene.add(this.parts.chassis)
+        this.game.cars.group.add(this.parts.chassis)
 
         // Blinker left
         if(this.parts.blinkerLeft)
@@ -160,7 +167,7 @@ export class VisualVehicle
 
     setPaint()
     {
-        const material = this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name)
+        const material = getWadingMaterial(this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name))
 
         for(const mesh of [ this.parts.bodyPainted, ...this.wheels.items.map((wheel) => wheel.painted) ])
         {
@@ -275,8 +282,12 @@ export class VisualVehicle
 
     setBackLights()
     {
+        const white = new THREE.MeshBasicNodeMaterial()
+        white.outputNode = vec4(2.2, 2.2, 2.2, 1)
+
         this.backLights = {}
-        this.backLights.material = new THREE.MeshBasicNodeMaterial({ colorNode: vec3(2.2) })
+        this.backLights.backward = getWadingMaterial(white)
+        this.backLights.braking = getWadingMaterial(this.game.materials.getFromName('emissiveOrangeRadialGradient'))
     }
 
     setAntenna()
@@ -422,7 +433,7 @@ export class VisualVehicle
             if(this.parts.backLights)
             {
                 this.parts.backLights.visible = true
-                this.parts.backLights.material = this.game.materials.getFromName('emissiveOrangeRadialGradient')
+                this.parts.backLights.material = this.backLights.braking
             }
         }
         else
@@ -436,7 +447,7 @@ export class VisualVehicle
                 if(this.game.player.accelerating < 0)
                 {
                     this.parts.backLights.visible = true
-                    this.parts.backLights.material = this.backLights.material
+                    this.parts.backLights.material = this.backLights.backward
                 }
                 // Backward
                 else

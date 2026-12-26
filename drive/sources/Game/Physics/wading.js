@@ -7,11 +7,15 @@ import { clamp, lerp } from '../utilities/maths.js'
 export const WATER = {
     drag: 0.9, // Speed lost per second in deep water, as a share of it
     dragWithSpeed: 0.12, // And that much more for every metre per second
+    hull: 3.2, // So many times more for a closed car, that pushes the water in front of it
     lift: 0.4, // Share of its weight a car loses that is full of water
     float: 1.45, // The same for one that is still dry: it swims with a part of it above the water
     damping: 2.2, // For anything that turns or bobs in it
     waves: 0.05, // Metres up and down
     nose: 0.3, // How far the end with the engine hangs down when it sinks, as a slope
+    sinks: [ 0.5, 1 ], // While the engine fills that much, the car goes down
+    paddle: 3.6, // Metres per second, faster every second, from wheels that turn in the water
+    rudder: 0.55, // How fast they turn it, in radians per second
 }
 
 export const FLOOD = {
@@ -25,14 +29,17 @@ export const FLOOD = {
 /** Share of a car that is under water, from the depth the wheels stand in */
 export const getSoaked = (depth, height) => clamp(depth / height, 0, 1)
 
-/** What is left of the speed after so many seconds in the water */
-export const getWaterDrag = (soaked, speed, delta) => Math.exp(- (soaked ** 1.5) * (WATER.drag + WATER.dragWithSpeed * speed) * delta)
+/** What is left of the speed after so many seconds in the water. Water runs through a car with a snorkel */
+export const getWaterDrag = (soaked, speed, delta, swims = false) => Math.exp(- (soaked ** 1.5) * (WATER.drag + WATER.dragWithSpeed * speed) * (swims ? WATER.hull : 1) * delta)
+
+/** What is left of the power, with water around the wheels and in the engine, that gets weaker faster and faster */
+export const getWadingPower = (soaked, swims, level) => swims ? (1 - soaked * 0.75) * (1 - level ** 2) : 1
 
 /**
  * Share of its weight that the water carries. A closed car swims at first and goes down as it fills,
  * one with a snorkel lets the water in and drives on the ground
  */
-export const getLift = (soaked, swims, level) => soaked * (swims ? lerp(WATER.float, WATER.lift, clamp((level - 0.35) / 0.5, 0, 1)) : WATER.lift)
+export const getLift = (soaked, swims, level) => soaked * (swims ? lerp(WATER.float, WATER.lift, clamp((level - WATER.sinks[0]) / (WATER.sinks[1] - WATER.sinks[0]), 0, 1)) : WATER.lift)
 
 /** What tyres hold on loose ground, compared to a road. `offRoad` is what the car is made for */
 export const getLooseGrip = (paved, offRoad) => lerp(offRoad, 1, paved)

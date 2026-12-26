@@ -5,7 +5,7 @@ import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
 import { ENGINE_STEP, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
-import { Flood, getLift, getLooseGrip, getSoaked, getWaterDrag, WATER } from './wading.js'
+import { Flood, getLift, getLooseGrip, getSoaked, getWadingPower, getWaterDrag, WATER } from './wading.js'
 import { getWheelY } from '../../data/cars.js'
 
 export class PhysicsVehicle
@@ -417,12 +417,11 @@ export class PhysicsVehicle
                 const afloat = getSoaked(this.water.depth + waves, this.height)
 
                 const linearVelocity = body.linvel()
-                const drag = getWaterDrag(this.water.soaked, this.speed, delta)
+                const drag = getWaterDrag(this.water.soaked, this.speed, delta, swims)
                 linearVelocity.x *= drag
                 linearVelocity.z *= drag
                 linearVelocity.y *= Math.exp(- this.water.soaked * WATER.damping * delta)
                 linearVelocity.y -= this.game.physics.world.gravity.y * getLift(afloat, swims, this.flood.level) * delta
-                body.setLinvel(linearVelocity)
 
                 const angularVelocity = body.angvel()
                 const calm = Math.exp(- this.water.soaked * WATER.damping * delta)
@@ -439,6 +438,18 @@ export class PhysicsVehicle
                     angularVelocity.z += (this.sideward.z * pitch - this.forward.z * roll) * hold
                 }
 
+                // Wheels with nothing to stand on still turn in the water: enough to get back to the beach in time
+                const paddles = this.wheels.items.filter((wheel) => !wheel.inContact).length / 4
+                if(swims && !this.flood.failed && paddles > 0)
+                {
+                    const { accelerating, steering } = this.game.player
+                    const push = accelerating * this.water.soaked * paddles * WATER.paddle * delta
+                    linearVelocity.x += this.forward.x * push
+                    linearVelocity.z += this.forward.z * push
+                    angularVelocity.y += (steering * Math.sign(accelerating) * WATER.rudder - angularVelocity.y) * (1 - calm) * paddles
+                }
+
+                body.setLinvel(linearVelocity)
                 body.setAngvel(angularVelocity)
             }
 
@@ -733,7 +744,7 @@ export class PhysicsVehicle
         engineForce *= 1 - driftStrength * 0.9
 
         // Coughs before it dies
-        engineForce *= this.flood.failed ? 0 : 1 - this.flood.level * 0.6
+        engineForce *= getWadingPower(this.water.soaked, this.car.wade !== null, this.flood.level)
 
         // All that power lifts the nose. It shouldn't stay up, wheels in the air don't steer
         const [ frontRight, frontLeft, backRight, backLeft ] = this.wheels.items

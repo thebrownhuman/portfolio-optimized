@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { cars, getWheelY } from '../sources/data/cars.js'
 import { WATER_DEPTH } from '../sources/Game/Land/layout.js'
-import { Flood, FLOOD, getLooseGrip, getLift, getSoaked, getWaterDrag } from '../sources/Game/Physics/wading.js'
+import { Flood, FLOOD, getLooseGrip, getLift, getSoaked, getWaterDrag, getWadingPower } from '../sources/Game/Physics/wading.js'
 import { getThrown } from '../sources/Game/utilities/thrown.js'
+import { testDrive } from './helpers/testDrive.js'
+
+vi.mock('../sources/Game/Game.js', () => ({ Game: { getInstance: () => globalThis.testGame } }))
 
 const SEA = - 0.3 - WATER_DEPTH // Metres of water above the bottom
 
@@ -88,6 +91,78 @@ describe('water that holds a car back', () =>
         expect(getLift(1, true, 1)).toBeLessThan(1)
         expect(getLift(1, false, 0)).toBeLessThan(1)
         expect(getLift(0, true, 0)).toBe(0)
+    })
+
+    it('holds a closed car much more, and takes the power of its engine', () =>
+    {
+        expect(getWaterDrag(1, 10, 0.1, true)).toBeLessThan(getWaterDrag(1, 10, 0.1, false))
+        expect(getWadingPower(1, false, 0)).toBe(1)
+        expect(getWadingPower(0, true, 0)).toBe(1)
+        expect(getWadingPower(1, true, 0)).toBeLessThan(0.5)
+        expect(getWadingPower(0.5, true, 0.6)).toBeLessThan(getWadingPower(0.5, true, 0.2))
+        expect(getWadingPower(0.5, true, 1)).toBe(0)
+    })
+
+    /** Full throttle over the edge of a sea of 1.2 m. Returns how far it got and what the frames were like */
+    const dive = (car, seconds, controls = {}) =>
+    {
+        const { game, vehicle, drive } = testDrive(car)
+        game.water.surfaceElevation = - 5
+        vehicle.moveTo({ x: 0, y: 1, z: 0 }, 0)
+        drive(1)
+        drive(1.2, { accelerating: 1 })
+        game.water.surfaceElevation = SEA
+        const start = vehicle.position.x
+        const frames = drive(seconds, { accelerating: 1, ...controls })
+        return { vehicle, drive, frames, way: vehicle.position.x - start }
+    }
+
+    it('lets Safar drive on, and stops the others close to the beach', () =>
+    {
+        for(const car of cars)
+        {
+            const { way, vehicle } = dive(car, 7)
+
+            if(car.wade === null)
+            {
+                expect(way).toBeGreaterThan(60)
+                expect(vehicle.flood.failed).toBe(false)
+            }
+            else
+            {
+                expect(way, car.id).toBeLessThan(30)
+                expect(vehicle.flood.failed, car.id).toBe(true)
+            }
+        }
+    })
+
+    it('neither tips a car over nor spins it', () =>
+    {
+        for(const car of cars)
+        {
+            const { frames } = dive(car, 5, { steering: 1 })
+            for(let i = 6; i < frames.length; i++)
+            {
+                expect(frames[i].up, car.id).toBeGreaterThan(0.8)
+                if(car.wade !== null && i > 90)
+                {
+                    const turn = Math.atan2(Math.sin(frames[i].yaw - frames[i - 6].yaw), Math.cos(frames[i].yaw - frames[i - 6].yaw))
+                    expect(Math.abs(turn) * 10, car.id).toBeLessThan(2)
+                }
+            }
+        }
+    })
+
+    it('leaves a car enough time to turn back', () =>
+    {
+        for(const car of cars.filter((car) => car.wade !== null))
+        {
+            const { vehicle, drive } = dive(car, 1.2)
+            const far = vehicle.position.x
+            drive(2.4, { accelerating: - 1 })
+            expect(vehicle.flood.failed, car.id).toBe(false)
+            expect(far - vehicle.position.x, car.id).toBeGreaterThan(1.5)
+        }
     })
 })
 

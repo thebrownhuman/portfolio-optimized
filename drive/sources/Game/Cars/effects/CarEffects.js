@@ -45,7 +45,7 @@ export class CarEffects
         this.water = 0 // From 0 to 1, how much of it the wheels throw
         this.loose = 0 // The same for dust and earth
         this.wheels = Array.from({ length: 4 }, () => ({ point: new THREE.Vector3(), strength: 0, smoke: new Rhythm(), dust: new Rhythm(), clods: new Rhythm(), water: new Rhythm() }))
-        this.stacks = []
+        this.exhausts = []
         this.steam = new Rhythm()
         this.place = new THREE.Vector3()
 
@@ -60,7 +60,7 @@ export class CarEffects
         this.car = car
         this.chassis = chassis
         this.flames.setCar(car, chassis)
-        this.stacks = (car.stacks ?? []).map((mouth) => ({ mouth: new THREE.Vector3(...mouth), rhythm: new Rhythm() }))
+        this.exhausts = car.smokes ? car.exhausts.map((mouth) => ({ mouth, rhythm: new Rhythm() })) : []
     }
 
     /** From a place on the car to one in the world */
@@ -76,7 +76,7 @@ export class CarEffects
 
         this.flames.update(physicalVehicle.nitro.burning)
         this.updateWheels(delta)
-        this.updateStacks(delta)
+        this.updateExhausts(delta)
         this.updateSteam(delta)
 
         this.puffs.update()
@@ -198,34 +198,36 @@ export class CarEffects
         }
     }
 
-    /** Pipes behind the cabin: thin smoke while it waits, black when it works */
-    updateStacks(delta)
+    /** Thin smoke behind the car: a bit while it waits, darker when it has to pull away */
+    updateExhausts(delta)
     {
-        const { player, physicalVehicle } = this.game
+        const { player, physicalVehicle, water } = this.game
+        const { velocity, forward, xzSpeed, flood } = physicalVehicle
 
-        if(physicalVehicle.flood.failed)
+        if(flood.failed)
             return
 
-        const work = Math.min(1, Math.abs(player.accelerating) * (0.45 + player.boosting * 0.55))
-        const { velocity, nitro, sideward } = physicalVehicle
-        const effort = nitro.burning ? 1.35 : work
+        const effort = Math.abs(player.accelerating) * remapClamp(xzSpeed, 0, 7, 1, 0.25)
 
-        for(const { mouth, rhythm } of this.stacks)
+        for(const { mouth, rhythm } of this.exhausts)
         {
-            for(let i = rhythm.count(9 + effort * 15, delta); i > 0; i--)
+            for(let i = rhythm.count(4 + effort * 9, delta); i > 0; i--)
             {
-                const place = this.locate(mouth.x, mouth.y, mouth.z)
-                const out = Math.sign(mouth.z) * (0.25 + effort * 0.9) // To both sides, the road ahead stays free
+                const place = this.locate(...mouth)
+
+                // Bubbles up next to the car
+                place.y = Math.max(place.y, water.surfaceElevation)
+
                 this.puffs.add(place, [
-                    velocity.x * 0.3 + sideward.x * out + spread(0.16),
-                    0.55 + effort * 1.1,
-                    velocity.z * 0.3 + sideward.z * out + spread(0.16),
+                    velocity.x * 0.25 - forward.x * (0.7 + effort) + spread(0.12),
+                    0.12,
+                    velocity.z * 0.25 - forward.z * (0.7 + effort) + spread(0.12),
                 ], {
-                    tone: 0.24 - (0.24 - SOOT) * Math.min(1, effort * 1.4),
-                    size: (0.42 + Math.random() * 0.24) * (1 + effort * 0.85),
-                    life: 1.5 + effort * 0.8,
-                    rise: 1.5,
-                    density: Math.min(0.96, 0.62 + effort * 0.32),
+                    tone: 0.5 - (0.5 - SOOT) * effort * 0.7,
+                    size: (0.2 + Math.random() * 0.12) * (1 + effort * 0.7),
+                    life: 0.7 + effort * 0.5,
+                    rise: 0.5,
+                    density: 0.3 + effort * 0.3,
                 })
             }
         }
