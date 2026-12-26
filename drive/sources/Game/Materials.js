@@ -177,14 +177,15 @@ export class Materials
         return material
     }
 
-    createGradient(_name = 'material', _colorA = 'red', _colorB = 'blue', debugPanel = null, getColorNode = (node) => node)
+    createGradient(_name = 'material', _colorA = 'red', _colorB = 'blue', debugPanel = null, getColorNode = (node) => node, roughnessNode = null)
     {
         const colorA = uniform(new THREE.Color(_colorA))
         const colorB = uniform(new THREE.Color(_colorB))
         const baseColor = mix(colorA, colorB, uv().y)
 
         const material = new MeshDefaultMaterial({
-            colorNode: getColorNode(baseColor)
+            colorNode: getColorNode(baseColor),
+            roughnessNode
         })
         // material.shadowSide = THREE.BackSide
         

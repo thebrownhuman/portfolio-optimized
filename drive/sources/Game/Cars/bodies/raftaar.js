@@ -81,7 +81,7 @@ export function buildRaftaar(kit, { wheels })
     kit.add('tailLights', box(0.04, 0.16, 0.08), { at: [ - 2.0, - 0.55, 0 ] })
     kit.add('stopLights', box(0.03, 0.42, 0.025), { at: [ - 2.225, 0.14, 0.66 ], mirror: true })
     kit.add('backLights', box(0.04, 0.05, 0.2), { at: [ - 2.0, - 0.68, 0 ] })
-    kit.add('headLights', box(0.05, 0.03, 0.14), { at: [ 2.13, - 0.6, 0 ] })
+    kit.add('headLights', box(0.05, 0.035, 0.16), { color: '#e8f1ff', at: [ 2.13, - 0.6, 0 ] })
 
     // Arms of the suspension
     for(const [ x, inner, lean ] of [ [ wheels.front, 0.2, 0.3 ], [ wheels.back, 0.18, 0.34 ] ])
@@ -96,6 +96,5 @@ export function buildRaftaar(kit, { wheels })
     kit.add('blinkerLeft', box(0.05, 0.03, 0.12), { at: [ 1.7, - 0.55, - 0.95 ] })
     kit.add('blinkerRight', box(0.05, 0.03, 0.12), { at: [ 1.7, - 0.55, 0.95 ] })
 
-    addWheel(kit, { radius: wheels.radius, width: wheels.width, rim: wheels.radius * 0.6, spokes: 10, color: '#30323a', metalness: 0.4, band: '#ffd23c', dish: 0.2 })
-    kit.add('hub', ring(wheels.radius * 0.3, 0.02), { ...metal, at: [ 0, 0, - wheels.width * 0.5 ] })
+    addWheel(kit, { radius: wheels.radius, width: wheels.width, rim: wheels.radius * 0.6, spokes: 0, cover: true, color: '#30323a', metalness: 0.4, band: '#ffd23c', dish: 0.1 })
 }

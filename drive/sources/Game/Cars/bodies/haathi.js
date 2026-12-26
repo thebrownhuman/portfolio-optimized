@@ -1,4 +1,4 @@
-import { ball, box, curve, drum, rod, Shell, slab, tube } from '../carKit.js'
+import { ball, box, curve, drum, ring, rod, Shell, slab, tube } from '../carKit.js'
 import { addWheel } from './wheels.js'
 
 /**
@@ -70,7 +70,7 @@ export function buildHaathi(kit, { wheels })
     for(const z of [ 0.14, 0.42 ])
     {
         kit.add('detail', drum(0.095, 0.1, { sides: 18, end: 0.07 }), { ...black, at: [ - 0.72, 1.24, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
-        kit.add('headLights', drum(0.078, 0.02, { sides: 18 }), { at: [ - 0.66, 1.24, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
+        kit.add('headLights', drum(0.08, 0.02, { sides: 18 }), { color: '#ffd089', at: [ - 0.66, 1.24, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
     }
 
     // Two chimneys
@@ -89,8 +89,9 @@ export function buildHaathi(kit, { wheels })
     kit.add('detail', slab([ [ - 0.42, - 0.14 ], [ 0.42, - 0.14 ], [ 0.46, 0.1 ], [ - 0.46, 0.1 ] ], 0, 0.05), { ...dark, at: [ 1.73, 0.12, 0 ], turn: [ 0, Math.PI * 0.5, 0 ] })
     for(let i = - 3; i <= 3; i++)
         kit.add('detail', box(0.04, 0.2, 0.045), { ...chrome, at: [ 1.76, 0.1, i * 0.12 ] })
-    kit.add('detail', drum(0.13, 0.1, { sides: 20 }), { ...chrome, at: [ 1.69, 0.13, 0.6 ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
-    kit.add('headLights', drum(0.1, 0.03, { sides: 20 }), { at: [ 1.745, 0.13, 0.6 ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
+    kit.add('detail', drum(0.155, 0.1, { sides: 24 }), { ...chrome, at: [ 1.69, 0.13, 0.61 ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
+    kit.add('headLights', drum(0.092, 0.03, { sides: 24 }), { color: '#ffe3b0', at: [ 1.745, 0.13, 0.61 ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
+    kit.add('headLights', ring(0.115, 0.014, { sides: 8, steps: 30 }), { color: '#ff9a2b', roughness: 0, at: [ 1.745, 0.13, 0.61 ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
     kit.add('detail', tube([ [ 1.74, - 0.2, 0.78 ], [ 1.86, - 0.2, 0.5 ], [ 1.88, - 0.2, 0 ], [ 1.86, - 0.2, - 0.5 ], [ 1.74, - 0.2, - 0.78 ] ], 0.075, { sides: 10, steps: 24 }), chrome)
 
     const tusk = curve([ [ 0, 0.085 ], [ 0.6, 0.06 ], [ 1, 0.012 ] ])

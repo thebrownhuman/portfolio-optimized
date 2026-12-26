@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { getEasing, getMud, getShortestTurn, getWetness, wrapProgress } from '../sources/Game/utilities/climate.js'
+import { getEasing, getHeadLights, getMud, getShortestTurn, getWetness, wrapProgress } from '../sources/Game/utilities/climate.js'
 import { timeChoices, weatherChoices } from '../sources/data/climate.js'
+
+describe('getHeadLights', () =>
+{
+    it('are off on a dry day and on in the dark', () =>
+    {
+        expect(getHeadLights({})).toBe(0)
+        expect(getHeadLights({ lamps: 0, rain: 0 })).toBe(0)
+        expect(getHeadLights({ lamps: 1 })).toBe(1)
+    })
+
+    it('come on before it is night, and in the rain', () =>
+    {
+        expect(getHeadLights({ lamps: 0.55 })).toBeGreaterThan(0.7)
+        expect(getHeadLights({ rain: 1 })).toBeGreaterThan(0.5)
+    })
+})
 
 describe('getEasing', () =>
 {

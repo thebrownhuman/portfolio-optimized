@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 import { uniform, color, float, Fn, vec3 } from 'three/tsl'
+import { HeadLights } from './Cars/effects/HeadLights.js'
 
 export class Lighting
 {
@@ -92,8 +93,14 @@ export class Lighting
         this.ambientIntensity = uniform(1)
         this.lampsIntensity = uniform(0)
 
-        /** Pools of light around street lamps, windows and fires. Filled in by Lamps once they stand */
-        this.lampNode = Fn(([ position, normal ]) => this.game.lamps ? this.game.lamps.lightNode(position, normal) : vec3(0))
+        this.headLights = new HeadLights()
+
+        /** Light of the car, and pools of it around street lamps, windows and fires once those stand */
+        this.lampNode = Fn(([ position, normal ]) =>
+        {
+            const headLights = this.headLights.lightNode(position, normal).mul(3.2)
+            return this.game.lamps ? headLights.add(this.game.lamps.lightNode(position, normal)) : headLights
+        })
         this.coreShadowEdgeLow = uniform(float(-0.25))
         this.coreShadowEdgeHigh = uniform(float(1))
 

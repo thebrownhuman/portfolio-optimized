@@ -4,12 +4,12 @@ import { box, drum, ring, rod, turned } from '../carKit.js'
  * One wheel around its own middle, outside on -z like the ones of the first car.
  * `rim` layers are painted, the tyre and the spokes keep their colours.
  */
-export function addWheel(kit, { radius, width, rim = radius * 0.72, spokes = 5, twin = false, color = '#c9ced6', metalness = 0.6, roughness = 0.35, tyre = '#1c1c22', band = null, blocks = 0, lock = false, caliper = null, dish = 0.35 })
+export function addWheel(kit, { radius, width, rim = radius * 0.72, spokes = 5, twin = false, color = '#c9ced6', metalness = 0.6, roughness = 0.35, tyre = '#09090b', band = null, blocks = 0, lock = false, cover = false, caliper = null, dish = 0.35 })
 {
     const half = width * 0.5
-    const rubber = { color: tyre, roughness: 0.9 }
+    const rubber = { color: tyre, roughness: 0.95 }
 
-    // Tyre, open in the middle
+    // Tyre, open in the middle. From the outer side to the inner one, so that the faces look away from it
     kit.add('wheel', turned([
         [ rim * 0.98, half * 0.86 ],
         [ radius * 0.9, half ],
@@ -19,7 +19,7 @@ export function addWheel(kit, { radius, width, rim = radius * 0.72, spokes = 5, 
         [ radius * 0.985, - half * 0.8 ],
         [ radius * 0.9, - half ],
         [ rim * 0.98, - half * 0.86 ],
-    ], 36), { ...rubber, crease: 0.5 })
+    ].reverse(), 36), { ...rubber, crease: 0.5 })
 
     // Rubber blocks, two rows that alternate
     for(let i = 0; i < blocks; i++)
@@ -42,8 +42,11 @@ export function addWheel(kit, { radius, width, rim = radius * 0.72, spokes = 5, 
 
     // Barrel, seen between the spokes, and the edge of the rim
     const metal = { color, metalness, roughness }
-    kit.add('wheel', turned([ [ rim * 0.98, half * 0.86 ], [ rim * 0.9, 0 ], [ rim * 0.92, - half * 0.8 ] ].reverse(), 30), { color: '#3a3d45', roughness: 0.6 })
-    kit.add('wheel', drum(rim * 0.92, 0.02, { sides: 30 }), { color: '#202127', at: [ 0, 0, half * 0.1 ] })
+    kit.add('wheel', turned([ [ rim * 0.98, half * 0.86 ], [ rim * 0.9, 0 ], [ rim * 0.92, - half * 0.8 ] ], 30), { color: '#3a3d45', roughness: 0.6 })
+    kit.add('wheel', drum(rim * 0.92, 0.02, { sides: 30 }), { color: '#131418', at: [ 0, 0, half * 0.1 ] })
+
+    // The side towards the car is closed as well, nobody looks into a tyre
+    kit.add('wheel', drum(rim, half * 0.24, { sides: 30, end: rim * 0.8 }).rotateX(Math.PI), { color: '#0d0d10', roughness: 0.95, at: [ 0, 0, half * 0.76 ] })
     kit.add('wheel', ring(rim * 0.95, rim * 0.05, { sides: 6, steps: 36 }), { ...metal, at: [ 0, 0, - half * 0.86 ] })
 
     // Brake disc
@@ -58,6 +61,17 @@ export function addWheel(kit, { radius, width, rim = radius * 0.72, spokes = 5, 
         {
             const end = angle + side * Math.PI / spokes * 0.42
             kit.add('wheel', rod([ Math.cos(angle) * rim * 0.12, Math.sin(angle) * rim * 0.12, deep ], [ Math.cos(end) * rim * 0.95, Math.sin(end) * rim * 0.95, - half * 0.84 ], rim * (twin ? 0.075 : 0.13), { sides: 5, end: rim * (twin ? 0.055 : 0.09) }), metal)
+        }
+    }
+
+    // A disc with slots instead of spokes
+    if(cover)
+    {
+        kit.add('wheel', drum(rim * 0.95, width * 0.06, { sides: 36 }), { color: '#17181d', roughness: 0.4, metalness: 0.2, at: [ 0, 0, - half * 0.8 ] })
+        for(let i = 0; i < 6; i++)
+        {
+            const angle = i / 6 * Math.PI * 2
+            kit.add('wheel', box(rim * 0.3, rim * 0.07, 0.012), { color: '#7d8290', metalness: 0.6, roughness: 0.4, at: [ Math.cos(angle) * rim * 0.66, Math.sin(angle) * rim * 0.66, - half * 0.87 ], turn: [ 0, 0, angle + 0.5 ] })
         }
     }
 

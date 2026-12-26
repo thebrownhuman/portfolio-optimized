@@ -7,7 +7,8 @@ import { getWheelY } from '../../data/cars.js'
 import { NitroFlames } from '../Cars/effects/NitroFlames.js'
 import { SkidMarks } from '../Cars/effects/SkidMarks.js'
 import { TyreSmoke } from '../Cars/effects/TyreSmoke.js'
-import { mix, uniform, vec3 } from 'three/tsl'
+import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { float, luminance, mix, texture, uniform, vec3 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
 import gsap from 'gsap'
 
@@ -63,6 +64,7 @@ export class VisualVehicle
         this.boostTrails.rightReference.position.set(x, y, z)
         this.parts.chassis.add(this.boostTrails.leftReference, this.boostTrails.rightReference)
         this.flames.setCar(car, this.parts.chassis)
+        this.game.lighting.headLights.setCar(car, this.parts.chassis)
 
         this.game.cars.paints.dirt.setHeights(car)
     }
@@ -135,7 +137,27 @@ export class VisualVehicle
         {
             this.game.materials.updateObject(this.parts.chassis)
             this.game.materials.updateObject(this.parts.wheelContainer)
+
+            this.parts.wheelContainer.traverse((child) =>
+            {
+                if(child.isMesh && child.material === this.game.materials.list.get('palette') && !child.name.match(/^wheel(Guard|Suspension)/))
+                    child.material = this.getRubber()
+            })
         }
+    }
+
+    /** The dark parts of the palette, a lot darker */
+    getRubber()
+    {
+        const { list } = this.game.materials
+
+        if(!list.has('carRubber'))
+        {
+            const { rgb } = texture(this.game.resources.paletteTexture)
+            this.game.materials.save('carRubber', new MeshDefaultMaterial({ colorNode: mix(rgb.mul(0.16), rgb, luminance(rgb).smoothstep(0.06, 0.2)), roughnessNode: float(0.95) }))
+        }
+
+        return list.get('carRubber')
     }
 
     setPaint()
@@ -465,6 +487,7 @@ export class VisualVehicle
             }
         }
 
+        this.game.lighting.headLights.update()
         this.updateEffects()
 
         // Boost trails

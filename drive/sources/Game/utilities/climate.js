@@ -11,6 +11,9 @@ export const getShortestTurn = (from, to) =>
 /** Always between 0 and 1, negative times too */
 export const wrapProgress = (progress) => ((progress % 1) + 1) % 1
 
+/** How far the lamps of the car are up: all the way in the dark, half of it in the rain */
+export const getHeadLights = ({ lamps = 0, rain = 0 }) => Math.min(1, Math.max(0, lamps * 1.4, rain * 0.6))
+
 /** The ground gets wet within seconds and takes its time to dry */
 export const getWetness = (wetness, water, delta) =>
 {

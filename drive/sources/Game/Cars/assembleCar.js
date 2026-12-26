@@ -2,9 +2,10 @@ import * as THREE from 'three/webgpu'
 import { attribute } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { createLampMaterial } from './effects/HeadLights.js'
 
 const LIGHTS = {
-    headLights: 'emissiveWhiteRadialGradient',
+    headLights: 'carHeadLights',
     tailLights: 'carTailLights',
     stopLights: 'emissiveOrangeRadialGradient',
     backLights: 'emissiveWhiteRadialGradient',
@@ -24,6 +25,7 @@ function getDetailMaterial(materials)
             roughnessNode: finish.x,
             metalnessNode: finish.y,
         }))
+        materials.save('carHeadLights', createLampMaterial(Game.getInstance()))
         materials.createEmissiveGradient('carTailLights', '#ff4a3a', '#ff1f1f', 0.55)
     }
 

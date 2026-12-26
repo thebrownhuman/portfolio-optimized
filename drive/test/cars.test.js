@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { Vector3 } from 'three'
+import { addWheel } from '../sources/Game/Cars/bodies/wheels.js'
+import { Shell } from '../sources/Game/Cars/carKit.js'
 import { cars, getCar, getWheelY } from '../sources/data/cars.js'
 import { GARAGE } from '../sources/Game/Land/content.js'
 import { PADS, RESPAWNS } from '../sources/Game/Land/layout.js'
@@ -57,11 +60,76 @@ describe('cars', () =>
         }
     })
 
+    it('have lamps in front of them that shine far enough to stop', () =>
+    {
+        for(const { id, lamps } of cars)
+        {
+            for(const place of [ lamps.at, lamps.roof ].filter(Boolean))
+                expect(place, id).toHaveLength(3)
+            expect(lamps.at[0], id).toBeGreaterThan(1)
+            expect(lamps.reach, id).toBeGreaterThan(30)
+            expect(lamps.color, id).toMatch(/^#[0-9a-f]{6}$/)
+        }
+    })
+
     it('fall back to the first one', () =>
     {
         expect(getCar('bijli').id).toBe('bijli')
         expect(getCar('spaceship')).toBe(cars[0])
         expect(getCar(null)).toBe(cars[0])
+    })
+})
+
+describe('bodywork', () =>
+{
+    it('reaches both ends, also with an arch next to them', () =>
+    {
+        const shell = new Shell({ from: - 1.9, to: 1.94, sill: - 0.8, shoulder: 0, deck: 0.1, foot: 0.8, belly: 0.9, width: 0.8 })
+        shell.arch(1.35, - 0.7, 0.58)
+        shell.arch(- 1.35, - 0.7, 0.54)
+
+        const columns = shell.columns(0.1)
+        expect(columns[0]).toBe(- 1.9)
+        expect(columns.at(- 1)).toBe(1.94)
+    })
+})
+
+describe('wheels', () =>
+{
+    /** Share of the triangles around the axle that look away from it */
+    const getOutside = (geometry, from) =>
+    {
+        const { position } = geometry.attributes
+        const [ a, b, c ] = [ new Vector3(), new Vector3(), new Vector3() ]
+        let outside = 0
+        let count = 0
+
+        for(let i = 0; i < geometry.index.count; i += 3)
+        {
+            [ a, b, c ].forEach((corner, j) => corner.fromBufferAttribute(position, geometry.index.getX(i + j)))
+            const middle = a.clone().add(b).add(c).divideScalar(3).setZ(0)
+            if(middle.length() < from)
+                continue
+
+            const normal = b.sub(a).cross(c.sub(a)).setZ(0)
+            if(normal.length() < 1e-6)
+                continue
+
+            count++
+            if(normal.dot(middle) > 0)
+                outside++
+        }
+
+        return outside / count
+    }
+
+    it('are closed all around, nobody looks into a tyre', () =>
+    {
+        const pieces = []
+        const kit = { add: (layer, geometry) => pieces.push({ layer, geometry }) }
+        addWheel(kit, { radius: 0.5, width: 0.4 })
+
+        expect(getOutside(pieces[0].geometry, 0.48)).toBe(1)
     })
 })
 
