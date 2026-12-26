@@ -1,3 +1,6 @@
+/** Game units per second of game time to km/h of real time */
+const KMH = 2 * 3.6
+
 function clamp(input, min, max)
 {
     return Math.max(min, Math.min(input, max))
@@ -168,6 +171,7 @@ function circleIntersectsPolygon(center, radius, poly)
 }
 
 export {
+    KMH,
     clamp,
     remap,
     remapClamp,

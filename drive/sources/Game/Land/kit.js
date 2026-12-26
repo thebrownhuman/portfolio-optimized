@@ -114,6 +114,15 @@ export class Kit
         this.current = before
     }
 
+    /** Random numbers of its own for what `callback` builds: everything after it stays the way it was */
+    apart(seed, callback)
+    {
+        const before = this.random
+        this.random = randomizer(seed)
+        callback()
+        this.random = before
+    }
+
     /** Random number between two others */
     between(from, to)
     {

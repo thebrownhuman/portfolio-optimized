@@ -10,6 +10,11 @@
     left calc(50% - var(--max-width) / 2)
     right 0
     width var(--max-width)
+    transition translate 0.4s
+
+    // Below the clock
+    .game:has(.run.is-visible) &
+        translate 0 130px
 
     .items
         position absolute

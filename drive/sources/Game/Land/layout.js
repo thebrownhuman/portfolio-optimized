@@ -46,6 +46,30 @@ const crescentPoints = () =>
 const frondPoints = (root, side) => FROND.map(([ x, z ]) => [ root + x, PALM.center[1] + z * side ])
 
 /**
+ * Where cars get tested, north of the river: a straight to measure them on, and next to it a wide open
+ * place to drift on, with an island in each half of it
+ */
+export const PROVING = {
+    strip: { from: - 9, to: 43, z: - 57.3, half: 4.5 },
+    park: { islands: [ 12.5, 25.5 ], z: - 73.5, radius: 14 },
+}
+
+/** The road around both islands, so wide that nothing is left in the middle */
+const PARK_LINE = 6
+
+const parkPoints = () =>
+{
+    const { islands: [ left, right ], z } = PROVING.park
+    const bend = (x, from) => [ 0, 0.25, 0.5, 0.75, 1 ].map(part =>
+    {
+        const angle = from + part * Math.PI
+        return [ x + Math.cos(angle) * PARK_LINE, z + Math.sin(angle) * PARK_LINE ]
+    })
+
+    return [ ...bend(right, - Math.PI / 2), [ (left + right) / 2, z + PARK_LINE ], ...bend(left, Math.PI / 2), [ (left + right) / 2, z - PARK_LINE ] ]
+}
+
+/**
  * Roads: `half` is half the width, the kind picks the surface.
  * A third number on a point is its height, without it the road follows the land.
  */
@@ -102,6 +126,9 @@ const ROADS = [
             [ 48, 89 ], [ 52, 101 ], [ 38, 107 ], [ 16, 101 ], [ 10, 86 ],
         ],
     },
+    { name: 'testStrip', kind: 'race', half: PROVING.strip.half, points: [ [ PROVING.strip.from, PROVING.strip.z ], [ 16, PROVING.strip.z ], [ PROVING.strip.to, PROVING.strip.z ] ] },
+    { name: 'driftPark', kind: 'race', half: PROVING.park.radius - PARK_LINE, closed: true, points: parkPoints() },
+    { name: 'parkGate', kind: 'asphalt', half: 2.8, points: [ [ 19.5, - 83 ], [ 20, - 92 ] ] },
 ]
 
 /** From the foot of the waterfall through the oasis and the marina to the sea */
@@ -205,4 +232,6 @@ export const RESPAWNS = {
     achievements: { x: 1, z: 81.5, angle: Math.PI * 0.75 },
     dunes: onRoad('desertRoad', 0.55),
     garage: { x: 54, z: 43, angle: Math.PI * 0.75 },
+    testStrip: { x: PROVING.strip.from + 1.5, z: PROVING.strip.z, angle: 0 },
+    driftPark: { x: 10, z: - 82.5, angle: - Math.PI * 0.25 },
 }

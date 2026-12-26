@@ -1,28 +1,27 @@
 import { Game } from './Game.js'
-
-// Game units per second of game time to km/h of real time
-const KMH = 2 * 3.6
+import { LiveElement } from './utilities/LiveElement.js'
+import { KMH } from './utilities/maths.js'
 
 const SEATS = { top: 'View from above', behind: 'Behind the car', bonnet: 'On the bonnet' }
 
 /**
  * Speed, nitro and drift, in the corner of the screen
  */
-export class Hud
+export class Hud extends LiveElement
 {
     constructor()
     {
-        this.game = Game.getInstance()
+        const game = Game.getInstance()
+        super(game.domElement.querySelector('.js-hud'))
 
-        this.element = this.game.domElement.querySelector('.js-hud')
-        this.speed = this.element.querySelector('.js-hud-speed')
-        this.nitro = this.element.querySelector('.js-hud-nitro')
-        this.flood = this.element.querySelector('.js-hud-flood')
-        this.drift = this.element.querySelector('.js-hud-drift')
-        this.points = this.element.querySelector('.js-hud-points')
-        this.multiplier = this.element.querySelector('.js-hud-multiplier')
-        this.seat = this.element.querySelector('.js-hud-seat')
-        this.shown = new Map()
+        this.game = game
+        this.speed = this.find('.js-hud-speed')
+        this.nitro = this.find('.js-hud-nitro')
+        this.flood = this.find('.js-hud-flood')
+        this.drift = this.find('.js-hud-drift')
+        this.points = this.find('.js-hud-points')
+        this.multiplier = this.find('.js-hud-multiplier')
+        this.seat = this.find('.js-hud-seat')
 
         this.game.view.drive.events.on('change', (seat) =>
         {
@@ -42,38 +41,6 @@ export class Hud
         {
             this.update()
         }, 12)
-    }
-
-    /**
-     * Touches the page only when there is something new to show
-     */
-    set(element, text)
-    {
-        if(this.shown.get(element) === text)
-            return
-
-        this.shown.set(element, text)
-        element.textContent = text
-    }
-
-    toggle(name, value)
-    {
-        if(this.shown.get(name) === value)
-            return
-
-        this.shown.set(name, value)
-        this.element.classList.toggle(name, value)
-    }
-
-    /** Bars, from 0 to 1 */
-    fill(element, share)
-    {
-        const rounded = Math.round(share * 100) / 100
-        if(this.shown.get(element) === rounded)
-            return
-
-        this.shown.set(element, rounded)
-        element.style.transform = `scaleX(${rounded})`
     }
 
     update()

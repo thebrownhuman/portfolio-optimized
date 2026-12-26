@@ -35,11 +35,13 @@ changes on `main`. The main site has its own project and workflow.
 | Enter | interact |
 | R, H, M, L | respawn, horn, map, sound |
 | Num keys or num pad | hydraulics |
+| V (right stick on a gamepad) | view: from above, behind the car, over the bonnet |
 | Left drag | turn the camera. The angle stays, also after a reload |
 | Right drag | move the camera |
 | Mouse wheel | zoom |
 
-The weather and the time of day can be picked in the options menu.
+The weather and the time of day can be picked in the options menu. Headlights come on by themselves
+at dusk, at night and in rain.
 
 ## The island
 
@@ -62,6 +64,19 @@ trees and small objects are model files from folio-2025.
 `npm test` checks that no start point, sign or jump ends up in the water, and that the car has room
 where it starts. Run it after moving something in `layout.js`.
 
+### Places to drive for fun
+
+| Place | What happens there |
+|---|---|
+| Test strip, north of the river | Stand in the box and go: time, 0 to 100 and speed over a short straight |
+| Drift park, next to it | As many drift points as possible in 30 seconds, with a medal for good ones |
+| Endless drive, a sign near the start | Arrows lead from one place of the résumé to the next. Gates add time |
+
+`sources/Game/Runs/` holds the rules, without any graphics, and the panel at the top. `RoadGraph.js`
+and `Route.js` find the way over the roads. `World/Places/ProvingGround.js` and `EndlessRoads.js` show
+it. The best runs are kept in the browser. After changing the map, take new pictures of it for
+`static/ui/map/`.
+
 ## The cars
 
 Five cars stand in the garage next to downtown. Each has its own body, weight, engine, grip, drift,
@@ -69,7 +84,7 @@ nitro and engine sound. The choice is kept for the next visit.
 
 | Car | Is |
 |---|---|
-| Safar | the off-roader of folio-2025, in blue |
+| Safar | the off-roader of folio-2025, in blue, with a snorkel (`bodies/safar.js`): the only one that can stay in the sea |
 | Bijli | a hypercar |
 | Sherni | a super SUV |
 | Haathi | a monster truck |
@@ -79,7 +94,11 @@ nitro and engine sound. The choice is kept for the next visit.
 - `sources/Game/Cars/bodies/`: their shapes, made by code with `carKit.js`. They use the paint and
   the palette of the first car. Names and shapes are my own, no brand is meant.
 - `sources/Game/Cars/Cars.js`: swaps the car. A body is made the first time somebody comes near it.
-- `sources/Game/Cars/effects/`: nitro flames, skid marks and tyre smoke.
+- `sources/Game/Cars/effects/`: nitro flames, headlights, skid marks, smoke, dust, clods and drops.
+  `utilities/thrown.js` says what a tyre throws up on which ground.
+- `sources/Game/Physics/wading.js`: cars in water. They swim at first, sink as they fill, and the
+  engine fails after a few seconds. `wade` in `data/cars.js` is the depth an engine takes.
+- `sources/Game/Materials/getWadingMaterial.js`: how the part of a car below the surface looks.
 - `sources/Game/World/Places/Garage.js`, `Cars/CarPicker.js`: the garage and its panel.
 - `sources/Game/Physics/`: `drift.js`, `nitro.js` and `DriftScore.js`.
 
@@ -93,6 +112,8 @@ nitro and engine sound. The choice is kept for the next visit.
 - `sources/Game/Physics/PhysicsVehicle.js`: takes its numbers from the chosen car.
 - `sources/Game/Hud.js`: speed, nitro tank and drift points.
 - `sources/Game/utilities/viewAngle.js`, `View.js`: the camera angle that can be turned and stays.
+- `sources/Game/DriveView.js`, `utilities/seats.js`, `Land/sky.js`: driving with the road ahead in view.
+- `sources/Game/Quality.js`, `utilities/performance.js`: finds the sharpest picture that stays smooth.
 - `sources/data/climate.js`, `sources/Game/utilities/climate.js`, `Weather.js`, `Cycles/Cycles.js`,
   `Options.js`: picking the weather and the time of day.
 - `sources/Game/Atmosphere.js`: cloud shadows, wet ground, puddles, rain rings, lightning flashes.
@@ -106,7 +127,7 @@ Whispers, cookies, the altar and the leaderboard are shared by all visitors thro
 ## While developing
 
 `vite.config.js` holds the settings. `window.game` is available with `npm run dev` only. Add these
-to the address: `#debug` for the debug panel, `#stats` for frame times, `#skip` to skip the intro.
+to the address: `#debug` for the debug panel, `#stats` for frame times, `#skip` to skip the intro once.
 
 `VITE_DAY_CYCLE_PROGRESS`, `VITE_YEAR_CYCLE_PROGRESS` and `VITE_PLAYER_SPAWN` fix the time of day,
 the season and the place where the car starts.

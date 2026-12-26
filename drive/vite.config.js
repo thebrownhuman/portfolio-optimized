@@ -30,6 +30,7 @@ const config = {
     {
         root: here('.'),
         include: [ 'test/**/*.test.js' ],
+        testTimeout: 30_000, // Some of them build the whole island twice
         // The physics engine expects a bundler, node has to load its wasm by hand
         alias: [
             { find: /^@dimforge\/rapier3d$/, replacement: here('./node_modules/@dimforge/rapier3d/rapier.js') },

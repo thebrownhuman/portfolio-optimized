@@ -74,7 +74,7 @@ function postLantern(kit)
     kit.lamp(0.7, 2.1, 0, 7, '#ff9d47', 1.25)
 }
 
-function floodLight(kit)
+export function floodLight(kit)
 {
     kit.cylinder(0, - 0.3, 0, 0.1, 0.2, 9, '#9aa0a6', 'metal', { sides: 8 })
     for(let row = 0; row < 2; row++)

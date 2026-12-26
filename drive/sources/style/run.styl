@@ -1,0 +1,146 @@
+.run
+    position absolute
+    top 18px
+    left 50%
+    z-index 1
+    min-width 210px
+    padding 0 20px
+    color #fff
+    text-align center
+    text-shadow 0 1px 6px #000000a0
+    font-variant-numeric tabular-nums
+    pointer-events none
+    -webkit-user-select none
+    user-select none
+    opacity 0
+    transform translate(-50%, -16px)
+    transition opacity 0.3s, transform 0.3s
+    will-change opacity, transform // A layer of its own from the start, making one costs a few frames
+
+    &.is-visible
+        opacity 1
+        transform translate(-50%, 0)
+
+    // Readable in front of a bright sky as well
+    &::before
+        content ''
+        position absolute
+        inset -34px -60px -26px
+        z-index -1
+        background radial-gradient(closest-side, #120d1ab8, #120d1a78 55%, #120d1a00)
+
+    .heading
+        font-size 18px
+        font-weight 800
+        color #ffd68a
+
+    .value
+        font-size 46px
+        font-weight 800
+        line-height 1.05
+
+    .note
+        margin-top 6px
+        font-size 15px
+        font-weight 700
+        opacity 0.95
+
+    .tank
+        display none
+        height 8px
+        margin 4px auto 0
+        width 210px
+        border-radius 4px
+        background #0000006b
+        overflow hidden
+
+    &.has-bar .tank
+        display block
+
+    .fuel
+        height 100%
+        border-radius 4px
+        background linear-gradient(90deg, #32ffc1, #cbff62)
+        transform-origin 0 50%
+
+    &.is-low
+        .value
+            color #ffb09c
+
+        .fuel
+            background linear-gradient(90deg, #ff4d2e, #ff9a5a)
+
+    .again
+        display none
+        margin-top 10px
+        font-size 15px
+        font-weight 700
+
+        .key
+            margin-right 4px
+            padding 0 6px
+            border 1px solid #ffffff80
+            border-radius 4px
+
+        html.is-mode-touch & .key
+            display none
+
+    &.has-again
+        cursor pointer
+
+        .again
+            display block
+
+    &.is-visible.has-again
+        pointer-events auto
+
+// What a place of the résumé is about, like a subtitle
+.run-said
+    position absolute
+    left 50%
+    bottom 34px
+    z-index 1
+    width @css{ min(560px, calc(100% - 420px)) }
+    padding 12px 20px 14px
+    border-radius 6px
+    background #1d1721d9
+    color #fff
+    font-size 16px
+    line-height 1.4
+    text-align center
+    pointer-events none
+    -webkit-user-select none
+    user-select none
+    opacity 0
+    transform translate(-50%, 12px)
+    transition opacity 0.35s, transform 0.35s
+    will-change opacity, transform
+
+    &.is-visible
+        opacity 1
+        transform translate(-50%, 0)
+
+    .heading
+        display block
+        color #ffd68a
+        font-size 18px
+        font-weight 800
+
+    html.is-mode-touch &
+        bottom auto
+        top 150px
+        width calc(100% - 100px)
+        font-size 14px
+
+    @media (max-width: 900px)
+        width calc(100% - 40px)
+        bottom 150px
+
+.run, .run-said
+    html.input-filter-menu &
+    html.input-filter-modal &
+    html.input-filter-intro &
+    html.input-filter-cinematic &
+    html.input-filter-garage &
+        opacity 0
+        pointer-events none

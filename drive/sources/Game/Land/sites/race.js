@@ -62,9 +62,7 @@ export function buildRace(site)
         site.take(x, z, here.angle, 0.9, 0.9)
         kit.at(x, height(x, z), z, here.angle, () =>
         {
-            const color = Math.floor(i / 3) % 2 ? '#c9c7c1' : '#b3221c'
-            for(let j = 0; j < 3; j++)
-                kit.lathe(0, j * 0.3 - 0.03, 0, [ [ 0.42, 0 ], [ 0.52, 0.07 ], [ 0.52, 0.23 ], [ 0.42, 0.3 ] ], j === 2 ? color : '#1b1b1c', 'plain', { sides: 12 })
+            tyres(kit, 0, 0, 0, Math.floor(i / 3) % 2 ? '#c9c7c1' : '#b3221c')
             kit.post(0, 0, 0, 0.5, 0.95)
         })
     }
@@ -77,6 +75,13 @@ export function buildRace(site)
         const [ fx, fz ] = [ x + Math.cos(angle) * (radius - 0.6), z + Math.sin(angle) * (radius - 0.6) ]
         kit.at(fx, height(fx, fz), fz, 0.6, () => flag(kit, [ '#1f7a4d', '#c0392b', '#1f5fa8', '#e0a02a' ][i % 4]))
     }
+}
+
+/** Three on top of each other, the uppermost painted */
+export function tyres(kit, x, y, z, color)
+{
+    for(let i = 0; i < 3; i++)
+        kit.lathe(x, y + i * 0.3 - 0.03, z, [ [ 0.42, 0 ], [ 0.52, 0.07 ], [ 0.52, 0.23 ], [ 0.42, 0.3 ] ], i === 2 ? color : '#1b1b1c', 'plain', { sides: 12 })
 }
 
 /** Three steps, wide enough for a car */
@@ -92,7 +97,8 @@ function winners(kit, { width, depth, steps, colors })
     kit.lamp(0, 3, 3, 8, '#ffe2b0', 1.1)
 }
 
-function gantry(kit, half)
+/** Arch over the road */
+export function gantry(kit, half, hasLamps = true)
 {
     const reach = half + 1.1
     for(const side of [ - 1, 1 ])
@@ -106,7 +112,8 @@ function gantry(kit, half)
     }
     kit.box(0, 5.4, 0, reach * 2 + 0.8, 1.25, 0.8, '#15181b', 'plain', { bottom: true })
     // Housing of the three lamps that start the race
-    kit.box(0, 4.45, 0, 3.7, 1, 0.42, '#15181b', 'plain', { bottom: true })
+    if(hasLamps)
+        kit.box(0, 4.45, 0, 3.7, 1, 0.42, '#15181b', 'plain', { bottom: true })
     // Checkered band
     for(let i = 0; i < 24; i++)
         for(let j = 0; j < 2; j++)

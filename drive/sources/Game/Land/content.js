@@ -1,4 +1,4 @@
-import { along, PADS, road } from './layout.js'
+import { along, PADS, PROVING, road } from './layout.js'
 
 /**
  * Where the résumé stands in the world. The kit builds frames and posts at these places,
@@ -71,6 +71,9 @@ export const CAMP = {
     fire: at(PADS.landing, 7.7, 2.4),
 }
 
+/** Sign where the endless drive starts */
+export const DEPARTURE = { ...at(PADS.landing, 4, - 7), width: 3, height: 1.7, clearance: 0.45 }
+
 /** Showroom: one bay for each car, on an arc that is open towards the camera */
 export const GARAGE = {
     middle: at(PADS.garage, 0, 0),
@@ -99,6 +102,29 @@ export const TRACK = {
     dancers: [ at(PADS.paddock, - 9, 3), at(PADS.paddock, 11, - 2.4) ],
     cones: [ [ 0.33, - 1 ], [ 0.355, - 1 ], [ 0.38, - 1 ], [ 0.47, 1 ], [ 0.49, 1 ], [ 0.6, 1 ], [ 0.625, 1 ], [ 0.68, - 1 ], [ 0.7, - 1 ] ]
         .map(([ part, side ]) => along('circuit', part, side * (road('circuit').half - 0.9))),
+}
+
+/** Straight with a clock: stand in the box, go, and be fast at the finish */
+export const STRIP = {
+    ...PROVING.strip,
+    start: 0,
+    finish: 36,
+    box: 5.6, // How long it is
+    lights: { x: 2, z: PROVING.strip.z - PROVING.strip.half - 0.8, heights: [ 1.75, 2.5 ], radius: 0.3 },
+    board: { x: - 2.8, z: - 64.7, angle: FACING, width: 4.8, height: 3.5, clearance: 0.55 },
+    // Behind the box, and in a row next to the heap of crates: far enough from the finish not to slow anybody down before it
+    cones: [ [ - 6.1, - 2.3 ], [ - 6.1, 2.3 ], [ 41.2, - 3.4 ], [ 41.2, - 2.1 ], [ 41.2, - 0.8 ] ]
+        .map(([ x, side ]) => ({ x, z: PROVING.strip.z + side })),
+}
+
+/** Open asphalt to drift on, around two islands or right past them */
+export const DRIFT = {
+    ...PROVING.park,
+    islands: PROVING.park.islands.map(x => ({ x, z: PROVING.park.z })),
+    island: 1.9, // Radius
+    masts: [ 0.06, 0.29, 0.44, 0.62, 0.94 ], // Floodlights, as parts of the way around
+    board: { x: 4.4, z: - 87.6, angle: FACING, width: 4.8, height: 2.9, clearance: 0.55 },
+    button: { x: 8.4, z: - 84 },
 }
 
 /** Heap of crates in the middle of the old town: right, up and away from the middle, in crates */

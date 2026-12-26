@@ -40,6 +40,7 @@ const WALLS = [
     { x: 60, z: 103, angle: PI * 0.5, columns: 4, rows: 4 },
     { x: - 2.5, z: 51.5, angle: 0.3, columns: 4, rows: 4 },
     { x: - 50, z: - 13.8, angle: PI * 0.5, columns: 3, rows: 4 },
+    { x: 42.4, z: - 55.1, angle: PI * 0.5, columns: 3, rows: 4 }, // Behind the finish of the test strip, on one half of it
 ]
 
 export const BRICKS = WALLS.flatMap(({ x, z, angle, columns, rows }) => Array.from({ length: rows }, (_, row) => row).flatMap(row =>

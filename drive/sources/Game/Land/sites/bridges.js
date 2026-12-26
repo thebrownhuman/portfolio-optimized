@@ -18,18 +18,31 @@ export function buildBridges(site)
     }
 }
 
-/** Slab along the samples of the road, a bit higher in the middle */
-function buildDeck({ kit, height }, { road: name, from, to })
+/** Where a deck starts and how many samples of the road it has. `getY`: how high it is at one of them */
+export function getDeck(height, { road: name, from, to })
 {
-    const { samples, half } = road(name)
-    const modern = name === 'corniche'
+    const { samples } = road(name)
     const reach = 4
-    const walk = modern ? 1 : 0.3
     const start = from - reach
     const count = to - from + reach * 2
-    const rise = modern ? 1.5 : 1
-    const wide = half + walk
+    const rise = name === 'corniche' ? 1.5 : 1
     const [ y0, y1 ] = [ 0, count ].map(i => height(...samples[start + i]))
+
+    return {
+        start, count,
+        getY: (i) => mix(y0, y1, i / count) + rise * (1 - Math.cos(i / count * Math.PI * 2)) / 2 + (i === 0 || i === count ? - 0.06 : 0.03),
+    }
+}
+
+/** Slab along the samples of the road, a bit higher in the middle */
+function buildDeck({ kit, height }, bridge)
+{
+    const { road: name } = bridge
+    const { samples, half } = road(name)
+    const { start, count, getY } = getDeck(height, bridge)
+    const modern = name === 'corniche'
+    const walk = modern ? 1 : 0.3
+    const wide = half + walk
     let length = 0
 
     const line = Array.from({ length: count + 1 }, (_, i) =>
@@ -39,7 +52,7 @@ function buildDeck({ kit, height }, { road: name, from, to })
         const size = Math.hypot(after[0] - before[0], after[1] - before[1])
         const [ dx, dz ] = [ (after[0] - before[0]) / size, (after[1] - before[1]) / size ]
         const t = i / count
-        const y = mix(y0, y1, t) + rise * (1 - Math.cos(t * Math.PI * 2)) / 2 + (i === 0 || i === count ? - 0.06 : 0.03)
+        const y = getY(i)
         if(i)
             length += Math.hypot(x - before[0], z - before[1])
 

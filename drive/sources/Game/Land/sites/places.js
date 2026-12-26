@@ -1,4 +1,4 @@
-import { BOARDS, CAMP, CRATES, FACING, LEAN, NAME, placeBoards } from '../content.js'
+import { BOARDS, CAMP, CRATES, DEPARTURE, FACING, LEAN, NAME, placeBoards } from '../content.js'
 
 /** Frames of the boards that carry the résumé. What is written on them comes from World/Places */
 export function buildPlaces(site)
@@ -11,10 +11,7 @@ export function buildPlaces(site)
         for(const board of placeBoards(kind, height))
         {
             site.take(board.x, board.z, board.angle, board.width + 1.6, 2.6)
-            // Nothing tall may stand between the board and the camera
-            const clear = kind === 'projects' ? 14 : 7
-            const away = (1 + clear) / 2 * Math.SQRT1_2
-            site.take(board.x + away, board.z + away, board.angle, board.width + 2.4, clear - 1)
+            keepClear(site, board, kind === 'projects' ? 14 : 7)
             kit.at(board.x, board.y, board.z, board.angle, () => frames[kind](kit, board))
         }
     }
@@ -25,12 +22,31 @@ export function buildPlaces(site)
     const { x, z } = CRATES.middle
     site.take(x, z, FACING, CRATES.size * 5.4, CRATES.size * 2)
 
+    putBillboard(site, DEPARTURE)
+
     for(const [ name, build ] of Object.entries({ controls: sign, map: mapTable, fire: campfire }))
     {
         const place = CAMP[name]
         site.take(place.x, place.z, place.angle, 2.4, 2.4)
         kit.at(place.x, height(place.x, place.z), place.z, place.angle, () => build(kit))
     }
+}
+
+/** Nothing tall may stand between the board and the camera */
+function keepClear(site, { x, z, angle, width }, clear)
+{
+    const away = (1 + clear) / 2 * Math.SQRT1_2
+    site.take(x + away, z + away, angle, width + 2.4, clear - 1)
+}
+
+/** Single one, that stands `clearance` metres above the ground */
+export function putBillboard(site, board)
+{
+    const { x, z, angle, width, clearance } = board
+    const low = site.height(x, z)
+    site.take(x, z, angle, width + 1, 3)
+    keepClear(site, board, 7)
+    site.kit.at(x, low + clearance, z, angle, () => billboard(site.kit, { ...board, y: low + clearance, low }))
 }
 
 /** Post with a few arrows on it */
