@@ -4,6 +4,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { Game } from './Game.js'
 import { cheapDOF } from './Passes/cheapDOF.js'
 import { grade } from './Passes/grade.js'
+import { getPixelRatio } from './utilities/performance.js'
 import { Inspector } from 'three/addons/inspector/Inspector.js'
 
 export class Rendering
@@ -34,6 +35,51 @@ export class Rendering
         {
             this.resize()
         })
+
+        this.game.quality.events.on('scale', () =>
+        {
+            this.resize()
+        })
+    }
+
+    /**
+     * Frames wait in a queue while the graphics card is busy, and each one that waits makes the car
+     * answer later. So a new frame only begins once there is no more than one on its way.
+     */
+    setPace()
+    {
+        this.pace = { pending: 0, last: 0, done: 0, work: null }
+
+        const { queue } = this.renderer.backend.device ?? {}
+        const pace = this.pace
+
+        // Not forever: a driver that never answers shouldn't freeze the game
+        pace.isBusy = (elapsedTime) => pace.pending > 1 && elapsedTime - pace.last < 500
+
+        pace.measure = (elapsedTime) =>
+        {
+            this.game.quality.measure(elapsedTime - pace.last, pace.work)
+            pace.last = elapsedTime
+            pace.work = null
+        }
+
+        pace.follow = () =>
+        {
+            if(!queue)
+                return
+
+            const sent = performance.now()
+            pace.pending++
+
+            const finish = () =>
+            {
+                const now = performance.now()
+                pace.pending--
+                pace.work = now - Math.max(sent, pace.done) // It starts once the one before is done
+                pace.done = now
+            }
+            queue.onSubmittedWorkDone().then(finish, finish)
+        }
     }
 
     async setRenderer()
@@ -45,7 +91,7 @@ export class Rendering
             antialias: this.game.viewport.pixelRatio < 2
         })
         this.renderer.setSize(this.game.viewport.width, this.game.viewport.height)
-        this.renderer.setPixelRatio(this.game.viewport.pixelRatio)
+        this.renderer.setPixelRatio(getPixelRatio(this.game.viewport.pixelRatio, this.game.quality.scale))
         this.renderer.sortObjects = false
 
         // Bright parts roll off like on film instead of clipping
@@ -68,11 +114,18 @@ export class Rendering
             this.renderer.inspector = new Inspector()
         }
 
-        // Make the renderer control the ticker
-        this.renderer.setAnimationLoop((elapsedTime) => { this.game.ticker.update(elapsedTime) })
+        await this.renderer.init()
+        this.setPace()
 
-        return this.renderer
-            .init()
+        // Make the renderer control the ticker
+        this.renderer.setAnimationLoop((elapsedTime) =>
+        {
+            if(this.pace.isBusy(elapsedTime))
+                return
+
+            this.pace.measure(elapsedTime)
+            this.game.ticker.update(elapsedTime)
+        })
     }
 
     setPostprocessing()
@@ -168,14 +221,15 @@ export class Rendering
 
     resize()
     {
+        this.renderer.setPixelRatio(getPixelRatio(this.game.viewport.pixelRatio, this.game.quality.scale))
         this.renderer.setSize(this.game.viewport.width, this.game.viewport.height)
-        this.renderer.setPixelRatio(this.game.viewport.pixelRatio)
     }
 
     async render()
     {
         // this.renderer.render(this.game.scene, this.game.view.camera)
         this.postProcessing.render()
+        this.pace.follow()
 
         if(this.stats)
             this.stats.update()

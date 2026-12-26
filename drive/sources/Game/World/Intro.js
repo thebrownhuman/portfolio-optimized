@@ -136,6 +136,8 @@ export class Intro
 
         world.floor.showAll(false)
         world.waterSurface.showAll(false)
+
+        this.game.quality.start()
     }
 
     update()

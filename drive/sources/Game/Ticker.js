@@ -11,7 +11,7 @@ export class Ticker
 
         this.elapsed = 0
         this.delta = 1 / 60
-        this.maxDelta = 1 / 30
+        this.maxDelta = 1 / 20 // Slower than that, the game slows down instead of jumping
         this.scale = 2
         this.deltaScaled = this.delta * this.scale
         this.elapsedScaled = 0

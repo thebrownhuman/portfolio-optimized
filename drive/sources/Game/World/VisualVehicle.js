@@ -338,8 +338,7 @@ export class VisualVehicle
         this.skidMarks.update(this.sliding, this.car.wheels.width * 0.8)
 
         const smoking = this.sliding.slice(2).filter(({ strength }) => strength > 0.05)
-        const speed = velocity.clone().divideScalar(this.game.ticker.deltaScaled)
-        this.smoke.update(smoking.map(({ point }) => point), this.slide, speed)
+        this.smoke.update(smoking.map(({ point }) => point), this.slide, velocity)
     }
 
     setEnergy()
@@ -373,9 +372,9 @@ export class VisualVehicle
         this.parts.chassis.quaternion.copy(physicalVehicle.quaternion)
         
         // Wheels
-        this.wheels.steering += (physicalVehicle.steer - this.wheels.steering) * this.game.ticker.deltaScaled * 16
+        this.wheels.steering += (physicalVehicle.steer - this.wheels.steering) * Math.min(1, this.game.ticker.deltaScaled * 16)
 
-        const wheelsRotation = (physicalVehicle.forwardSpeed) / physicalVehicle.wheels.settings.radius * 0.006
+        const wheelsRotation = (physicalVehicle.forwardSpeed) / physicalVehicle.wheels.settings.radius * this.game.ticker.deltaScaled * 0.18
 
         for(let i = 0; i < 4; i++)
         {
@@ -403,7 +402,7 @@ export class VisualVehicle
             wheelY = Math.min(wheelY, this.car.wheels.top)
 
             visualWheel.container.position.x = physicalWheel.basePosition.x
-            visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * 25 * this.game.ticker.deltaScaled
+            visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * Math.min(1, 25 * this.game.ticker.deltaScaled)
             visualWheel.container.position.z = physicalWheel.basePosition.z
 
             if(visualWheel.suspension)

@@ -6,7 +6,7 @@ export class Title
     {
         this.game = Game.getInstance()
 
-        this.interval = 1/60
+        this.interval = 1/4 // The browser draws its tabs again each time
         this.lastTime = 0
         this.offset = 0
         this.offsetRounded = 0

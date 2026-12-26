@@ -1,11 +1,15 @@
+import { Events } from '../Events.js'
 import { Game } from '../Game.js'
 import * as THREE from 'three/webgpu'
+import { getStepsCount } from './driving.js'
 
 export class Physics
 {
     constructor()
     {
         this.game = Game.getInstance()
+
+        this.events = new Events() // beforeStep and afterStep, with the duration of the step in game time
 
         this.world = new this.game.RAPIER.World(
             { x: 0.0, y: -9.81, z: 0.0 },
@@ -251,8 +255,29 @@ export class Physics
 
     update()
     {
-        this.world.timestep = this.game.ticker.deltaScaled
-    
+        const { delta, scale } = this.game.ticker
+
+        // Nothing moves without time, and a division by zero would throw the car out of the world
+        if(delta <= 0)
+            return
+
+        this.updateWater()
+
+        const count = getStepsCount(delta)
+        const step = delta * scale / count
+        this.world.timestep = step
+
+        for(let i = 0; i < count; i++)
+        {
+            this.events.trigger('beforeStep', [ step ])
+            this.world.step(this.eventQueue)
+            this.reportCollisions()
+            this.events.trigger('afterStep', [ step ])
+        }
+    }
+
+    updateWater()
+    {
         for(const physical of this.physicals)
         {
             const waterDepth = Math.max(- physical.body.translation(this.tempPosition).y, this.game.water.surfaceElevation)
@@ -269,10 +294,10 @@ export class Physics
                 physical.body.setAngularDamping(physical.angularDamping)
             }
         }
-        
-        // this.world.step()
-        this.world.step(this.eventQueue)
+    }
 
+    reportCollisions()
+    {
         // // Works but not handy
         // this.eventQueue.drainCollisionEvents((handle1, handle2, started) =>
         // {

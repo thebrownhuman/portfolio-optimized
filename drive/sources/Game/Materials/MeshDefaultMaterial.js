@@ -96,10 +96,13 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
             // Snow on everything that faces up
             if(this.hasSnow)
             {
-                const grain = nature.clouds(positionWorld.xz.mul(0.41)).g
-                const lies = nature.snowNode(positionWorld.xz, positionWorld.y).mul(normal.y.add(grain.sub(0.5).mul(0.3)).smoothstep(0.5, 0.72))
-                baseColor.assign(mix(baseColor, nature.snowColorNode(grain), lies))
-                roughness.assign(mix(roughness, 0.8, lies))
+                If(nature.snows(positionWorld.y), () =>
+                {
+                    const grain = nature.clouds(positionWorld.xz.mul(0.41)).g
+                    const lies = nature.snowNode(positionWorld.xz, positionWorld.y).mul(normal.y.add(grain.sub(0.5).mul(0.3)).smoothstep(0.5, 0.72))
+                    baseColor.assign(mix(baseColor, nature.snowColorNode(grain), lies))
+                    roughness.assign(mix(roughness, 0.8, lies))
+                })
             }
 
             // Water

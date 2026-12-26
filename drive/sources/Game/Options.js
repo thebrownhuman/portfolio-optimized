@@ -28,16 +28,14 @@ export class Options
     {
         const element = this.element.querySelector('.js-quality-toggle')
         const text = element.querySelector('span')
-        text.textContent = this.game.quality.level === 0 ? 'High' : 'Low'
+        const labels = { auto: 'Auto', high: 'High', low: 'Low' }
+        const modes = Object.keys(labels)
+        text.textContent = labels[this.game.quality.mode]
 
         element.addEventListener('click', () =>
         {
-            this.game.quality.changeLevel(this.game.quality.level === 0 ? 1 : 0)
-        })
-
-        this.game.quality.events.on('change', () =>
-        {
-            text.textContent = this.game.quality.level === 0 ? 'High' : 'Low'
+            this.game.quality.setMode(modes[(modes.indexOf(this.game.quality.mode) + 1) % modes.length])
+            text.textContent = labels[this.game.quality.mode]
         })
     }
 

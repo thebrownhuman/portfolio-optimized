@@ -297,7 +297,7 @@ export class Leaves
     {
         this.focusPoint.value.set(this.game.view.optimalArea.position.x, this.game.view.optimalArea.position.z)
 
-        this.vehicleVelocity.value.copy(this.game.physicalVehicle.velocity)
+        this.vehicleVelocity.value.copy(this.game.physicalVehicle.velocity).multiplyScalar(this.game.ticker.deltaScaled)
         this.vehiclePosition.value.copy(this.game.physicalVehicle.position)
         this.game.rendering.renderer.computeAsync(this.updateCompute)
 

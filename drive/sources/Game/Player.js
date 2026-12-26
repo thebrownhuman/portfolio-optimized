@@ -150,7 +150,7 @@ export class Player
                     const delta = volume - item.volume
 
                     if(delta > 0)
-                        item.volume += delta * this.game.ticker.deltaScaled * 20
+                        item.volume += delta * Math.min(1, this.game.ticker.deltaScaled * 20)
                     else
                         item.volume += delta * this.game.ticker.deltaScaled * 5
                     

@@ -100,6 +100,9 @@ export class Nature
             return smoothstep(edge, edge.add(0.16), patchy)
         })
 
+        /** Could there be any at that height? */
+        this.snows = (height) => this.cover.greaterThan(0).or(height.greaterThan(this.snowLine.sub(3)))
+
         this.snowColorNode = Fn(([ grain ]) => vec3(0.72, 0.74, 0.78).mul(grain.mul(0.2).add(0.88)))
 
         /** Colour of a meadow, the same for the blades and for the soil under them */
