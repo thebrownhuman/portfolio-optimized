@@ -1,0 +1,100 @@
+import { along, PADS, road } from './layout.js'
+
+/**
+ * Where the résumé stands in the world. The kit builds frames and posts at these places,
+ * World/Places puts writing, pictures and buttons on them.
+ */
+
+/** rotation.y of whatever faces the camera */
+export const FACING = Math.PI / 4
+
+/** How far boards lean back towards the camera above */
+export const LEAN = 0.24
+
+const beside = (name, part, side) => ({ ...along(name, part, side), angle: FACING })
+const at = ({ x, z }, right, away = 0) => ({ x: x + (right - away) * Math.SQRT1_2, z: z - (right + away) * Math.SQRT1_2, angle: FACING })
+
+export const BOARDS = {
+    // From the foot of the mountain up to the summit, oldest first
+    career: {
+        width: 5.2, height: 2.6, clearance: 0.55,
+        spots: [ beside('pass', 0.145, 3.5), beside('pass', 0.411, - 3.5), beside('pass', 0.612, - 4.3), at(PADS.summit, 0, 4.6) ],
+    },
+
+    // Along the promenade, the lake behind them
+    projects: {
+        width: 5.2, height: 3.7, clearance: 0.5,
+        spots: [ [ 0.463, 6.1 ], [ 0.509, 5.7 ], [ 0.556, 5.1 ], [ 0.602, 4.7 ], [ 0.65, 4.7 ] ].map(([ part, side ]) => beside('boulevard', part, side)),
+    },
+
+    // One at the end of each frond of the palm
+    links: {
+        width: 2.7, height: 2.7, clearance: 0.5,
+        spots: [ 0, 1, 2, 3, 4, 5 ].map(i => beside(`frond${i}`, 0.9, i % 2 ? 4.2 : - 4.2)),
+    },
+
+    landing: {
+        width: 4.4, height: 2.3, clearance: 0.5,
+        spots: [ at(PADS.landing, - 7.2, - 0.1) ],
+    },
+}
+
+/** Boards with the height of their lower edge. `height`: ground at a place */
+export function placeBoards(kind, height)
+{
+    const { width, height: tall, clearance, spots } = BOARDS[kind]
+
+    return spots.map(({ x, z, angle }) =>
+    {
+        const ground = Array.from({ length: 7 }, (_, i) =>
+        {
+            const across = (i / 6 - 0.5) * width
+            return height(x + Math.cos(angle) * across, z - Math.sin(angle) * across)
+        })
+
+        return { x, y: Math.max(...ground, 0) + clearance, z, angle, width, height: tall, low: Math.min(...ground) }
+    })
+}
+
+/** Rows of the name on the landing: middle of each row, on the ground */
+export const NAME = {
+    rows: [ 'SHIVANSH', 'MISHRA' ],
+    size: 2.1, // Metres per em
+    depth: 0.5,
+    places: [ at(PADS.landing, 0.6, 3.1), at(PADS.landing, 0.6, 1) ],
+}
+
+/** What stands around the car at the start */
+export const CAMP = {
+    controls: at(PADS.landing, - 5, - 3.9),
+    map: at(PADS.landing, 5.6, - 2.2),
+    fire: at(PADS.landing, 7.7, 2.4),
+}
+
+/** The race: gates across the road, the first of them is the start and the finish */
+export const TRACK = {
+    half: road('circuit').half,
+    line: 0.035,
+    grid: 0.008, // Where the car waits for the lights
+    fast: 18, // Seconds of a lap to be proud of
+    gates: 8, // As many as the server wants to have timings for
+    lights: { across: [ - 1.1, 0, 1.1 ], height: 4.95, radius: 0.36 },
+    button: at(PADS.paddock, 1.2, 3.6),
+    timer: at(PADS.paddock, - 1, 5),
+    leaderboard: { ...at(PADS.paddock, - 5.5, 4.2), width: 4.4, height: 4.8, clearance: 0.7 },
+    podium: { ...at(PADS.paddock, 5, - 2), width: 3.3, depth: 3.4, steps: [ 0.85, 1.25, 0.6 ], colors: [ '#7f8a93', '#c8932b', '#a05f34' ] },
+    dancers: [ at(PADS.paddock, - 9, 3), at(PADS.paddock, 11, - 2.4) ],
+    cones: [ [ 0.33, - 1 ], [ 0.355, - 1 ], [ 0.38, - 1 ], [ 0.47, 1 ], [ 0.49, 1 ], [ 0.6, 1 ], [ 0.625, 1 ], [ 0.68, - 1 ], [ 0.7, - 1 ] ]
+        .map(([ part, side ]) => along('circuit', part, side * (road('circuit').half - 0.9))),
+}
+
+/** Heap of crates in the middle of the old town: right, up and away from the middle, in crates */
+export const CRATES = {
+    size: 1.45,
+    middle: at(PADS.lab, 0, 1.5),
+    heap: [
+        [ - 2, 0, 0 ], [ - 1, 0, 0 ], [ 0, 0, 0 ], [ 1, 0, 0 ], [ 2, 0, 0 ],
+        [ - 1.5, 1, 0 ], [ - 0.5, 1, 0 ], [ 0.5, 1, 0 ], [ 1.5, 1, 0 ],
+        [ - 0.5, 2, 0 ], [ 0.5, 2, 0 ],
+    ],
+}

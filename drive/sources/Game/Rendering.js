@@ -48,6 +48,9 @@ export class Rendering
         this.renderer.setPixelRatio(this.game.viewport.pixelRatio)
         this.renderer.sortObjects = false
 
+        // Bright parts roll off like on film instead of clipping
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+
         this.renderer.domElement.classList.add('experience')
         this.renderer.shadowMap.enabled = true
         // this.renderer.shadowMap.type = THREE.PCFSoftShadowMap

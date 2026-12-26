@@ -648,8 +648,8 @@ export class Player
         }
 
         // Sea achievement
-        const distanceToCenter = this.position2.length()
-        if(distanceToCenter > 120)
+        const { x, z } = this.position
+        if(this.game.land.getHeight(x, z) < - 1 && this.game.land.getSeaGap(x, z) < - 12)
             this.game.achievements.setProgress('sea', 1)
 
         // Go high achievements

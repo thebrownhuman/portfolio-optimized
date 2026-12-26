@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import gsap from 'gsap'
 import { Game } from '../Game.js'
 import { InstancedGroup } from '../InstancedGroup.js'
+import { EXPLOSIVES } from '../Land/stunts.js'
 
 export class ExplosiveCrates
 {
@@ -10,8 +11,8 @@ export class ExplosiveCrates
         this.game = Game.getInstance()
 
         // Base and references
-        const [ base, references ] = InstancedGroup.getBaseAndReferencesFromInstances(this.game.resources.explosiveCratesModel.scene.children)
-        this.references = references
+        const [ base ] = InstancedGroup.getBaseAndReferencesFromInstances(this.game.resources.explosiveCratesModel.scene.children)
+        this.references = this.game.land.place(EXPLOSIVES)
         
         // Setup base
         base.castShadow = true

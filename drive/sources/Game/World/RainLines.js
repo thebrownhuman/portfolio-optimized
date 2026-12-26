@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { attribute, clamp, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
-import { lerp, remap, remapClamp } from '../utilities/maths.js'
+import { clamp, remapClamp } from '../utilities/maths.js'
 
 export class RainLines
 {
@@ -49,7 +49,8 @@ export class RainLines
             { label: 'visibleRatio', min: 0, max: 1, step: 0.001 },
             () =>
             {
-                return Math.pow(this.game.weather.rain.value, 2)
+                // Below zero it falls as snow
+                return Math.pow(this.game.weather.rain.value, 2) * (1 - Math.pow(clamp(this.game.weather.snow.value, 0, 1), 0.5))
             }
         )
 
@@ -60,12 +61,7 @@ export class RainLines
             { label: 'length', min: 0, max: 10, step: 0.001 },
             () =>
             {
-                const baseLength = remapClamp(this.game.weather.rain.value, 0, 1, 1, 3)
-
-                const snowRatio = 1 - Math.pow(1 - Math.max(this.game.weather.snow.value, 0), 4)
-                const snowLength = 0.03
-
-                return lerp(baseLength, snowLength, snowRatio)
+                return remapClamp(this.game.weather.rain.value, 0, 1, 1, 3)
             }
         )
 
@@ -76,12 +72,7 @@ export class RainLines
             { label: 'speed', min: 0, max: 1, step: 0.001 },
             () =>
             {
-                const baseSpeed = remapClamp(this.game.weather.rain.value, 0, 1, 0.2, 0.4)
-
-                const snowRatio = 1 - Math.pow(1 - Math.max(this.game.weather.snow.value, 0), 4)
-                const snowSpeed = 0.05
-
-                return lerp(baseSpeed, snowSpeed, snowRatio)
+                return remapClamp(this.game.weather.rain.value, 0, 1, 0.8, 1.3)
             }
         )
 
@@ -234,6 +225,7 @@ export class RainLines
 
         if(this.mesh.visible)
         {
+            this.mesh.position.y = Math.max(this.game.view.focusPoint.smoothedPosition.y - 2, -0.3)
             this.center.value.set(this.game.view.optimalArea.position.x, this.game.view.optimalArea.position.z)
             this.localTime.value += this.game.ticker.deltaScaled * this.speed
 

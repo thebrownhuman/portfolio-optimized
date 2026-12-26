@@ -169,7 +169,7 @@ export class Track
             
             const newPosition = vec3(
                 trackData.x.add(trailPosition.x),
-                trackData.y,
+                0, // Wheels climb hills, the camera above them doesn't
                 trackData.z.add(trailPosition.y)
             )
 

@@ -103,7 +103,7 @@ export class Confetti
                 const strength = randomProgressBuffer.mul(99).fract()
                 const x = baseX.mul(progress).mul(strength).mul(confetti.radiusUniform)
                 const z = baseZ.mul(progress).mul(strength).mul(confetti.radiusUniform)
-                const y = progress.mul(2).oneMinus().pow(2).oneMinus().mul(strength).mul(confetti.elevationUniform)
+                const y = progress.mul(2).oneMinus().pow2().oneMinus().mul(strength).mul(confetti.elevationUniform)
 
                 const finalPosition = vec3(basePosition.x.add(x), basePosition.y.add(y), basePosition.z.add(z))
 

@@ -99,6 +99,14 @@ export class View
         }
     }
 
+    /** Moves the focus up or down to the ground, without easing */
+    settle()
+    {
+        const { trackedPosition, position, smoothedPosition } = this.focusPoint
+        const height = Math.max(this.game.land.getHeight(position.x, position.z), 0)
+        trackedPosition.y = position.y = smoothedPosition.y = height
+    }
+
     toggleMode()
     {
         this.setMode(this.mode === View.MODE_FREE ? View.MODE_DEFAULT : View.MODE_FREE)
@@ -121,6 +129,7 @@ export class View
         
         this.focusPoint = {}
         this.focusPoint.trackedPosition = new THREE.Vector3(defaultRespawn.position.x, 0, defaultRespawn.position.z)
+        this.focusPoint.carHeight = 0.9 // Middle of the car above the ground
         this.focusPoint.isTracking = true
         this.focusPoint.position = this.focusPoint.trackedPosition.clone()
         this.focusPoint.smoothedPosition = this.focusPoint.trackedPosition.clone()
@@ -488,6 +497,16 @@ export class View
 
         this.game.scene.add(this.camera, this.defaultCamera, this.freeCamera)
 
+        // How many times further away than usual the camera is, for haze, light and depth. See Intro
+        this.reach = 1
+        this.setReach = (reach) =>
+        {
+            this.reach = Math.max(reach, 1)
+            this.camera.near = 0.1 * this.reach
+            this.camera.far = 200 * this.reach
+            this.camera.updateProjectionMatrix()
+        }
+
         this.cameraHelper = new THREE.CameraHelper(this.defaultCamera)
         this.cameraHelper.visible = false
         this.cameraHelper.userData.preventPreRender = true
@@ -544,7 +563,7 @@ export class View
         {
             this.cinematic.active = false
             gsap.to(this.cinematic, { progress: 0, duration: 1, ease: 'power2.inOut', overwrite: true })
-            gsap.to(this.game.rendering.cheapDOFPass.strength, { value: 1.5, duration: 1.5, ease: 'power2.inOut', overwrite: true })
+            gsap.to(this.game.rendering.cheapDOFPass.strength, { value: 1, duration: 1.5, ease: 'power2.inOut', overwrite: true })
         }
     }
 
@@ -731,6 +750,14 @@ export class View
             this.focusPoint.position.z = this.focusPoint.trackedPosition.z
         }
 
+        // Height: under the car, or the ground while somebody looks around
+        if(this.game.land.heights)
+        {
+            this.focusPoint.position.y = this.focusPoint.isTracking ?
+                Math.max(this.focusPoint.trackedPosition.y - this.focusPoint.carHeight, -0.3) :
+                Math.max(this.game.land.getHeight(this.focusPoint.position.x, this.focusPoint.position.z), 0)
+        }
+
         if(this.focusPoint.magnet.active)
         {
             const magnetDelta = { x: this.focusPoint.trackedPosition.x - this.focusPoint.position.x, z: this.focusPoint.trackedPosition.z - this.focusPoint.position.z }
@@ -767,6 +794,10 @@ export class View
         //         gsap.to(this.focusPoint, { overwrite: true, easing: 1, duration: 1.5, ease: 'power4.out' })
         //     }
         // }
+
+        // Bumps and jumps shake the car, not the picture
+        const isFar = Math.hypot(this.focusPoint.position.x - this.focusPoint.smoothedPosition.x, this.focusPoint.position.z - this.focusPoint.smoothedPosition.z) > 15
+        newSmoothFocusPoint.y = lerp(this.focusPoint.smoothedPosition.y, this.focusPoint.position.y, isFar ? 1 : 1 - Math.exp(-5 * this.game.ticker.delta))
 
         const smoothFocusPointDelta = newSmoothFocusPoint.clone().sub(this.focusPoint.smoothedPosition)
         const focusPointSpeed = Math.hypot(smoothFocusPointDelta.x, smoothFocusPointDelta.z) / this.game.ticker.delta
@@ -854,7 +885,7 @@ export class View
         // Optimal area
         this.optimalArea.position
             .copy(this.optimalArea.basePosition)
-            .add(new THREE.Vector3(this.focusPoint.smoothedPosition.x, 0, this.focusPoint.smoothedPosition.z))
+            .add(this.focusPoint.smoothedPosition)
 
         for(const point of this.optimalArea.quad2)
         {
