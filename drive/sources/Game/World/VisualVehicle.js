@@ -3,60 +3,68 @@ import { Game } from '../Game.js'
 import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
-import { cameraPosition, color, Fn, min, mix, normalWorld, positionViewDirection, positionWorld, screenCoordinate, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { getWheelY } from '../../data/cars.js'
+import { NitroFlames } from '../Cars/effects/NitroFlames.js'
+import { SkidMarks } from '../Cars/effects/SkidMarks.js'
+import { TyreSmoke } from '../Cars/effects/TyreSmoke.js'
+import { mix, uniform, vec3 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
 import gsap from 'gsap'
-import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
-import { CarDirt } from './CarDirt.js'
 
 export class VisualVehicle
 {
-    constructor(model)
+    constructor(model, car)
     {
         this.game = Game.getInstance()
-        
-        this.model = model
 
-        this.setParts()
+        // Lights and effects stay when the car changes
         this.setMainGroundTrack()
-        this.setWheels()
         this.setBlinkers()
         this.setBackLights()
-        this.setAntenna()
         this.setBoostTrails()
         this.setBoostAnimation()
+        this.setEffects()
         this.setScreenPosition()
-        this.setPaints()
 
-        this.tickCallback = () =>
+        this.setCar(model, car)
+
+        this.game.achievements.events.on('rewardActiveChange', () =>
+        {
+            this.setPaint()
+        })
+
+        this.game.ticker.events.on('tick', () =>
         {
             this.update()
-        }
-        this.game.ticker.events.on('tick', this.tickCallback, 8)
+        }, 8)
     }
 
-    destroy()
+    /**
+     * @param {THREE.Object3D} model Is taken apart, so it has to be a copy
+     * @param {object} car One of data/cars.js
+     */
+    setCar(model, car)
     {
-        this.game.ticker.events.off('tick', this.tickCallback)
+        // Previous car
+        this.parts?.chassis.removeFromParent()
+        this.antenna?.head.removeFromParent()
 
-        if(this.blinkers)
-        {
-            this.game.inputs.events.off('left', this.blinkers.leftCallback)
-            this.game.inputs.events.off('right', this.blinkers.rightCallback)
-        }
+        this.model = model
+        this.car = car
 
-        for(let partName in this.parts)
-        {
-            const part = this.parts[partName]
-            part.removeFromParent()
-        }
+        this.setParts()
+        this.setWheels()
+        this.setAntenna()
+        this.setEnergy()
+        this.setPaint()
 
-        this.game.tracks.remove(this.mainGroundTrack)
+        const [ x, y, z ] = car.trails
+        this.boostTrails.leftReference.position.set(x, y, - z)
+        this.boostTrails.rightReference.position.set(x, y, z)
+        this.parts.chassis.add(this.boostTrails.leftReference, this.boostTrails.rightReference)
+        this.flames.setCar(car, this.parts.chassis)
 
-        for(const wheel of this.wheels.items)
-        {
-            this.game.tracks.remove(wheel.groundTrack)
-        }
+        this.game.cars.paints.dirt.setHeights(car)
     }
 
     setParts()
@@ -104,7 +112,6 @@ export class VisualVehicle
 
         // Chassis
         this.parts.chassis.rotation.reorder('YXZ')
-        this.game.materials.updateObject(this.parts.chassis)
         this.game.scene.add(this.parts.chassis)
 
         // Blinker left
@@ -123,138 +130,23 @@ export class VisualVehicle
         if(this.parts.backLights)
             this.parts.backLights.visible = false
 
-        // Wheel
-        this.game.materials.updateObject(this.parts.wheelContainer)
+        // Loaded models come with names in place of materials
+        if(!this.car.build)
+        {
+            this.game.materials.updateObject(this.parts.chassis)
+            this.game.materials.updateObject(this.parts.wheelContainer)
+        }
     }
 
-    setPaints()
+    setPaint()
     {
-        this.paints = {}
+        const material = this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name)
 
-        this.paints.choices = {}
-
-        this.dirt = new CarDirt()
-
-        const createPaint = (name, colorA, colorB) =>
+        for(const mesh of [ this.parts.bodyPainted, ...this.wheels.items.map((wheel) => wheel.painted) ])
         {
-            const debugPanel = this.game.materials.debugPanel?.addFolder({ title: `${name}Paint` })
-            this.paints.choices[name] = this.game.materials.createGradient(`${name}Paint`, colorA, colorB, debugPanel, (node) => this.dirt.getNode(node))
+            if(mesh)
+                mesh.material = material
         }
-
-        createPaint('blue', '#38a3ff', '#2a2fc4')
-        createPaint('red', '#ff3a3a', '#721551')
-        createPaint('orange', '#ff940d', '#af0071')
-        createPaint('white', '#ffffff', '#b5b5b5')
-        createPaint('black', '#626262', '#262526')
-
-        // Flames
-        {
-            const material = this.paints.choices.red.clone()
-            const baseOutput = material.outputNode
-            const colorA = uniform(color('#ff9c20'))
-            const colorB = uniform(color('#ff0000'))
-            const emissiveStrength = uniform(7.75)
-
-            material.outputNode = Fn(() =>
-            {
-                // Flames
-                {
-                    const newUv = uv(1).toVar()
-                    const uv3 = newUv.sub(vec2(0, this.game.ticker.elapsedScaledUniform.mul(-0.075))).mul(vec2(0.96 * 1.3, 0.35 * 1.3))
-                    const noise3 = texture(this.game.noises.voronoi, uv3).r
-
-                    const uv4 = newUv.sub(vec2(0, this.game.ticker.elapsedScaledUniform.mul(-0.041))).mul(vec2(1.28 * 1.3, 0.75 * 1.3))
-                    const noise4 = texture(this.game.noises.voronoi, uv4).r
-
-                    const noiseFinal = min(noise3, noise4)
-                    const stepTreshold = newUv.y.oneMinus()
-                    const flameMix = noiseFinal.step(stepTreshold)
-
-                    const flameColor = mix(colorA, colorB, newUv.y).mul(emissiveStrength)
-
-                    baseOutput.rgb.assign(mix(baseOutput.rgb, flameColor, flameMix))
-                }
-
-
-                return baseOutput
-            })()
-
-            this.paints.choices.flames = material
-
-            // Debug
-            if(this.game.debug.active && this.game.materials.debugPanel)
-            {
-                const debugPanel = this.game.materials.debugPanel.addFolder({
-                    title: 'flames',
-                    expanded: true,
-                })
-                this.game.debug.addThreeColorBinding(debugPanel, colorA.value, 'flamesColorA')
-                this.game.debug.addThreeColorBinding(debugPanel, colorB.value, 'flamesColorB')
-                debugPanel.addBinding(emissiveStrength, 'value', { label: 'emissiveStrength', min: 1, max: 10, step: 0.001 })
-            }
-        }
-        
-        // Abyssal
-        {
-            const material = new THREE.MeshBasicMaterial({ wireframe: false })
-            const fresnelColor = uniform(color('#6053ff'))
-            const fresnelIntensity = uniform(30)
-            const starsIntensity = uniform(10)
-
-            material.outputNode = Fn(() =>
-            {
-                const starsUv = screenCoordinate.div(256).fract()
-                const starsColor = texture(this.game.resources.behindTheSceneStarsTexture, starsUv).rgb.pow(2).mul(starsIntensity)
-				
-                const viewDirection = positionWorld.sub( cameraPosition ).normalize();
-                const fresnel = viewDirection.dot(normalWorld).remapClamp(-0.2, -0.4, 1, 0)
-                
-                const fresnelFinalColor = fresnelColor.mul(fresnelIntensity)
-                const finalColor = mix(starsColor, fresnelFinalColor, fresnel)
-
-                finalColor.assign(MeshDefaultMaterial.revealDiscardNodeBuilder(this.game, finalColor))
-
-                return vec4(finalColor, 1)
-            })()
-
-            this.paints.choices.abyssal = material
-
-            // Debug
-            if(this.game.debug.active && this.game.materials.debugPanel)
-            {
-                const debugPanel = this.game.materials.debugPanel.addFolder({
-                    title: 'abyssal',
-                    expanded: true,
-                })
-                this.game.debug.addThreeColorBinding(debugPanel, fresnelColor.value, 'fresnelColor')
-                debugPanel.addBinding(fresnelIntensity, 'value', { label: 'fresnelIntensity', min: 1, max: 40, step: 0.001 })
-                debugPanel.addBinding(starsIntensity, 'value', { label: 'starsIntensity', min: 1, max: 40, step: 0.001 })
-            }
-        }
-
-        this.paints.changeTo = (name = 'blue') =>
-        {
-            const material = this.paints.choices[name]
-
-            if(!material)
-                return false
-
-            this.parts.bodyPainted.material = material
-
-            for(const wheel of this.wheels.items)
-            {
-                if(wheel.painted)
-                    wheel.painted.material = material
-            }
-        }
-        
-        // From achievemnts
-        this.paints.changeTo(this.game.achievements.rewards.current.name)
-
-        this.game.achievements.events.on('rewardActiveChange', (reward) =>
-        {
-            this.paints.changeTo(reward.name)
-        })
     }
 
     setMainGroundTrack()
@@ -264,10 +156,14 @@ export class VisualVehicle
 
     setWheels()
     {
+        // Tracks on the ground stay
+        const groundTracks = this.wheels?.items.map((wheel) => wheel.groundTrack)
+
         // Setup
         this.wheels = {}
         this.wheels.items = []
         this.wheels.steering = 0
+        this.wheels.restY = getWheelY(this.car.wheels)
 
         // Create wheels
         for(let i = 0; i < 4; i++)
@@ -276,6 +172,7 @@ export class VisualVehicle
 
             // Clone group
             wheel.container = this.parts.wheelContainer.clone(true)
+            wheel.container.position.y = this.wheels.restY
             this.parts.chassis.add(wheel.container)
 
             wheel.container.traverse((child) =>
@@ -295,7 +192,7 @@ export class VisualVehicle
                 wheel.container.rotation.y = Math.PI
 
             // Add new track
-            wheel.groundTrack = this.game.tracks.add(new Track(0.5, 'r'))
+            wheel.groundTrack = groundTracks?.[i] ?? this.game.tracks.add(new Track(0.5, 'r'))
 
             this.wheels.items.push(wheel)
         }
@@ -303,13 +200,19 @@ export class VisualVehicle
 
     setBlinkers()
     {
-        if(!this.parts.blinkerLeft)
-            return
-            
-        this.blinkers = {}
-
         let running = false
         let on = false
+
+        const show = () =>
+        {
+            for(const side of [ 'Left', 'Right' ])
+            {
+                const part = this.parts[`blinker${side}`]
+
+                if(part)
+                    part.visible = on && this.game.inputs.actions.get(side.toLowerCase()).active
+            }
+        }
 
         const start = () =>
         {
@@ -319,8 +222,7 @@ export class VisualVehicle
             running = true
             on = true
 
-            this.parts.blinkerLeft.visible = this.game.inputs.actions.get('left').active ? on : false
-            this.parts.blinkerRight.visible = this.game.inputs.actions.get('right').active ? on : false
+            show()
 
             gsap.delayedCall(0.8, blink)
         }
@@ -329,8 +231,7 @@ export class VisualVehicle
         {
             on = !on
 
-            this.parts.blinkerLeft.visible = this.game.inputs.actions.get('left').active ? on : false
-            this.parts.blinkerRight.visible = this.game.inputs.actions.get('right').active ? on : false
+            show()
 
             if(!this.game.inputs.actions.get('left').active && !this.game.inputs.actions.get('right').active && !on)
             {
@@ -342,20 +243,14 @@ export class VisualVehicle
             }
         }
 
-        this.blinkers.leftCallback = (active) =>
+        for(const name of [ 'left', 'right' ])
         {
-            if(active.active)
-                start()
+            this.game.inputs.events.on(name, (action) =>
+            {
+                if(action.active)
+                    start()
+            })
         }
-        
-        this.blinkers.rightCallback = (active) =>
-        {
-            if(active.active)
-                start()
-        }
-
-        this.game.inputs.events.on('left', this.blinkers.leftCallback)
-        this.game.inputs.events.on('right', this.blinkers.rightCallback)
     }
 
     setBackLights()
@@ -366,14 +261,15 @@ export class VisualVehicle
 
     setAntenna()
     {
+        this.antenna = null
+
         if(!this.parts.antenna)
             return
 
         this.antenna = {}
         this.antenna.target = new THREE.Vector3(0, 2, 0)
-        this.antenna.target = new THREE.Vector3(0, 2, 0)
         this.antenna.object = this.parts.antenna
-        this.antenna.head = this.game.resources.vehicle.scene.getObjectByName('antennaHead')
+        this.antenna.head = this.model.getObjectByName('antennaHead')
         this.antenna.headAxle = this.antenna.head.children[0]
         this.antenna.headReference = this.antenna.object.getObjectByName('antennaHeadReference')
 
@@ -387,15 +283,11 @@ export class VisualVehicle
         this.boostTrails.instance = new Trails()
 
         this.boostTrails.leftReference = new THREE.Object3D()
-        this.boostTrails.leftReference.position.set(-1.28, 0.1, -0.55)
-        this.parts.chassis.add(this.boostTrails.leftReference)
 
         this.boostTrails.left = this.boostTrails.instance.create()
         this.boostTrails.leftReference.getWorldPosition(this.boostTrails.left.position)
     
         this.boostTrails.rightReference = new THREE.Object3D()
-        this.boostTrails.rightReference.position.set(-1.28, 0.1, 0.55)
-        this.parts.chassis.add(this.boostTrails.rightReference)
 
         this.boostTrails.right = this.boostTrails.instance.create()
         this.boostTrails.rightReference.getWorldPosition(this.boostTrails.right.position)
@@ -407,18 +299,64 @@ export class VisualVehicle
         this.boostAnimation.mix = 0
         this.boostAnimation.speed = 1.2
         this.boostAnimation.mixUniform = uniform(0)
+        this.boostAnimation.material = null
+    }
 
-        // Energy
-        if(this.parts.energy)
+    setEffects()
+    {
+        this.flames = new NitroFlames()
+        this.smoke = new TyreSmoke()
+        this.skidMarks = new SkidMarks()
+        this.slide = 0 // From 0 to 1, how much the tyres slip
+        this.sliding = Array.from({ length: 4 }, () => ({ point: new THREE.Vector3(), strength: 0 }))
+    }
+
+    updateEffects()
+    {
+        const { player, physicalVehicle } = this.game
+        const { drift, wheels, velocity, xzSpeed } = physicalVehicle
+
+        this.flames.update(physicalVehicle.nitro.burning)
+
+        // Back wheels slide in a drift, brakes lock all of them
+        const drifting = drift.strength * remapClamp(Math.abs(drift.slipAngle), 0.12, 0.45, 0, 1)
+        const locked = player.braking ? remapClamp(xzSpeed, 3, 9, 0, 0.6) : 0
+
+        this.sliding.forEach((sliding, i) =>
+        {
+            const { inContact, contactPoint } = wheels.items[i]
+            sliding.strength = 0
+
+            if(inContact && contactPoint)
+            {
+                sliding.point.copy(contactPoint)
+                sliding.strength = Math.max(locked, i > 1 ? drifting : drifting > 0.8 ? 0.3 : 0)
+            }
+        })
+
+        this.slide = Math.max(drifting, locked) * remapClamp(xzSpeed, 2, 8, 0.3, 1)
+        this.skidMarks.update(this.sliding, this.car.wheels.width * 0.8)
+
+        const smoking = this.sliding.slice(2).filter(({ strength }) => strength > 0.05)
+        const speed = velocity.clone().divideScalar(this.game.ticker.deltaScaled)
+        this.smoke.update(smoking.map(({ point }) => point), this.slide, speed)
+    }
+
+    setEnergy()
+    {
+        if(!this.parts.energy)
+            return
+
+        if(!this.boostAnimation.material)
         {
             const emissiveOuput = this.game.materials.getFromName('emissivePurpleRadialGradient').outputNode
             const defaultOutput = this.parts.energy.material.outputNode
 
-            const material = new THREE.MeshLambertNodeMaterial()
-            material.outputNode = mix(defaultOutput, emissiveOuput, this.boostAnimation.mixUniform)
-
-            this.parts.energy.material = material
+            this.boostAnimation.material = new THREE.MeshLambertNodeMaterial()
+            this.boostAnimation.material.outputNode = mix(defaultOutput, emissiveOuput, this.boostAnimation.mixUniform)
         }
+
+        this.parts.energy.material = this.boostAnimation.material
     }
 
     setScreenPosition()
@@ -462,7 +400,7 @@ export class VisualVehicle
   
             const suspensionLength = physicalWheel.suspensionLength
             let wheelY = physicalWheel.basePosition.y - suspensionLength
-            wheelY = Math.min(wheelY, -0.5)
+            wheelY = Math.min(wheelY, this.car.wheels.top)
 
             visualWheel.container.position.x = physicalWheel.basePosition.x
             visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * 25 * this.game.ticker.deltaScaled
@@ -470,8 +408,8 @@ export class VisualVehicle
 
             if(visualWheel.suspension)
             {
-                const suspensionScale = Math.abs(visualWheel.container.position.y) - 0.5
-                visualWheel.suspension.scale.y = suspensionScale
+                const { y } = visualWheel.container.position
+                visualWheel.suspension.scale.y = this.car.build ? y / this.wheels.restY : Math.abs(y) - 0.5
             }
 
             // Ground tracks
@@ -527,6 +465,8 @@ export class VisualVehicle
                 }
             }
         }
+
+        this.updateEffects()
 
         // Boost trails
         const trailAlpha = physicalVehicle.goingForward && this.game.player.boosting && this.game.player.accelerating > 0 ? 1 : 0

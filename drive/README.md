@@ -28,7 +28,9 @@ changes on `main`. The main site has its own project and workflow.
 | WASD or arrows | drive |
 | Shift | boost |
 | Ctrl left or B | brake |
-| C or X (LB or RB on a gamepad) | drift: hold it while turning |
+| C or X (LB on a gamepad) | drift: hold it while turning, let go to straighten |
+| N or Q (RB on a gamepad) | nitro. Drifting fills the tank |
+| G | garage: choose a car |
 | Space | jump |
 | Enter | interact |
 | R, H, M, L | respawn, horn, map, sound |
@@ -60,12 +62,36 @@ trees and small objects are model files from folio-2025.
 `npm test` checks that no start point, sign or jump ends up in the water, and that the car has room
 where it starts. Run it after moving something in `layout.js`.
 
+## The cars
+
+Five cars stand in the garage next to downtown. Each has its own body, weight, engine, grip, drift,
+nitro and engine sound. The choice is kept for the next visit.
+
+| Car | Is |
+|---|---|
+| Safar | the off-roader of folio-2025, in blue |
+| Bijli | a hypercar |
+| Sherni | a super SUV |
+| Haathi | a monster truck |
+| Raftaar | a racer |
+
+- `sources/data/cars.js`: **everything that makes a car drive the way it does.** Add a car here.
+- `sources/Game/Cars/bodies/`: their shapes, made by code with `carKit.js`. They use the paint and
+  the palette of the first car. Names and shapes are my own, no brand is meant.
+- `sources/Game/Cars/Cars.js`: swaps the car. A body is made the first time somebody comes near it.
+- `sources/Game/Cars/effects/`: nitro flames, skid marks and tyre smoke.
+- `sources/Game/World/Places/Garage.js`, `Cars/CarPicker.js`: the garage and its panel.
+- `sources/Game/Physics/`: `drift.js`, `nitro.js` and `DriftScore.js`.
+
+`npm test` checks that every car is complete, slides by itself and comes back when the button is let go.
+
 ## Other changes made to folio-2025
 
 - `sources/data/`: my jobs, projects, links and lab. **Edit these files to change the résumé.** The
   other texts are in `sources/index.html`.
 - `sources/data/glyphs.json`: letter shapes for the 3D name on the ground.
-- `sources/Game/Physics/drift.js`, `PhysicsVehicle.js`: the drift.
+- `sources/Game/Physics/PhysicsVehicle.js`: takes its numbers from the chosen car.
+- `sources/Game/Hud.js`: speed, nitro tank and drift points.
 - `sources/Game/utilities/viewAngle.js`, `View.js`: the camera angle that can be turned and stays.
 - `sources/data/climate.js`, `sources/Game/utilities/climate.js`, `Weather.js`, `Cycles/Cycles.js`,
   `Options.js`: picking the weather and the time of day.
@@ -90,6 +116,7 @@ the season and the place where the car starts.
 - Game, car, small models, textures and code: [folio-2025](https://github.com/brunosimon/folio-2025), MIT,
   © 2025 Bruno Simon. The license is in `license.md` and is sent along with the site.
 - Music: Kounine, CC0.
+- Nitro and tyre sounds: made by code for this game.
 - Fonts: Amatic SC, Nunito, Reem Kufi and Baloo 2 (SIL OFL), Pally (Fontshare).
 - Skill icons: Simple Icons, CC0.
 - Made with Three.js, Rapier, GSAP, Howler.js and Vite.

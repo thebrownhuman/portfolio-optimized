@@ -49,6 +49,7 @@ export class Map
             { name: 'Projects', respawnName: 'projects', isMain: true },
             { name: 'Skills', respawnName: 'lab', isMain: true },
             { name: 'Contact', respawnName: 'social', isMain: true },
+            { name: 'Garage', respawnName: 'garage', isMain: true },
             { name: 'Marina', respawnName: 'marina' },
             { name: 'Circuit', respawnName: 'circuit' },
             { name: 'Bowling', respawnName: 'bowling' },

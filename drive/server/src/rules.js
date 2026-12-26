@@ -5,7 +5,7 @@
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from 'obscenity'
 
 export const LAP_TIMINGS = 9 // Start line, 7 checkpoints, finish line
-export const LAP_MIN = 9_000 // The track is 236 long and nobody gets its bends at more than 26 on average
+export const LAP_MIN = 7_000 // The track is 236 long and nobody gets its bends at more than 33 on average, nitro included
 export const LAP_MAX = 10 * 60_000
 const MESSAGE_LENGTH = 30
 const WORLD_LIMIT = 200

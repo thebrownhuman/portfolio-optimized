@@ -328,6 +328,8 @@ export class View
             { name: 'zoomToggle',  categories: [ 'wandering', 'racing' ], keys: [ 'Gamepad.r3' ] },
         ])
 
+        this.zoom.kick = 0 // See kickBack
+
         this.game.inputs.events.on('zoom', (action) =>
         {
             this.zoom.baseRatio -= action.value * this.zoom.sensitivity
@@ -357,6 +359,14 @@ export class View
             zoomDebugPanel.addBinding(this.zoom, 'speedEdge', { min: 0, max: 100, step: 0.001 })
             zoomDebugPanel.addBinding(this.zoom, 'sensitivity', { min: 0, max: 0.5, step: 0.0001 })
         }
+    }
+
+    /**
+     * The car shoots off and the camera stays behind for a moment
+     */
+    kickBack(strength = 1)
+    {
+        this.zoom.kick = strength
     }
 
     setSpherical()
@@ -821,6 +831,9 @@ export class View
 
             if(this.focusPoint.isTracking && this.game.quality.level === 0)
                 this.zoom.ratio += this.zoom.speedAmplitude * zoomSpeedRatio
+
+            this.zoom.kick = Math.max(0, this.zoom.kick - this.game.ticker.delta * 1.5)
+            this.zoom.ratio -= this.zoom.kick * 0.35
 
             this.zoom.smoothedRatio = lerp(this.zoom.smoothedRatio, this.zoom.ratio, this.game.ticker.delta * 10)
         }

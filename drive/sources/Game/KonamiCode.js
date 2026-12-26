@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
-import { VisualVehicle } from './World/VisualVehicle.js'
 
 export class KonamiCode
 {
@@ -52,16 +51,18 @@ export class KonamiCode
     async activate()
     {
         const files = [
-            'vehicle/oldSchool.glb',
-            'vehicle/default.glb'
+            'vehicle/oldSchool-compressed.glb',
+            'vehicle/default-compressed.glb'
         ]
         
         const resources = await this.game.resourcesLoader.load([
             [ 'vehicle', `${files[this.activationCount % 2]}?cb=${this.activationCount}`, 'gltf' ],
         ])
             
-        this.game.world.visualVehicle.destroy()
-        this.game.world.visualVehicle = new VisualVehicle(resources.vehicle.scene)
+        // Another body for the car that comes with the game
+        const [ car ] = this.game.cars.list
+        await this.game.cars.change(car)
+        this.game.world.visualVehicle.setCar(resources.vehicle.scene, car)
 
         if(this.game.world.confetti)
         {

@@ -1,0 +1,156 @@
+import * as THREE from 'three/webgpu'
+import { Game } from '../Game.js'
+import { Events } from '../Events.js'
+import { cars, getCar, getWheelY } from '../../data/cars.js'
+import { CarPaints } from './CarPaints.js'
+import { CarKit } from './carKit.js'
+import { assembleCar } from './assembleCar.js'
+
+// Loaded models have numbers after their names
+const findByName = (object, name) =>
+{
+    let found = null
+    object.traverse((child) =>
+    {
+        if(!found && child.name.startsWith(name))
+            found = child
+    })
+    return found
+}
+
+/**
+ * Which car the player drives, and the bodies of all of them
+ */
+export class Cars
+{
+    constructor()
+    {
+        this.game = Game.getInstance()
+
+        this.events = new Events()
+        this.list = cars
+        this.current = getCar(localStorage.getItem('car'))
+        this.layers = new Map()
+        this.models = new Map()
+
+        // Only the body of the car in use has to be there at the start
+        this.promise = this.load(this.current)
+    }
+
+    /**
+     * Once the materials are there
+     */
+    setPaints()
+    {
+        this.paints = new CarPaints()
+    }
+
+    async load(car)
+    {
+        if(!car.build || this.layers.has(car.id))
+            return
+
+        const build = await car.build()
+
+        // Asked twice in the meantime
+        if(this.layers.has(car.id))
+            return
+
+        const kit = new CarKit()
+        build(kit, { wheels: { ...car.wheels, y: getWheelY(car.wheels) } })
+        this.layers.set(car.id, kit.build())
+    }
+
+    /**
+     * Copy of a car that has been loaded. Geometries and materials are the same ones
+     */
+    getModel(car)
+    {
+        if(!this.models.has(car.id))
+        {
+            this.models.set(car.id, car.build ?
+                assembleCar(this.layers.get(car.id), this.paints.getMaterial(car)) :
+                this.game.resources.vehicle.scene
+            )
+        }
+
+        return this.models.get(car.id).clone(true)
+    }
+
+    /**
+     * Whole car that stands still, on its wheels, with the ground at y = 0
+     */
+    getStatue(car)
+    {
+        const model = this.getModel(car)
+        const statue = new THREE.Group()
+        const chassis = findByName(model, 'chassis')
+        const container = findByName(model, 'wheelContainer')
+        const { front, back, z, radius } = car.wheels
+        const y = getWheelY(car.wheels)
+
+        if(!car.build)
+        {
+            this.game.materials.updateObject(chassis)
+            this.game.materials.updateObject(container)
+        }
+
+        for(const x of [ front, back ])
+            for(const side of [ - 1, 1 ])
+            {
+                const wheel = container.clone(true)
+                wheel.position.set(x, y, side * z)
+                wheel.rotation.y = side > 0 ? Math.PI : 0
+                chassis.add(wheel)
+            }
+
+        const paint = this.paints.getMaterial(car)
+        chassis.traverse((child) =>
+        {
+            if(child.isMesh)
+            {
+                child.receiveShadow = true
+                child.castShadow = true
+                child.userData.isClean = true
+            }
+
+            if(/^(bodyPainted|wheelPainted)/.test(child.name))
+                child.material = paint
+
+            if(/^wheelCylinder/.test(child.name))
+                child.position.set(0, 0, 0)
+
+            if(/^wheelSuspension/.test(child.name) && !car.build)
+                child.scale.y = Math.abs(y) - 0.5
+
+            if(/^(blinker|stopLights|backLights)/.test(child.name))
+                child.visible = false
+        })
+
+        chassis.position.set(0, radius - y, 0)
+        chassis.rotation.set(0, 0, 0)
+        statue.add(chassis)
+
+        return statue
+    }
+
+    /**
+     * Swaps the car the player is in
+     */
+    async change(car)
+    {
+        await this.load(car)
+
+        if(car === this.current)
+            return
+
+        this.current = car
+        localStorage.setItem('car', car.id)
+
+        this.game.physicalVehicle.setCar(car)
+        this.game.world.visualVehicle.setCar(this.getModel(car), car)
+        this.paints.dirt.wash()
+
+        this.events.trigger('change', [ car ])
+    }
+}

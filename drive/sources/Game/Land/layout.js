@@ -133,6 +133,7 @@ export const PADS = {
     marina: { x: -22, z: -13, radius: 9, paved: 1 },
     cookie: { x: 6, z: 48, radius: 5, paved: 0 },
     achievements: { x: 0, z: 73, radius: 7, paved: 0 },
+    garage: { x: 50, z: 39, radius: 9.6, paved: 1 },
 }
 
 /** Old town, everything in there stands on stone */
@@ -203,4 +204,5 @@ export const RESPAWNS = {
     cookie: { x: 4, z: 48, angle: Math.PI * 0.75 },
     achievements: { x: 1, z: 81.5, angle: Math.PI * 0.75 },
     dunes: onRoad('desertRoad', 0.55),
+    garage: { x: 54, z: 43, angle: Math.PI * 0.75 },
 }
