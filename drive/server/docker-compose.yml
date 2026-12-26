@@ -1,0 +1,24 @@
+services:
+  drive-server:
+    build: .
+    image: drive-server
+    container_name: drive-server
+    restart: unless-stopped
+    # This machine only. Visitors come in through the Cloudflare tunnel, see README.md
+    ports:
+      - "127.0.0.1:4030:4030"
+    volumes:
+      - state:/app/data
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      options:
+        max-size: 1m
+        max-file: "3"
+
+volumes:
+  state:

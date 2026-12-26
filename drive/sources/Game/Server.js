@@ -18,6 +18,7 @@ export class Server
         }
 
         this.connected = false
+        this.retryDelay = 2 // Seconds
         this.initData = null
         this.events = new Events()
         document.documentElement.classList.add('is-server-offline')
@@ -26,17 +27,7 @@ export class Server
     start()
     {
         if(import.meta.env.VITE_SERVER_URL)
-        {
-            // First connect attempt
             this.connect()
-            
-            // Try connect
-            setInterval(() =>
-            {
-                if(!this.connected)
-                    this.connect()
-            }, 2000)
-        }
     }
 
     connect()
@@ -44,9 +35,18 @@ export class Server
         this.socket = new WebSocket(import.meta.env.VITE_SERVER_URL)
         this.socket.binaryType = 'arraybuffer'
 
+        // Closed or could not connect => Try again, each time a bit later so that a sleeping server costs nothing.
+        // The random part keeps visitors from all coming back in the same second
+        this.socket.addEventListener('close', () =>
+        {
+            setTimeout(() => { this.connect() }, this.retryDelay * (1 + Math.random() * 0.5) * 1000)
+            this.retryDelay = Math.min(this.retryDelay * 2, 60)
+        })
+
         this.socket.addEventListener('open', () =>
         {
             this.connected = true
+            this.retryDelay = 2
             document.documentElement.classList.remove('is-server-offline')
             document.documentElement.classList.add('is-server-online')
             this.events.trigger('connected')

@@ -11,6 +11,7 @@ const settings = {
     VITE_MUSIC: '1',
     VITE_WHISPERS_COUNT: '30',
     VITE_LOG: '1',
+    VITE_SERVER_URL: 'wss://drive.shivanshmishra.in/live', // Whispers, cookies, altar and leaderboard. See ./server
 }
 
 const config = {
@@ -31,7 +32,10 @@ const config = {
 export default defineConfig(({ command }) =>
 {
     if(command === 'serve')
+    {
         settings.VITE_GAME_PUBLIC = '1' // window.game, to look around while developing
+        settings.VITE_SERVER_URL = 'ws://localhost:4030/live' // `npm run dev` in ./server
+    }
 
     for(const [ name, value ] of Object.entries(settings))
         process.env[name] ??= value

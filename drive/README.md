@@ -52,8 +52,8 @@ The weather and the time of day can be picked in the options menu.
 - `sources/Game/Passes/cheapDOF.js`: the blur skips every pixel that is in focus.
 - `sources/Game/World/CarDirt.js`: mud on the car, washed off by water.
 
-Whispers, cookies and the leaderboard need the game server of folio-2025. There is none here, so
-they are switched off. To use one, set `VITE_SERVER_URL`.
+Whispers, cookies, the altar and the leaderboard are shared by all visitors through the small game server in
+[server](server). The game runs without it too. `VITE_SERVER_URL` says where it is, empty switches it off.
 
 ## While developing
 
