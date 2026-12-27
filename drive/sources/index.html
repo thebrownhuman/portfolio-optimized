@@ -69,6 +69,46 @@
             </div>
         </main>
 
+        <!-- Cars of the garage -->
+        <div class="js-garage garage" role="dialog" aria-label="Garage" inert>
+            <button class="js-garage-close close" aria-label="Close">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19" /></svg>
+            </button>
+            <div class="panel">
+                <button class="js-garage-previous arrow" aria-label="Previous car">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+                </button>
+                <div aria-live="polite">
+                    <div class="js-garage-kind kind"></div>
+                    <h2 class="js-garage-name name"></h2>
+                    <p class="js-garage-text text"></p>
+                    <button class="js-garage-choose choose"></button>
+                    <span class="hint">Enter</span>
+                </div>
+                <div class="stats-side">
+                    <ul class="js-garage-stats stats"></ul>
+                    <div class="js-garage-dots dots"></div>
+                </div>
+                <button class="js-garage-next arrow" aria-label="Next car">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Speed, nitro and drift -->
+        <div class="js-hud hud" aria-hidden="true">
+            <div class="js-hud-drift drift">
+                <span class="label">Drift</span>
+                <span class="js-hud-points value">0</span>
+                <span class="js-hud-multiplier value multiplier"></span>
+            </div>
+            <div class="speed"><span class="js-hud-speed">0</span> <span class="unit">km/h</span></div>
+            <div class="nitro">
+                <span class="key">N</span>
+                <div class="tank"><div class="js-hud-nitro fuel"></div></div>
+            </div>
+        </div>
+
         <!-- Touch buttons -->
         <div class="js-touch-buttons touch-buttons">
             <div class="js-overlay overlay"></div>
@@ -387,16 +427,24 @@
                                                             <td>Brake</td>
                                                         </tr>
                                                         <tr>
+                                                            <td><span class="key">N</span> or <span class="key">Q</span></td>
+                                                            <td>Nitro (drifting fills the tank)</td>
+                                                        </tr>
+                                                        <tr>
                                                             <td><span class="key">C</span> or <span class="key">X</span></td>
                                                             <td>Drift (hold while turning)</td>
                                                         </tr>
                                                         <tr>
                                                             <td><span class="key">SPACE</span></td>
-                                                            <td>Jump</td>
+                                                            <td>Jump, or drift in a turn</td>
                                                         </tr>
                                                         <tr>
                                                             <td><span class="key">ENTER</span></td>
                                                             <td>Interact</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td><span class="key">G</span></td>
+                                                            <td>Garage, choose a car</td>
                                                         </tr>
                                                         <tr>
                                                             <td><span class="key">M</span></td>
@@ -507,10 +555,17 @@
                                                         </tr>
                                                         <tr>
                                                             <td>
-                                                                <span class="is-gamepad-button is-xbox key">LB / RB</span>
-                                                                <span class="is-gamepad-button is-playstation key">L1 / R1</span>
+                                                                <span class="is-gamepad-button is-xbox key">LB</span>
+                                                                <span class="is-gamepad-button is-playstation key">L1</span>
                                                             </td>
                                                             <td>Drift</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td>
+                                                                <span class="is-gamepad-button is-xbox key">RB</span>
+                                                                <span class="is-gamepad-button is-playstation key">R1</span>
+                                                            </td>
+                                                            <td>Nitro</td>
                                                         </tr>
                                                         <tr>
                                                             <td><span class="key">Joystick Left</span></td>

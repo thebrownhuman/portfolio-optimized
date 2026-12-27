@@ -137,9 +137,31 @@ export class Physics
         physical.body = this.world.createRigidBody(rigidBodyDesc)
 
         // Colliders
+        this.setColliders(physical, _physicalDescription)
+
+        // Original transform
+        physical.initialState = {
+            position: physical.body.translation(),
+            rotation: physical.body.rotation(),
+            sleeping: physical.body.isSleeping() 
+        }
+
+        this.physicals.push(physical)
+
+        return physical
+    }
+
+    /**
+     * Can be called again to give another shape to the same body
+     */
+    setColliders(physical, _physicalDescription)
+    {
         let collidersOverwrite = {}
         if(typeof _physicalDescription.collidersOverwrite !== 'undefined')
             collidersOverwrite = _physicalDescription.collidersOverwrite
+
+        for(const collider of physical.colliders ?? [])
+            this.world.removeCollider(collider, true)
 
         physical.colliders = []
         for(let _colliderDescription of _physicalDescription.colliders)
@@ -225,17 +247,6 @@ export class Physics
             const collider = this.world.createCollider(colliderDescription, physical.body)
             physical.colliders.push(collider)
         }
-
-        // Original transform
-        physical.initialState = {
-            position: physical.body.translation(),
-            rotation: physical.body.rotation(),
-            sleeping: physical.body.isSleeping() 
-        }
-
-        this.physicals.push(physical)
-
-        return physical
     }
 
     update()

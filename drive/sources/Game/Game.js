@@ -10,6 +10,7 @@ import { Time } from './Time.js'
 import { Player } from './Player.js'
 import { View } from './View.js'
 import { Viewport } from './Viewport.js'
+import { Cars } from './Cars/Cars.js'
 import { World } from './World/World.js'
 import { Tracks } from './Tracks.js'
 import { Lighting } from './Ligthing.js'
@@ -44,6 +45,7 @@ import { Notifications } from './Notifications.js'
 import { Quality } from './Quality.js'
 import { Menu } from './Menu.js'
 import { Title } from './Title.js'
+import { Hud } from './Hud.js'
 import { PreRenderer } from './PreRenderer.js'
 import { Options } from './Options.js'
 import gsap from 'gsap'
@@ -128,6 +130,7 @@ export class Game
         this.materials = new Materials()
         this.objects = new Objects()
         this.explosions = new Explosions()
+        this.cars = new Cars()
         this.world = new World()
 
         // Load and init RAPIER
@@ -158,7 +161,7 @@ export class Game
             }
         )
 
-        const [ newResources, RAPIER ] = await Promise.all([ resourcesPromise, rapierPromise, this.land.promise ])
+        const [ newResources, RAPIER ] = await Promise.all([ resourcesPromise, rapierPromise, this.land.promise, this.cars.promise ])
         this.RAPIER = RAPIER
         this.resources = { ...newResources, ...this.resources }
 
@@ -176,6 +179,8 @@ export class Game
         this.tornado = new Tornado()
         this.map = new Map()
         this.title = new Title()
+        this.hud = new Hud()
+        this.cars.setPaints()
         this.world.step(1)
         this.overlay = new Overlay()
 

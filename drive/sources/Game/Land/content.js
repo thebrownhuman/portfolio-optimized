@@ -71,6 +71,19 @@ export const CAMP = {
     fire: at(PADS.landing, 7.7, 2.4),
 }
 
+/** Showroom: one bay for each car, on an arc that is open towards the camera */
+export const GARAGE = {
+    middle: at(PADS.garage, 0, 0),
+    stand: at(PADS.garage, 0, - 5.7), // The player's car is swapped here
+    reach: 1.68, // Half the angle of the arc
+    bays: [ - 2, - 1, 0, 1, 2 ].map((i) =>
+    {
+        const angle = i * 0.68
+        return { ...at(PADS.garage, Math.sin(angle) * 5.8, Math.cos(angle) * 5.8), angle: FACING - angle }
+    }),
+    sign: { ...at(PADS.garage, 0, 7.2), y: 4.35, width: 4.6, height: 1.05 },
+}
+
 /** The race: gates across the road, the first of them is the start and the finish */
 export const TRACK = {
     half: road('circuit').half,

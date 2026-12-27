@@ -1,4 +1,5 @@
 import { Career } from './Career.js'
+import { Garage } from './Garage.js'
 import { Landing } from './Landing.js'
 import { Links } from './Links.js'
 import { Projects } from './Projects.js'
@@ -14,5 +15,6 @@ export class Places
         this.projects = new Projects()
         this.links = new Links()
         this.skills = new Skills()
+        this.garage = new Garage()
     }
 }

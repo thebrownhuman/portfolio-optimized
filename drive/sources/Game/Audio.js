@@ -694,6 +694,10 @@ export class Audio
         {
             for(const item of group.items)
             {
+                // Howler queues every change until the file is there: without this, one more each frame
+                if(item.howl.state() !== 'loaded')
+                    continue
+
                 // Apply tick binding
                 if(typeof item.onPlaying === 'function')
                 {

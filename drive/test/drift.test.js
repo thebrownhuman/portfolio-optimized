@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { DRIFT, getDriftMotion, getDriftSteer, getSlipAngle } from '../sources/Game/Physics/drift.js'
+import { DRIFT, getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from '../sources/Game/Physics/drift.js'
+
+/**
+ * Turns the nose and the path like the physics does, without any tyre
+ */
+const slide = (steps, inputs, start = {}) =>
+{
+    const state = { side: 0, against: 0, nose: 0, path: 0, speed: 10, ...start }
+    const delta = 1 / 30
+
+    for(let i = 0; i < steps; i++)
+    {
+        const { steering, holding = true, accelerating = 1 } = typeof inputs === 'function' ? inputs(i) : inputs
+        const slip = state.nose - state.path
+
+        Object.assign(state, getDriftSide(state, { steering, holding, slipAngle: slip }, delta))
+        const motion = getDriftMotion({ side: state.side, steering, accelerating, slipAngle: slip, speed: state.speed })
+        state.nose += motion.yaw * delta
+        state.path += motion.path * delta
+        state.speed += motion.gain * delta
+    }
+
+    return { ...state, slip: state.nose - state.path }
+}
 
 describe('getSlipAngle', () =>
 {
@@ -17,22 +40,111 @@ describe('getSlipAngle', () =>
     })
 })
 
+describe('getDriftSide', () =>
+{
+    it('takes the side of the steering and keeps it without steering', () =>
+    {
+        const entry = getDriftSide({ side: 0, against: 0 }, { steering: 1, holding: true, slipAngle: 0 }, 0.03)
+        expect(entry.side).toBe(1)
+        const later = getDriftSide(entry, { steering: 0, holding: true, slipAngle: 0.5 }, 0.03)
+        expect(later.side).toBe(1)
+    })
+
+    it('has no side before the player steers', () =>
+    {
+        expect(getDriftSide({ side: 0, against: 0 }, { steering: 0, holding: true, slipAngle: 0 }, 0.03).side).toBe(0)
+    })
+
+    it('forgets the side with the button', () =>
+    {
+        expect(getDriftSide({ side: 1, against: 0 }, { steering: 1, holding: false, slipAngle: 0.5 }, 0.03).side).toBe(0)
+    })
+
+    it('swings to the other side after steering against it for a while, not at once', () =>
+    {
+        let state = { side: 1, against: 0 }
+        state = getDriftSide(state, { steering: - 1, holding: true, slipAngle: 0.5 }, DRIFT.flipTime * 0.5)
+        expect(state.side).toBe(1)
+        state = getDriftSide(state, { steering: - 1, holding: true, slipAngle: 0.5 }, DRIFT.flipTime * 0.6)
+        expect(state.side).toBe(- 1)
+    })
+})
+
 describe('getDriftMotion', () =>
 {
     it('is the same to both sides', () =>
     {
-        const left = getDriftMotion(1, 1, 0.2, DRIFT)
-        const right = getDriftMotion(-1, 1, -0.2, DRIFT)
+        const left = getDriftMotion({ side: 1, steering: 1, accelerating: 1, slipAngle: 0.2, speed: 10 })
+        const right = getDriftMotion({ side: - 1, steering: - 1, accelerating: 1, slipAngle: - 0.2, speed: 10 })
         expect(left.path).toBeCloseTo(- right.path)
         expect(left.yaw).toBeCloseTo(- right.yaw)
-        expect(left.push).toBeCloseTo(right.push)
+        expect(left.gain).toBeCloseTo(right.gain)
     })
 
     it('never spins faster than allowed', () =>
     {
-        for(const slip of [ -3, -1, 0, 1, 3 ])
-            for(const steering of [ -1, 0, 1 ])
-                expect(Math.abs(getDriftMotion(steering, 1, slip, DRIFT).yaw)).toBeLessThanOrEqual(DRIFT.maxYawRate + 1e-9)
+        for(const slipAngle of [ - 3, - 1, 0, 1, 3 ])
+            for(const side of [ - 1, 0, 1 ])
+                for(const speed of [ 0, 2, 10, 30 ])
+                    expect(Math.abs(getDriftMotion({ side, steering: side, accelerating: 1, slipAngle, speed }).yaw)).toBeLessThanOrEqual(DRIFT.maxYawRate + 1e-9)
+    })
+
+    it('holds a long slide with only the first tap of steering', () =>
+    {
+        const end = slide(150, (i) => ({ steering: i < 5 ? 1 : 0 }))
+        expect(end.slip).toBeGreaterThan(0.35)
+        expect(end.slip).toBeLessThan(1)
+        expect(end.path).toBeGreaterThan(1.5)
+    })
+
+    it('goes tighter with the steering and wider against it', () =>
+    {
+        const turn = (steering) => getDriftMotion({ side: 1, steering, accelerating: 1, slipAngle: 0.6, speed: 10 }).path
+        expect(turn(1)).toBeGreaterThan(turn(0) * 1.4)
+        expect(turn(- 1)).toBeLessThan(turn(0) * 0.5)
+        expect(turn(- 1)).toBeGreaterThanOrEqual(0)
+    })
+
+    it('can go around a full circle without a spin', () =>
+    {
+        const end = slide(400, { steering: 1 })
+        expect(end.path).toBeGreaterThan(Math.PI * 2)
+        expect(Math.abs(end.slip)).toBeLessThan(1.3)
+    })
+
+    it('links one side to the other', () =>
+    {
+        const end = slide(120, (i) => ({ steering: i < 50 ? 1 : - 1 }))
+        expect(end.side).toBe(- 1)
+        expect(end.slip).toBeLessThan(- 0.35)
+    })
+
+    it('turns around itself when slow', () =>
+    {
+        const slow = getDriftMotion({ side: 1, steering: 1, accelerating: 1, slipAngle: 0.8, speed: 2 })
+        const fast = getDriftMotion({ side: 1, steering: 1, accelerating: 1, slipAngle: 0.8, speed: 14 })
+        expect(slow.path).toBeGreaterThan(fast.path)
+        expect(2 / slow.path).toBeLessThan(3)
+    })
+
+    it('settles at the same speed, however fast or slow the entry was', () =>
+    {
+        const [ slow, fast ] = [ 5, 45 ].map((speed) => slide(300, { steering: 1 }, { speed }).speed)
+        expect(slow).toBeCloseTo(DRIFT.speeds[2], 1)
+        expect(fast).toBeCloseTo(DRIFT.speeds[2], 1)
+        expect(slide(300, { steering: 0.2 }, { speed: 45 }).speed).toBeGreaterThan(fast)
+    })
+
+    it('adds no speed without the throttle', () =>
+    {
+        expect(getDriftMotion({ side: 1, steering: 1, accelerating: 0, slipAngle: 0.8, speed: 5 }).gain).toBe(0)
+    })
+
+    it('leaves the slide toward the nose', () =>
+    {
+        const end = slide(40, { steering: 0, holding: false }, { nose: 0.8 })
+        expect(Math.abs(end.slip)).toBeLessThan(0.1)
+        expect(end.path).toBeGreaterThan(0.6)
     })
 })
 

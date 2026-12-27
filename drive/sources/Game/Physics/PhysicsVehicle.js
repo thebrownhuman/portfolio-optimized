@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
 import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
-import { DRIFT, getDriftSteer, getDriftMotion, getSlipAngle } from './drift.js'
+import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
+import { NitroTank } from './nitro.js'
 
 export class PhysicsVehicle
 {
@@ -12,12 +13,6 @@ export class PhysicsVehicle
 
         this.events = new Events()
 
-        this.steeringAmplitude = 0.5
-        this.engineForceAmplitude = 300
-        this.boostMultiplier = 2
-        this.topSpeed = 5
-        this.topSpeedBoost = 40
-        this.brakeAmplitude = 35
         this.idleBrake = 0.06
         this.reverseBrake = 0.4
 
@@ -29,16 +24,9 @@ export class PhysicsVehicle
         this.velocity = new THREE.Vector3()
         this.direction = this.forward.clone()
         this.speed = 0
-        this.suspensionsHeights = {
-            low: 0.88,
-            mid: 1.23,
-            high: 1.63
-        }
-        this.suspensionsStiffness = {
-            low: 20,
-            mid: 30,
-            high: 40
-        }
+        this.xzSpeed = 0
+
+        this.readCar(this.game.cars.current)
 
         // Debug
         if(this.game.debug.active)
@@ -70,6 +58,7 @@ export class PhysicsVehicle
         this.controller = this.game.physics.world.createVehicleController(this.chassis.physical.body)
         this.setWheels()
         this.setDrift()
+        this.setNitro()
         this.setStop()
         this.setUpsideDown()
         this.setStuck()
@@ -86,19 +75,66 @@ export class PhysicsVehicle
         }, 5)
     }
 
+    readCar(car)
+    {
+        this.car = car
+        this.steeringAmplitude = car.steering
+        this.engineForceAmplitude = car.engine.force * car.mass / 2.5
+        this.boostMultiplier = car.engine.boost
+        this.topSpeed = car.engine.topSpeed
+        this.topSpeedBoost = car.engine.topSpeedBoost
+        this.brakeAmplitude = car.engine.brake * car.mass / 2.5
+        this.suspensionsHeights = car.wheels.heights
+        this.suspensionsStiffness = car.wheels.stiffness
+    }
+
+    /**
+     * Another car on the same body, so everything that holds on to it keeps working
+     */
+    setCar(car)
+    {
+        this.readCar(car)
+
+        const { physical } = this.chassis
+        this.game.physics.setColliders(physical, this.getChassisDescription())
+        physical.body.recomputeMassPropertiesFromColliders()
+        this.chassis.mass = physical.body.mass()
+
+        this.wheels.readCar()
+        this.wheels.updateSettings()
+
+        this.nitro.tank = new NitroTank(car.nitro.capacity)
+        this.drift.strength = 0
+        this.drift.side = 0
+
+        // On its wheels, whatever the height of the previous one
+        this.moveTo(this.position.clone().add(new THREE.Vector3(0, 1, 0)), this.yRotation)
+    }
+
+    getChassisDescription()
+    {
+        // All the weight is in the first one, low enough to stay on the wheels
+        return {
+            friction: 0.4,
+            colliders: this.car.colliders.map(({ size, x = 0, y, bumper }, i) => ({
+                shape: 'cuboid',
+                parameters: size,
+                position: { x, y, z: 0 },
+                mass: i === 0 ? this.car.mass : 0,
+                ...(i === 0 && { centerOfMass: { x: 0, y: this.car.centerOfMass, z: 0 } }),
+                ...(bumper && { category: 'bumper' }),
+            }))
+        }
+    }
+
     setChassis()
     {
         this.chassis = {}
         const object = this.game.objects.add(null, {
+            ...this.getChassisDescription(),
             type: 'dynamic',
             position: this.position,
-            friction: 0.4,
             rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), Math.PI * 0),
-            colliders: [
-                { shape: 'cuboid', mass: 2.5, parameters: [ 1.3, 0.4, 0.85 ], position: { x: 0, y: -0.1, z: 0 }, centerOfMass: { x: 0, y: -0.5, z: 0 } }, // Main
-                { shape: 'cuboid', mass: 0, parameters: [ 0.5, 0.15, 0.65 ], position: { x: 0, y: 0.4, z: 0 } }, // Top
-                { shape: 'cuboid', mass: 0, parameters: [ 1.5, 0.5, 0.9 ], position: { x: 0.1, y: -0.2, z: 0 }, category: 'bumper' }, // Bumper
-            ],
             canSleep: false,
             waterGravityMultiplier: 0,
             onCollision: (force, position) =>
@@ -107,6 +143,7 @@ export class PhysicsVehicle
             }
         })
         this.chassis.physical = object.physical
+        this.chassis.physical.body.enableCcd(true)
         this.chassis.mass = this.chassis.physical.body.mass()
     }
 
@@ -140,34 +177,30 @@ export class PhysicsVehicle
 
         // Settings
         this.wheels.settings = {
-            offset: { x: 0.90, y: 0, z: 0.75 },
-            radius: 0.4,
             directionCs: { x: 0, y: -1, z: 0 },
             axleCs: { x: 0, y: 0, z: 1 },
-            frictionSlip: 0.9,
-            maxSuspensionForce: 150,
             maxSuspensionTravel: 2,
-            sideFrictionStiffness: 3,
-            suspensionCompression: 10,
-            suspensionRelaxation: 2.7,
-            suspensionStiffness: 25,
         }
+
+        this.wheels.readCar = () =>
+        {
+            const { front, back, z, radius } = this.car.wheels
+            Object.assign(this.wheels.settings, this.car.grip, { front, back, z, radius })
+        }
+
+        this.wheels.readCar()
 
         this.wheels.updateSettings = () =>
         {
             this.wheels.perimeter = this.wheels.settings.radius * Math.PI * 2
 
-            const wheelsPositions = [
-                new THREE.Vector3(  this.wheels.settings.offset.x, this.wheels.settings.offset.y,   this.wheels.settings.offset.z),
-                new THREE.Vector3(  this.wheels.settings.offset.x, this.wheels.settings.offset.y, - this.wheels.settings.offset.z),
-                new THREE.Vector3(- this.wheels.settings.offset.x, this.wheels.settings.offset.y,   this.wheels.settings.offset.z),
-                new THREE.Vector3(- this.wheels.settings.offset.x, this.wheels.settings.offset.y, - this.wheels.settings.offset.z),
-            ]
-            
+            const { front, back, z } = this.wheels.settings
+            const wheelsPositions = [ [ front, z ], [ front, - z ], [ back, z ], [ back, - z ] ]
+
             let i = 0
             for(const wheel of this.wheels.items)
             {
-                wheel.basePosition.copy(wheelsPositions[i])
+                wheel.basePosition.set(wheelsPositions[i][0], 0, wheelsPositions[i][1])
                 
                 this.controller.setWheelDirectionCs(i, this.wheels.settings.directionCs)
                 this.controller.setWheelAxleCs(i, this.wheels.settings.axleCs)
@@ -190,7 +223,6 @@ export class PhysicsVehicle
         if(this.game.debug.active)
         {
             this.debugPanel.addBlade({ view: 'separator' })
-            this.debugPanel.addBinding(this.wheels.settings, 'offset', { min: -1, max: 2, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'radius', { min: 0, max: 1, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'frictionSlip', { min: 0, max: 1, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'maxSuspensionForce', { min: 0, max: 1000, step: 1 }).on('change', this.wheels.updateSettings)
@@ -198,7 +230,6 @@ export class PhysicsVehicle
             this.debugPanel.addBinding(this.wheels.settings, 'sideFrictionStiffness', { min: 0, max: 10, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'suspensionCompression', { min: 0, max: 30, step: 0.01 }).on('change', this.wheels.updateSettings)
             this.debugPanel.addBinding(this.wheels.settings, 'suspensionRelaxation', { min: 0, max: 10, step: 0.01 }).on('change', this.wheels.updateSettings)
-            this.debugPanel.addBinding(this.wheels.settings, 'suspensionStiffness', { min: 0, max: 100, step: 0.1 }).on('change', this.wheels.updateSettings)
         }
     }
 
@@ -208,43 +239,96 @@ export class PhysicsVehicle
         this.drift = {}
         this.drift.strength = 0
         this.drift.slipAngle = 0
+        this.drift.side = 0
+        this.drift.against = 0
 
         this.drift.update = () =>
         {
-            const canDrift = this.wheels.inContactCount >= 2 && this.xzSpeed > DRIFT.minSpeed
-            const isDrifting = this.game.player.drifting && canDrift
-            const speed = isDrifting ? DRIFT.engage : DRIFT.release
-            this.drift.strength += ((isDrifting ? 1 : 0) - this.drift.strength) * Math.min(1, speed * this.game.ticker.deltaScaled)
+            const { player, ticker } = this.game
+            const { drift: settings } = this.car
+            const delta = ticker.deltaScaled
+
+            // Not while going backward, unless the slide itself turned the car that far
+            const slipAngle = getSlipAngle(this.forward, this.velocity)
+            const canSlide = this.wheels.inContactCount >= 2 && this.xzSpeed > settings.minSpeed && Math.abs(slipAngle) < (this.drift.side ? 2.2 : 1.3)
+
+            const holding = player.drifting && canSlide
+            const { side, against } = getDriftSide(this.drift, { steering: player.steering, holding, slipAngle }, delta, settings)
+            this.drift.side = side
+            this.drift.against = against
+
+            const isSliding = side !== 0
+            this.drift.strength += ((isSliding ? 1 : 0) - this.drift.strength) * Math.min(1, (isSliding ? settings.engage : settings.release) * delta)
 
             if(this.drift.strength < 0.001)
             {
                 this.drift.strength = 0
+                this.drift.slipAngle = 0
                 return
             }
 
-            this.drift.slipAngle = getSlipAngle(this.forward, this.velocity)
+            this.drift.slipAngle = slipAngle
 
-            // Also while the grip comes back, to leave the slide without losing speed. Not while going backward
-            if(canDrift && Math.abs(this.drift.slipAngle) < Math.PI * 0.5)
+            // Also while the grip comes back, to leave the slide without losing speed
+            if(!canSlide)
+                return
+
+            const { steering, accelerating, boosting } = player
+            const { path, yaw, gain } = getDriftMotion({ side, steering, accelerating, boosting, slipAngle, speed: this.xzSpeed }, settings)
+            const body = this.chassis.physical.body
+
+            // Swing the back around
+            const angularVelocity = body.angvel()
+            angularVelocity.y = lerp(angularVelocity.y, yaw, this.drift.strength)
+            body.setAngvel(angularVelocity)
+
+            // Curve the path
+            const linearVelocity = body.linvel()
+            const amount = this.drift.strength * delta
+            const growth = 1 + gain * amount / Math.max(1, this.xzSpeed)
+            const cos = Math.cos(path * amount) * growth
+            const sin = Math.sin(path * amount) * growth
+            const { x, z } = linearVelocity
+            linearVelocity.x = x * cos + z * sin
+            linearVelocity.z = z * cos - x * sin
+            body.setLinvel(linearVelocity)
+        }
+    }
+
+    setNitro()
+    {
+        this.nitro = {}
+        this.nitro.tank = new NitroTank(this.car.nitro.capacity)
+        this.nitro.burning = false
+
+        this.nitro.update = () =>
+        {
+            const { player, ticker } = this.game
+            const { push, topSpeed } = this.car.nitro
+            const delta = ticker.deltaScaled
+
+            const burning = this.nitro.tank.update(delta, {
+                wanted: player.nitro,
+                drift: this.drift.strength * Math.min(1, Math.abs(this.drift.slipAngle) / this.car.drift.slipAngles[1]),
+                inAir: this.wheels.inContactCount === 0 && ! this.upsideDown.active,
+            })
+
+            if(burning !== this.nitro.burning)
             {
-                const { path, yaw, push } = getDriftMotion(this.game.player.steering, this.game.player.accelerating, this.drift.slipAngle)
-                const body = this.chassis.physical.body
-
-                // Swing the back around
-                const angularVelocity = body.angvel()
-                angularVelocity.y = lerp(angularVelocity.y, yaw, this.drift.strength)
-                body.setAngvel(angularVelocity)
-
-                // Curve the path
-                const linearVelocity = body.linvel()
-                const amount = this.drift.strength * this.game.ticker.deltaScaled
-                const cos = Math.cos(path * amount) * (1 + push * amount)
-                const sin = Math.sin(path * amount) * (1 + push * amount)
-                const { x, z } = linearVelocity
-                linearVelocity.x = x * cos + z * sin
-                linearVelocity.z = z * cos - x * sin
-                body.setLinvel(linearVelocity)
+                this.nitro.burning = burning
+                this.events.trigger(burning ? 'nitroStart' : 'nitroEnd')
             }
+
+            if(!burning)
+                return
+
+            // Pushes where the car goes in a slide, where it points otherwise
+            const direction = this.forward.clone()
+            if(this.xzSpeed > 1)
+                direction.lerp(this.direction, this.drift.strength * 0.7).normalize()
+
+            const strength = push * this.chassis.mass * remapClamp(this.speed, topSpeed * 0.75, topSpeed, 1, 0) * delta
+            this.chassis.physical.body.applyImpulse(direction.multiplyScalar(strength), true)
         }
     }
 
@@ -504,14 +588,23 @@ export class PhysicsVehicle
 
     updatePrePhysics()
     {
-        // Drift
+        // Drift and nitro
         this.drift.update()
+        this.nitro.update()
         const driftStrength = this.drift.strength
 
         // Engine force
         const topSpeed = lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
         const overflowSpeed = Math.max(0, this.speed - topSpeed)
         let engineForce = (this.game.player.accelerating * (1 + this.game.player.boosting * this.boostMultiplier)) * this.engineForceAmplitude / (1 + overflowSpeed) * this.game.ticker.deltaScaled
+
+        // The slide has its own throttle
+        engineForce *= 1 - driftStrength * 0.9
+
+        // Nitro lifts the nose, it shouldn't throw the car on its back
+        const [ frontRight, frontLeft, backRight, backLeft ] = this.wheels.items
+        if(this.nitro.burning && !frontRight.inContact && !frontLeft.inContact)
+            engineForce *= remapClamp(this.forward.y, 0.05, 0.3, 1, 0)
 
         // Brake
         let brake = this.game.player.braking
@@ -534,8 +627,14 @@ export class PhysicsVehicle
 
         brake *= this.brakeAmplitude * this.game.ticker.deltaScaled
 
+        // Brakes let go before a tall car goes over its own nose
+        const dive = this.goingForward ? - this.forward.y : this.forward.y
+        const isRearLifted = this.goingForward ? !backRight.inContact && !backLeft.inContact : !frontRight.inContact && !frontLeft.inContact
+        if(isRearLifted)
+            brake *= remapClamp(dive, 0.1, 0.3, 1, 0)
+
         // Steer
-        this.steer = getDriftSteer(this.game.player.steering * this.steeringAmplitude, this.drift.slipAngle, driftStrength)
+        this.steer = getDriftSteer(this.game.player.steering * this.steeringAmplitude, this.drift.slipAngle, driftStrength, this.car.drift)
 
         // Update wheels
         this.controller.setWheelSteering(0, this.steer)
@@ -549,7 +648,7 @@ export class PhysicsVehicle
             this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[this.game.player.suspensions[i]])
 
             // Drift and ice slip
-            let friction = lerp(this.wheels.settings.frictionSlip, DRIFT.friction, driftStrength)
+            let friction = lerp(this.wheels.settings.frictionSlip, this.car.drift.friction, driftStrength)
             const groundObject = this.controller.wheelGroundObject(i)
 
             if(groundObject && this.game.world.waterSurface)

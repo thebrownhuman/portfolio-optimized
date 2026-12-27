@@ -1,6 +1,7 @@
 import { color, Fn, If, mix, positionLocal, texture, uniform, vec2 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { getMud } from '../utilities/climate.js'
+import { getWheelY } from '../../data/cars.js'
 
 /**
  * Mud on the paint: thrown up from below while driving, much more of it on wet ground,
@@ -12,7 +13,10 @@ export class CarDirt
     {
         this.game = Game.getInstance()
 
-        this.mud = uniform(0)
+        // The cars of the garage share the paint, but are clean
+        this.amount = 0
+        this.mud = uniform(0).onObjectUpdate(({ object }) => object.userData.isClean ? 0 : this.amount)
+
         this.light = uniform(color('#a9713f'))
         this.dark = uniform(color('#6b3f2a'))
 
@@ -24,6 +28,18 @@ export class CarDirt
         {
             this.update()
         }, 9)
+    }
+
+    wash()
+    {
+        this.amount = 0
+    }
+
+    /** From the ground to a bit above the shoulders of the car */
+    setHeights({ wheels })
+    {
+        this.bottom.value = getWheelY(wheels) + wheels.radius * 1.4
+        this.top.value = this.bottom.value + 1.3
     }
 
     /** Puts the mud on top of a paint */
@@ -53,8 +69,8 @@ export class CarDirt
     {
         const { physicalVehicle, atmosphere, ticker, water } = this.game
 
-        this.mud.value = getMud(
-            this.mud.value,
+        this.amount = getMud(
+            this.amount,
             {
                 distance: physicalVehicle.wheels.inContactCount > 0 ? physicalVehicle.xzSpeed * ticker.deltaScaled : 0,
                 wetness: atmosphere.wetness.value,

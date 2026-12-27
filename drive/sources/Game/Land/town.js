@@ -3,6 +3,7 @@ import { Kit } from './kit.js'
 import { HALF, PADS, roads, SIZE } from './layout.js'
 import { buildBridges } from './sites/bridges.js'
 import { buildDowntown } from './sites/downtown.js'
+import { buildGarage } from './sites/garage.js'
 import { buildLamps } from './sites/lamps.js'
 import { buildMedina } from './sites/medina.js'
 import { buildPlaces } from './sites/places.js'
@@ -24,6 +25,7 @@ export function buildTown({ heights, bridges })
 
     buildBridges(site)
     buildPlaces(site)
+    buildGarage(site)
     buildDowntown(site)
     buildSeaside(site)
     buildMedina(site)

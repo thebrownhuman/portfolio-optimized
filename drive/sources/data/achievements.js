@@ -2,6 +2,10 @@ import { TRACK } from '../Game/Land/content.js'
 import { EXPLOSIVES } from '../Game/Land/stunts.js'
 import labData from './lab.js'
 import projectsData from './projects.js'
+import { cars } from './cars.js'
+
+/** Points that make a drift worth an achievement */
+export const DRIFT_GOAL = 2500
 
 export default
 [
@@ -15,8 +19,21 @@ export default
         'areas',
         'Traveler',
         'Visit every area.',
-        9,
+        10,
         true // Unique
+    ],
+    [
+        'cars',
+        'Just one more test drive',
+        'Drive every car of the <strong>garage</strong>.',
+        cars.length,
+        true // Unique
+    ],
+    [
+        'drift',
+        'Sideways is a direction',
+        `Score ${DRIFT_GOAL.toLocaleString('en')} points in a single drift.`,
+        1
     ],
     [
         'projects',

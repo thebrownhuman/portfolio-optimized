@@ -20,10 +20,14 @@ export const getWetness = (wetness, water, delta) =>
     return Math.max(water, wetness - delta / 45)
 }
 
-/** Mud on the car after driving that far: wet ground gives far more of it, water takes it off */
+/**
+ * Mud on the car after driving that far: dry ground only leaves some dust, wet ground covers it,
+ * and water takes it off
+ */
 export const getMud = (mud, { distance = 0, wetness = 0, rain = 0, inWater = false }, delta) =>
 {
-    const added = inWater ? 0 : distance * (0.0016 + 0.004 * wetness)
+    const limit = 0.45 + 0.55 * wetness
+    const added = inWater || mud > limit ? 0 : distance * (0.0004 + 0.003 * wetness)
     const washed = delta * (inWater ? 0.9 : 0.05 * rain)
 
     return Math.min(1, Math.max(0, mud + added - washed))

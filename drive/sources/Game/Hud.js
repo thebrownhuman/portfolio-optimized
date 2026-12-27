@@ -1,0 +1,86 @@
+import { Game } from './Game.js'
+
+// Game units per second of game time to km/h of real time
+const KMH = 2 * 3.6
+
+/**
+ * Speed, nitro and drift, in the corner of the screen
+ */
+export class Hud
+{
+    constructor()
+    {
+        this.game = Game.getInstance()
+
+        this.element = this.game.domElement.querySelector('.js-hud')
+        this.speed = this.element.querySelector('.js-hud-speed')
+        this.nitro = this.element.querySelector('.js-hud-nitro')
+        this.drift = this.element.querySelector('.js-hud-drift')
+        this.points = this.element.querySelector('.js-hud-points')
+        this.multiplier = this.element.querySelector('.js-hud-multiplier')
+        this.shown = new Map()
+
+        this.game.player.events.on('driftEnd', (points) =>
+        {
+            this.set(this.points, `+${points.toLocaleString('en')}`)
+            this.set(this.multiplier, '')
+            this.drift.classList.remove('is-counted')
+            void this.drift.offsetWidth // Starts the animation again
+            this.drift.classList.add('is-counted')
+        })
+
+        this.game.ticker.events.on('tick', () =>
+        {
+            this.update()
+        }, 12)
+    }
+
+    /**
+     * Touches the page only when there is something new to show
+     */
+    set(element, text)
+    {
+        if(this.shown.get(element) === text)
+            return
+
+        this.shown.set(element, text)
+        element.textContent = text
+    }
+
+    toggle(name, value)
+    {
+        if(this.shown.get(name) === value)
+            return
+
+        this.shown.set(name, value)
+        this.element.classList.toggle(name, value)
+    }
+
+    update()
+    {
+        const { xzSpeed, nitro } = this.game.physicalVehicle
+        const { driftScore } = this.game.player
+
+        this.set(this.speed, `${Math.round(xzSpeed * KMH)}`)
+
+        const fuel = Math.round(nitro.tank.fuel / nitro.tank.capacity * 100) / 100
+        if(this.shown.get(this.nitro) !== fuel)
+        {
+            this.shown.set(this.nitro, fuel)
+            this.nitro.style.transform = `scaleX(${fuel})`
+        }
+
+        this.toggle('is-burning', nitro.burning)
+        this.toggle('is-empty', !nitro.burning && nitro.tank.fuel < nitro.tank.settings.start)
+
+        const drifting = driftScore.points >= driftScore.settings.minimum
+        this.toggle('is-drifting', drifting)
+
+        if(drifting)
+        {
+            this.drift.classList.remove('is-counted')
+            this.set(this.points, (Math.round(driftScore.points / 10) * 10).toLocaleString('en'))
+            this.set(this.multiplier, driftScore.multiplier > 1 ? `×${driftScore.multiplier}` : '')
+        }
+    }
+}
