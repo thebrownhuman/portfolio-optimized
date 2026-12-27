@@ -539,6 +539,19 @@ export class Player
         })
     }
 
+    /** The altar takes the car. A new one comes back in front of it */
+    die()
+    {
+        this.state = Player.STATE_LOCKED
+
+        gsap.delayedCall(2, () =>
+        {
+            // Unless the player was faster
+            if(this.state === Player.STATE_LOCKED)
+                this.respawn()
+        })
+    }
+
     /** Engines that get too much water */
     setFlood()
     {

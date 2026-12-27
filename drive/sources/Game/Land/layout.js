@@ -107,6 +107,7 @@ const ROADS = [
     },
     { name: 'medinaGate', kind: 'stone', half: 2.4, points: [ [ -9, -82 ], [ -2, -91 ], [ -4, -101 ] ] },
     { name: 'desertRoad', kind: 'asphalt', half: 2.8, points: [ [ 47, 12 ], [ 60, 17 ], [ 72, 8 ], [ 84, 2 ], [ 98, 1 ] ] },
+    { name: 'altarTrack', kind: 'dirt', half: 2, points: [ [ 51, -34 ], [ 58, -36 ], [ 64, -33 ], [ 71, -31 ], [ 79, -32 ], [ 87, -35 ] ] },
     { name: 'raceGate', kind: 'asphalt', half: 2.8, points: [ [ 28, 37 ], [ 31, 48 ], [ 33, 57 ], [ 34, 68 ] ] },
     {
         name: 'wadiTrack', kind: 'dirt', half: 2,
@@ -160,8 +161,12 @@ export const PADS = {
     marina: { x: -22, z: -13, radius: 9, paved: 1 },
     cookie: { x: 6, z: 48, radius: 5, paved: 0 },
     achievements: { x: 0, z: 73, radius: 7, paved: 0 },
+    altar: { x: 66, z: -40, radius: 8, height: 0.8, paved: 0, middle: 0 },
     garage: { x: 50, z: 39, radius: 9.6, paved: 1 },
 }
+
+/** How close to the middle of the altar a car is gone */
+export const ALTAR_REACH = 2
 
 /** Old town, everything in there stands on stone */
 export const MEDINA = { x: -28, z: -73, radius: 27 }
@@ -230,6 +235,7 @@ export const RESPAWNS = {
     circuit: onRoad('circuit', 0.03),
     cookie: { x: 4, z: 48, angle: Math.PI * 0.75 },
     achievements: { x: 1, z: 81.5, angle: Math.PI * 0.75 },
+    altar: { x: 68.5, z: -30.5, angle: Math.PI * 0.58 },
     dunes: onRoad('desertRoad', 0.55),
     garage: { x: 54, z: 43, angle: Math.PI * 0.75 },
     testStrip: { x: PROVING.strip.from + 1.5, z: PROVING.strip.z, angle: 0 },

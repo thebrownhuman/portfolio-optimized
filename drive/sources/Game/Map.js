@@ -57,6 +57,7 @@ export class Map
             { name: 'Bowling', respawnName: 'bowling' },
             { name: 'Achievements', respawnName: 'achievements' },
             { name: 'Cookie', respawnName: 'cookie' },
+            { name: 'Altar', respawnName: 'altar' },
             { name: 'Dunes', respawnName: 'dunes' },
             { name: 'Snow summit', respawnName: 'summit' },
         ]

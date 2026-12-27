@@ -70,6 +70,7 @@ where it starts. Run it after moving something in `layout.js`.
 |---|---|
 | Test strip, north of the river | Stand in the box and go: time, 0 to 100 and speed over a short straight |
 | Drift park, next to it | As many drift points as possible in 30 seconds, with a medal for good ones |
+| Altar, at the foot of the snow mountain | It takes every car that drives in. A counter shows the cars of all visitors, and every 20th wakes the tornado |
 | Endless drive, a sign near the start | Arrows lead from one place of the résumé to the next. Gates add time |
 
 `sources/Game/Runs/` holds the rules, without any graphics, and the panel at the top. `RoadGraph.js`
