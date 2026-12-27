@@ -29,7 +29,7 @@ export class PhysicsVehicle
         this.speed = 0
         this.xzSpeed = 0
 
-        this.readCar(this.game.cars.current)
+        this.readCar(this.game.cars.tuned)
 
         // Debug
         if(this.game.debug.active)

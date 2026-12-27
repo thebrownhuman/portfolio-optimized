@@ -39,7 +39,7 @@ export class World
         const { cars, ticker } = this.game
 
         const parts = {
-            visualVehicle: () => new VisualVehicle(cars.getModel(cars.current), cars.current),
+            visualVehicle: () => new VisualVehicle(cars.getModel(cars.current), cars.tuned),
             floor: () => new Floor(),
             mirror: () => new Mirror(),
             herds: () => new Herds(),

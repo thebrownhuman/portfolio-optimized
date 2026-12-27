@@ -3,6 +3,9 @@ import gsap from 'gsap'
 import { Game } from '../../Game.js'
 import { GARAGE } from '../../Land/content.js'
 import { CarPicker } from '../../Cars/CarPicker.js'
+import { CarTuner } from '../../Cars/CarTuner.js'
+import { getRaise } from '../../Cars/tuning.js'
+import { getWheelY } from '../../../data/cars.js'
 import { Player } from '../../Player.js'
 import { Board, write } from './Board.js'
 import { addButton, addVisit } from './tools.js'
@@ -29,6 +32,7 @@ export class Garage
         this.setStatues()
         this.setView()
         this.setPicker()
+        this.setTuner()
         this.setButton()
         this.setInputs()
 
@@ -85,19 +89,26 @@ export class Garage
             this.statues.add(statue)
         })
 
-        // They never move
         this.statues.updateMatrixWorld(true)
-        this.statues.traverse((child) =>
-        {
-            child.matrixAutoUpdate = false
-            child.matrixWorldAutoUpdate = false
-        })
+        this.freeze(this.statues, true)
 
         // Without a freeze when they appear
         const { renderer } = this.game.rendering
         return renderer.compileAsync(this.statues, this.game.view.camera, this.game.scene).catch(() => null).then(() =>
         {
             this.areStatuesReady = true
+        })
+    }
+
+    /**
+     * They only move while somebody tunes them
+     */
+    freeze(object, isFrozen)
+    {
+        object.traverse((child) =>
+        {
+            child.matrixAutoUpdate = !isFrozen
+            child.matrixWorldAutoUpdate = !isFrozen
         })
     }
 
@@ -109,12 +120,14 @@ export class Garage
         this.look.from = (index) =>
         {
             const { position, angle } = this.bays[index]
-            const { distance, height, look, side = Math.sign(Math.PI / 4 - angle) } = this.cars.list[index].shot
+            const car = this.cars.list[index]
+            const { distance, height, look, side = Math.sign(Math.PI / 4 - angle) } = car.shot
             const turned = angle + side * 0.36
+            const raise = getRaise(car, this.cars.tunings[car.id])
 
             return {
-                position: new THREE.Vector3(Math.sin(turned) * distance, height, Math.cos(turned) * distance).add(position),
-                target: new THREE.Vector3(0, look, 0).add(position),
+                position: new THREE.Vector3(Math.sin(turned) * distance, height + raise, Math.cos(turned) * distance).add(position),
+                target: new THREE.Vector3(0, look + raise, 0).add(position),
             }
         }
 
@@ -147,6 +160,54 @@ export class Garage
         this.picker.events.on('close', () => this.close())
     }
 
+    setTuner()
+    {
+        this.tuner = new CarTuner()
+        this.tuner.events.on('toggle', () => this.tuner.open(!this.tuner.isOpen))
+        this.tuner.events.on('change', (tuning, name) =>
+        {
+            const car = this.cars.list[this.index]
+            this.cars.setTuning(car, tuning)
+            this.picker.setTuning(tuning)
+
+            if(name === 'height' || name === 'stiffness')
+                this.moveStatue(this.index, name === 'stiffness')
+
+            if(name === 'height')
+                this.look.go(this.index)
+        })
+    }
+
+    /**
+     * Shows how high a car sits now, and how its springs swing
+     */
+    moveStatue(index, isPushed)
+    {
+        const statue = this.statues.children[index]
+        if(!statue)
+            return
+
+        const car = this.cars.list[index]
+        const { stiffness } = this.cars.tunings[car.id]
+        const { wheels } = this.cars.getTuned(car)
+        const y = getWheelY(wheels)
+        const { setWheelY, stance } = statue.userData
+
+        gsap.killTweensOf(stance)
+        gsap.fromTo(stance, { y: isPushed ? Math.min(wheels.top, y + 0.09) : stance.y }, {
+            y,
+            duration: isPushed ? 1.5 - stiffness * 0.14 : 0.5,
+            ease: isPushed ? 'elastic.out(1, 0.35)' : 'back.out(1.6)',
+            onUpdate: () =>
+            {
+                setWheelY(stance.y)
+                this.freeze(statue, false)
+                statue.updateMatrixWorld(true)
+                this.freeze(statue, true)
+            },
+        })
+    }
+
     setButton()
     {
         addButton(this.stand.clone().add(new THREE.Vector3(0, 1.4, 0)), 'Choose a car', () => this.open())
@@ -163,15 +224,32 @@ export class Garage
             { name: 'garageNext', categories: [ 'garage' ], keys: [ 'Keyboard.ArrowRight', 'Keyboard.KeyD', 'Gamepad.right', 'Gamepad.r1' ] },
             { name: 'garageChoose', categories: [ 'garage' ], keys: [ 'Keyboard.Enter', 'Keyboard.Space', 'Gamepad.cross' ] },
             { name: 'garageClose', categories: [ 'garage' ], keys: [ 'Keyboard.Escape', 'Gamepad.circle' ] },
+            { name: 'garageTune', categories: [ 'garage' ], keys: [ 'Keyboard.KeyT', 'Gamepad.triangle' ] },
+            { name: 'garageUp', categories: [ 'garage' ], keys: [ 'Keyboard.ArrowUp', 'Keyboard.KeyW', 'Gamepad.up' ] },
+            { name: 'garageDown', categories: [ 'garage' ], keys: [ 'Keyboard.ArrowDown', 'Keyboard.KeyS', 'Gamepad.down' ] },
+            { name: 'garageReset', categories: [ 'garage' ], keys: [ 'Keyboard.KeyR', 'Gamepad.square' ] },
         ])
 
         const on = (name, callback) => inputs.events.on(name, (action) => action.active && callback())
 
-        on('garage', () => this.isOpen ? this.close() : this.go())
-        on('garagePrevious', () => this.browse(this.index - 1))
-        on('garageNext', () => this.browse(this.index + 1))
+        on('garage', () =>
+        {
+            if(this.isOpen)
+                this.close()
+            else if(!inputs.filters.has('garage')) // Not on the way there already
+                this.go()
+        })
         on('garageChoose', () => this.choose())
-        on('garageClose', () => this.close())
+
+        // The same keys pick a car or move a slider
+        const { tuner } = this
+        on('garagePrevious', () => tuner.isOpen ? tuner.step(- 1) : this.browse(this.index - 1))
+        on('garageNext', () => tuner.isOpen ? tuner.step(1) : this.browse(this.index + 1))
+        on('garageClose', () => tuner.isOpen ? tuner.open(false) : this.close())
+        on('garageTune', () => tuner.open(!tuner.isOpen))
+        on('garageUp', () => tuner.isOpen && tuner.select(tuner.index - 1))
+        on('garageDown', () => tuner.isOpen && tuner.select(tuner.index + 1))
+        on('garageReset', () => tuner.isOpen && tuner.restore())
     }
 
     /**
@@ -201,7 +279,11 @@ export class Garage
         if(this.getDistance(this.game.player.position) < HERE)
             this.open()
         else
+        {
+            // Its keys count from here on
+            this.setFilter('garage')
             this.game.player.respawn('garage', () => this.game.ticker.wait(1, () => this.open()))
+        }
     }
 
     open()
@@ -231,7 +313,11 @@ export class Garage
         const { length } = this.cars.list
         this.index = (index + length) % length
         this.look.go(this.index, duration)
-        this.picker.setCar(this.index, this.cars.list[this.index] === this.cars.current)
+
+        const car = this.cars.list[this.index]
+        const tuning = this.cars.tunings[car.id]
+        this.picker.setCar(this.index, car === this.cars.current, tuning)
+        this.tuner.setTuning(tuning)
     }
 
     async choose()
@@ -293,6 +379,8 @@ export class Garage
         interactivePoints.recover()
         view.cinematic.end()
         this.picker.hide()
+        this.tuner.open(false)
+        this.cars.refit()
     }
 
     update()

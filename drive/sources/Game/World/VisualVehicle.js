@@ -3,7 +3,7 @@ import { Game } from '../Game.js'
 import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
-import { getWheelY } from '../../data/cars.js'
+import { getSuspensionScale, getWheelY } from '../../data/cars.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
@@ -71,6 +71,15 @@ export class VisualVehicle
         this.effects.setCar(car, this.parts.chassis)
         this.game.lighting.headLights.setCar(car, this.parts.chassis)
 
+        this.game.cars.paints.dirt.setHeights(car)
+    }
+
+    /**
+     * The same body with other settings
+     */
+    refit(car)
+    {
+        this.car = car
         this.game.cars.paints.dirt.setHeights(car)
     }
 
@@ -190,7 +199,6 @@ export class VisualVehicle
         this.wheels = {}
         this.wheels.items = []
         this.wheels.steering = 0
-        this.wheels.restY = getWheelY(this.car.wheels)
 
         // Create wheels
         for(let i = 0; i < 4; i++)
@@ -199,7 +207,7 @@ export class VisualVehicle
 
             // Clone group
             wheel.container = this.parts.wheelContainer.clone(true)
-            wheel.container.position.y = this.wheels.restY
+            wheel.container.position.y = getWheelY(this.car.wheels)
             this.parts.chassis.add(wheel.container)
 
             wheel.container.traverse((child) =>
@@ -398,10 +406,7 @@ export class VisualVehicle
             visualWheel.container.position.z = physicalWheel.basePosition.z
 
             if(visualWheel.suspension)
-            {
-                const { y } = visualWheel.container.position
-                visualWheel.suspension.scale.y = this.car.build ? y / this.wheels.restY : Math.abs(y) - 0.5
-            }
+                visualWheel.suspension.scale.y = getSuspensionScale(this.car, visualWheel.container.position.y)
 
             // Ground tracks
             visualWheel.groundTrack.update(physicalWheel.contactPoint, physicalWheel.inContact)

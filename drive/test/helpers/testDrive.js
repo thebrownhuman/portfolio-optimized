@@ -14,7 +14,7 @@ export function testDrive(car, { slope = 0 } = {})
     const game = globalThis.testGame = {
         RAPIER,
         debug: { active: false },
-        cars: { current: car },
+        cars: { current: car, tuned: car },
         ticker: { events: new Events(), delta: 1 / 60, deltaScaled: SCALE / 60, elapsed: 0, scale: SCALE },
         water: { surfaceElevation: - 0.3 },
         world: {},

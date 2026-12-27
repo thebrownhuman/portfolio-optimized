@@ -30,7 +30,7 @@ changes on `main`. The main site has its own project and workflow.
 | Ctrl left or B | brake |
 | C or X (LB on a gamepad) | drift: hold it while turning, let go to straighten |
 | N or Q (RB on a gamepad) | nitro. Drifting fills the tank |
-| G | garage: choose a car |
+| G | garage: choose a car. T there: tune it, R: back to what the factory made |
 | Space | jump |
 | Enter | interact |
 | R, H, M, L | respawn, horn, map, sound |
@@ -102,9 +102,14 @@ nitro and engine sound. The choice is kept for the next visit.
   seconds, and the car goes down with that end first. `floats` says whether it swims before that.
 - `sources/Game/Materials/getWadingMaterial.js`: how the part of a car below the surface looks.
 - `sources/Game/World/Places/Garage.js`, `Cars/CarPicker.js`: the garage and its panel.
+- `sources/Game/Cars/tuning.js`: what the player can set for each car (height, springs, grip, power),
+  how far, and what that changes. `Cars/CarTuner.js` is the panel with the sliders. The settings are
+  kept in the browser. `Cars.js` has the car of the factory as `current` and the one with the
+  settings as `tuned`: anything that drives has to take the second one.
 - `sources/Game/Physics/`: `drift.js`, `nitro.js` and `DriftScore.js`.
 
 `npm test` checks that every car is complete, slides by itself and comes back when the button is let go.
+It also drives every car with every setting at its end, which must neither shake nor fall over.
 
 ## Other changes made to folio-2025
 

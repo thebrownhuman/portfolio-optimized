@@ -20,8 +20,8 @@ export default class Keyboard
         // Key down event
         addEventListener('keydown', (_event) =>
         {
-            // On input, but not Escape key
-            if(document.activeElement.matches('input, textarea, [contenteditable]') && _event.code !== 'Escape')
+            // On input that takes text, but not Escape key
+            if(document.activeElement.matches('input:not([type="range"]), textarea, [contenteditable]') && _event.code !== 'Escape')
                 return
                 
             this.pressed.push(_event.code, _event.key)

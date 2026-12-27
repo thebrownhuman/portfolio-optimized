@@ -1,4 +1,5 @@
 import { Events } from '../Events.js'
+import { isFactory, tuneStats } from './tuning.js'
 
 const STATS = { speed: 'Speed', power: 'Power', grip: 'Grip', drift: 'Drift' }
 
@@ -55,20 +56,27 @@ export class CarPicker
         })
     }
 
-    setCar(index, isCurrent)
+    setCar(index, isCurrent, tuning)
     {
-        const { name, kind, text, stats } = this.cars[index]
+        const { name, text } = this.cars[index]
 
         this.index = index
-        this.kind.textContent = kind
         this.name.textContent = name
         this.text.textContent = text
         this.choose.textContent = isCurrent ? 'Keep driving it' : 'Drive it'
 
-        for(const stat of this.stats)
-            stat.fill.style.transform = `scaleX(${stats[stat.name]})`
-
+        this.setTuning(tuning)
         this.dots.forEach((dot, i) => dot.classList.toggle('is-active', i === index))
+    }
+
+    setTuning(tuning)
+    {
+        const { kind, stats } = this.cars[this.index]
+        const tuned = tuneStats(stats, tuning)
+
+        this.kind.textContent = isFactory(tuning) ? kind : `${kind}, tuned`
+        for(const { name, fill } of this.stats)
+            fill.style.transform = `scaleX(${tuned[name]})`
     }
 
     show()

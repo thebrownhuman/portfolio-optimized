@@ -7,9 +7,20 @@ import { DRIFT } from '../Game/Physics/drift.js'
 const GRAVITY = 9.81
 
 /**
- * Where the middle of a wheel is once the car sits on its springs
+ * Where the middle of a wheel is once the car sits on its springs. A tuned car brings its own `y`
  */
-export const getWheelY = ({ heights, stiffness }) => GRAVITY / (4 * stiffness.low) - heights.low
+export const getWheelY = ({ y, heights, stiffness }) => y ?? GRAVITY / (4 * stiffness.low) - heights.low
+
+/**
+ * How long the suspension of a wheel has to be drawn with the wheel at `y`. The body of a car was made for the
+ * height it has from the factory
+ */
+export const getSuspensionScale = ({ id, build }, y) => build ? y / getWheelY(getCar(id).wheels) : Math.abs(y) - 0.5
+
+/**
+ * How far the springs of a car give in under its weight, in metres
+ */
+export const getSag = ({ stiffness }) => GRAVITY / (2 * stiffness.low)
 
 const base = {
     paint: null, // Top and bottom of the gradient, or null for the colours that come with the model
