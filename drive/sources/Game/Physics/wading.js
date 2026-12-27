@@ -12,19 +12,26 @@ export const WATER = {
     float: 1.45, // The same for one that is still dry: it swims with a part of it above the water
     damping: 2.2, // For anything that turns or bobs in it
     waves: 0.05, // Metres up and down
-    nose: 0.3, // How far the end with the engine hangs down when it sinks, as a slope
+    pull: 0.3, // How far the end with the engine hangs down when it sinks, as a slope
     sinks: [ 0.5, 1 ], // While the engine fills that much, the car goes down
     paddle: 3.6, // Metres per second, faster every second, from wheels that turn in the water
     rudder: 0.55, // How fast they turn it, in radians per second
 }
 
 export const FLOOD = {
-    patience: 6, // Real seconds, with the water just above the limit
-    rush: 2, // So many times faster with a lot of water above it
-    deep: 0.8, // That is a lot, in metres
+    patience: 5.5, // Real seconds, with the water just above the engine
+    rush: 1.6, // So many times faster with a lot of water above it
+    deep: 0.5, // That is a lot, in metres
     drying: 3, // Real seconds, from an engine that is about to fail
     warning: 0.12,
 }
+
+/**
+ * Water above the engine, or above the end of its snorkel, in metres. Less than 0 while that is dry
+ * @param {{ surface: number, position: { y }, forward: { y }, upward: { y } }} car Where it is and how it lies
+ * @param {[ number, number ]} intake Place on the car: forward and up
+ */
+export const getEngineDepth = ({ surface, position, forward, upward }, [ x, y ]) => surface - (position.y + forward.y * x + upward.y * y)
 
 /** Share of a car that is under water, from the depth the wheels stand in */
 export const getSoaked = (depth, height) => clamp(depth / height, 0, 1)
@@ -63,7 +70,7 @@ export class Flood
 
     /**
      * @param {number} delta Real seconds
-     * @param {number} excess How far the water is above what the engine takes, in metres
+     * @param {number} excess Water above the engine, in metres
      * @returns {'warning' | 'failure' | null} What just happened
      */
     update(delta, excess)

@@ -233,7 +233,7 @@ export class CarEffects
         }
     }
 
-    /** From the bonnet, more the longer the engine drinks */
+    /** From the engine, more the longer it drinks */
     updateSteam(delta)
     {
         const { level, failed } = this.game.physicalVehicle.flood
@@ -243,8 +243,9 @@ export class CarEffects
 
         for(let i = this.steam.count(failed ? 16 : level * 11, delta); i > 0; i--)
         {
-            const [ x, y ] = this.car.eye
-            const place = this.locate(x + 0.35 + spread(0.3), y - 0.15, spread(0.45))
+            const [ x, y ] = this.car.intake
+            const place = this.locate(x + spread(0.3), y + 0.3, spread(0.45))
+            place.y = Math.max(place.y, this.game.water.surfaceElevation)
             this.puffs.add(place, [ spread(0.3), 0.9, spread(0.3) ], { tone: failed ? 0.45 : STEAM, size: 0.5 + Math.random() * 0.4, life: 1.8, rise: 1.7, density: 0.5 })
         }
     }

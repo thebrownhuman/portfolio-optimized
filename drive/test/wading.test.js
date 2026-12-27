@@ -1,13 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cars, getWheelY } from '../sources/data/cars.js'
 import { WATER_DEPTH } from '../sources/Game/Land/layout.js'
-import { Flood, FLOOD, getLooseGrip, getLift, getSoaked, getWaterDrag, getWadingPower } from '../sources/Game/Physics/wading.js'
+import { Flood, FLOOD, getEngineDepth, getLooseGrip, getLift, getSoaked, getWaterDrag, getWadingPower } from '../sources/Game/Physics/wading.js'
 import { getThrown } from '../sources/Game/utilities/thrown.js'
 import { testDrive } from './helpers/testDrive.js'
 
 vi.mock('../sources/Game/Game.js', () => ({ Game: { getInstance: () => globalThis.testGame } }))
 
 const SEA = - 0.3 - WATER_DEPTH // Metres of water above the bottom
+
+const getCarById = (id) => cars.find((car) => car.id === id)
+
+/** Water above the engine of a car whose wheels stand in so much of it, with its nose up by an angle */
+const standIn = (car, depth, angle = 0) => getEngineDepth({
+    surface: depth,
+    position: { y: car.wheels.radius - getWheelY(car.wheels) },
+    forward: { y: Math.sin(angle) },
+    upward: { y: Math.cos(angle) },
+}, car.intake)
 
 /** Seconds until the engine fails, with so much water above what it takes */
 const last = (excess) =>
@@ -58,16 +68,38 @@ describe('an engine in the water', () =>
 
 describe('the cars in the sea', () =>
 {
-    it.each(cars)('$name drowns there unless it has a snorkel', (car) =>
+    it.each(cars)('the engine of $name is in its body', ({ id, intake: [ x, y ], colliders, wheels }) =>
     {
-        const excess = SEA - (car.wade ?? Infinity)
-        expect(last(excess)).toSatisfy((seconds) => car.id === 'safar' ? seconds === Infinity : seconds < 6)
+        const [ body ] = colliders
+        expect(Math.abs(x)).toBeLessThan(body.size[0] + (body.x ?? 0))
+        expect(y).toBeGreaterThan(getWheelY(wheels))
+        expect(y, id).toBeLessThan(1)
+    })
+
+    it.each(cars)('$name drowns there if its engine is that low', (car) =>
+    {
+        const high = [ 'safar', 'haathi' ].includes(car.id) // A snorkel, and an engine on top of the bonnet
+        expect(standIn(car, SEA) < 0).toBe(high)
+        expect(car.floats).toBe(!high)
     })
 
     it.each(cars)('$name crosses puddles', (car) =>
     {
-        expect(car.wade ?? Infinity).toBeGreaterThan(0.35)
+        expect(standIn(car, 0.35)).toBeLessThan(0)
         expect(getWheelY(car.wheels)).toBeLessThan(0)
+    })
+
+    it('asks where the engine is, not how deep the wheels are', () =>
+    {
+        const front = getCarById('sherni')
+        const back = getCarById('bijli')
+
+        // Down the beach
+        expect(standIn(front, 0.8, - 0.3)).toBeGreaterThan(standIn(front, 0.8))
+        expect(standIn(back, 0.8, - 0.3)).toBeLessThan(standIn(back, 0.8))
+
+        // On its roof
+        expect(standIn(getCarById('haathi'), SEA + 1, Math.PI)).toBeGreaterThan(0)
     })
 })
 
@@ -117,16 +149,16 @@ describe('water that holds a car back', () =>
         return { vehicle, drive, frames, way: vehicle.position.x - start }
     }
 
-    it('lets Safar drive on, and stops the others close to the beach', () =>
+    it('lets those with a dry engine drive on, and stops the others close to the beach', () =>
     {
         for(const car of cars)
         {
             const { way, vehicle } = dive(car, 7)
 
-            if(car.wade === null)
+            if(!car.floats)
             {
-                expect(way).toBeGreaterThan(60)
-                expect(vehicle.flood.failed).toBe(false)
+                expect(way, car.id).toBeGreaterThan(50)
+                expect(vehicle.flood.level, car.id).toBe(0)
             }
             else
             {
@@ -144,7 +176,7 @@ describe('water that holds a car back', () =>
             for(let i = 6; i < frames.length; i++)
             {
                 expect(frames[i].up, car.id).toBeGreaterThan(0.8)
-                if(car.wade !== null && i > 90)
+                if(car.floats && i > 90)
                 {
                     const turn = Math.atan2(Math.sin(frames[i].yaw - frames[i - 6].yaw), Math.cos(frames[i].yaw - frames[i - 6].yaw))
                     expect(Math.abs(turn) * 10, car.id).toBeLessThan(2)
@@ -153,9 +185,24 @@ describe('water that holds a car back', () =>
         }
     })
 
+    it('pulls down the end with the engine', () =>
+    {
+        for(const car of cars.filter((car) => car.floats))
+        {
+            const { vehicle, drive } = dive(car, 1.5)
+            let slope = 0 // Of that end, while it sinks and until all of the car lies on the bottom
+            while(!vehicle.flood.failed)
+            {
+                drive(0.1, { accelerating: 0 })
+                slope = Math.min(slope, vehicle.forward.y * Math.sign(car.intake[0]))
+            }
+            expect(slope, car.id).toBeLessThan(- 0.08)
+        }
+    })
+
     it('leaves a car enough time to turn back', () =>
     {
-        for(const car of cars.filter((car) => car.wade !== null))
+        for(const car of cars.filter((car) => car.floats))
         {
             const { vehicle, drive } = dive(car, 1.2)
             const far = vehicle.position.x

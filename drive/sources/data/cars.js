@@ -16,7 +16,8 @@ const base = {
     build: null, // Loads the function that makes the body, or null for the model
     extras: null, // Loads the function that adds to the model
     smokes: false, // Old diesel: its exhausts can be seen
-    wade: null, // Water the engine takes, in metres from the ground, or null for any
+    intake: [ 0, 0 ], // Where the engine is, or the end of its snorkel: forward and up. It fails with water above that place
+    floats: true, // A closed body swims at first. Water runs through one that does not, and it stays on the ground
     offRoad: 0.9, // Grip on loose ground, compared to a road
     mass: 2.5,
     centerOfMass: - 0.5,
@@ -46,6 +47,8 @@ export const cars = [
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
         eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
         extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
+        intake: [ 0.36, 0.78 ], // The head of the snorkel
+        floats: false,
         smokes: true,
         offRoad: 1,
         colliders: [
@@ -82,7 +85,7 @@ export const cars = [
         inertia: 1.8,
         grip: { ...base.grip, frictionSlip: 1.15, suspensionCompression: 6.5 },
         eye: [ 0.12, 0.42 ],
-        wade: 0.5,
+        intake: [ - 0.95, - 0.36 ], // Behind the seats
         offRoad: 0.84,
         colliders: [
             { size: [ 1.72, 0.27, 0.85 ], y: - 0.43 },
@@ -120,7 +123,7 @@ export const cars = [
         inertia: 1.9,
         grip: { ...base.grip, frictionSlip: 1.1, maxSuspensionForce: 200, suspensionCompression: 5 },
         eye: [ - 0.1, 0.66 ],
-        wade: 0.72,
+        intake: [ 1.2, - 0.42 ], // Below the bonnet
         offRoad: 0.96,
         colliders: [
             { size: [ 1.72, 0.36, 0.88 ], y: - 0.32 },
@@ -144,7 +147,7 @@ export const cars = [
         id: 'haathi',
         name: 'Haathi',
         kind: 'Monster truck',
-        text: 'Elephant. Does not go around things.',
+        text: 'Elephant. Does not go around things, not even around the sea.',
         stats: { speed: 0.4, power: 1, grip: 0.7, drift: 0.55 },
         paint: [ '#a4ec4a', '#0f7a52' ],
         shot: { distance: 11.5, height: 3.4, look: 0.7 },
@@ -157,7 +160,8 @@ export const cars = [
         nitro: { push: 15, topSpeed: 52, capacity: 1.3 },
         grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 2.7, suspensionRelaxation: 2 },
         eye: [ 0.05, 1.36 ],
-        wade: 1,
+        intake: [ 1.12, 0.48 ], // On top of the bonnet, higher than the sea is deep
+        floats: false,
         offRoad: 1,
         colliders: [
             { size: [ 1.65, 0.3, 0.85 ], y: 0.12 },
@@ -173,7 +177,7 @@ export const cars = [
         exhausts: [ [ - 1, 1.04, 0.62 ], [ - 1, 1.04, - 0.62 ] ],
         exhaustAngle: 1,
         trails: [ - 1.76, 0.28, 0.68 ],
-        lamps: { at: [ 1.76, 0.13, 0.6 ], roof: [ - 0.62, 1.24, 0.3 ], color: '#ffe0a6', reach: 42 },
+        lamps: { at: [ 1.76, 0.13, 0.6 ], roof: [ 0.37, 1.13, 0.24 ], color: '#ffe0a6', reach: 42 },
         flame: 1.5,
         sound: { low: 0.4, high: 0.85, volume: 1.2 },
     },
@@ -195,7 +199,7 @@ export const cars = [
         inertia: 2,
         grip: { ...base.grip, frictionSlip: 1.4, sideFrictionStiffness: 3.4, suspensionCompression: 6 },
         eye: [ 0.2, 0.36 ],
-        wade: 0.42,
+        intake: [ - 0.9, - 0.34 ], // Behind the seat
         offRoad: 0.78,
         colliders: [
             { size: [ 1.6, 0.22, 0.6 ], y: - 0.48 },

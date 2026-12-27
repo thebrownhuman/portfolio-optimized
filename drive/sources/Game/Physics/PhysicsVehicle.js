@@ -5,7 +5,7 @@ import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
 import { ENGINE_STEP, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
-import { Flood, getLift, getLooseGrip, getSoaked, getWadingPower, getWaterDrag, WATER } from './wading.js'
+import { Flood, getEngineDepth, getLift, getLooseGrip, getSoaked, getWadingPower, getWaterDrag, WATER } from './wading.js'
 import { getWheelY } from '../../data/cars.js'
 
 export class PhysicsVehicle
@@ -412,7 +412,7 @@ export class PhysicsVehicle
             // Water is slow to get out of the way, and carries a part of the car
             if(this.water.soaked > 0)
             {
-                const swims = this.car.wade !== null
+                const swims = this.car.floats
                 const waves = Math.sin(this.game.ticker.elapsed * 1.7) * WATER.waves
                 const afloat = getSoaked(this.water.depth + waves, this.height)
 
@@ -428,10 +428,10 @@ export class PhysicsVehicle
                 angularVelocity.x *= calm
                 angularVelocity.z *= calm
 
-                // The water keeps a car level that swims, until the engine pulls its nose down
+                // The water keeps a car level that swims, until the end with the engine pulls it down
                 if(swims && this.water.soaked > 0.5)
                 {
-                    const pitch = - this.forward.y - this.flood.level * WATER.nose + waves
+                    const pitch = - this.forward.y - this.flood.level * WATER.pull * Math.sign(this.car.intake[0]) + waves
                     const roll = - this.sideward.y
                     const hold = 9 * this.water.soaked * delta
                     angularVelocity.x += (this.sideward.x * pitch - this.forward.x * roll) * hold
@@ -453,7 +453,14 @@ export class PhysicsVehicle
                 body.setAngvel(angularVelocity)
             }
 
-            const event = this.flood.update(delta / this.game.ticker.scale, this.water.depth - (this.car.wade ?? Infinity))
+            // It is the engine that must not get wet, wherever that is on this car and however the car lies
+            const wet = this.water.isFrozen ? - Infinity : getEngineDepth({
+                surface: this.game.water.surfaceElevation,
+                position: this.position,
+                forward: this.forward,
+                upward: this.upward,
+            }, this.car.intake)
+            const event = this.flood.update(delta / this.game.ticker.scale, wet)
             if(event)
                 this.events.trigger(event === 'failure' ? 'engineFailure' : 'engineWarning')
         }
@@ -744,7 +751,7 @@ export class PhysicsVehicle
         engineForce *= 1 - driftStrength * 0.9
 
         // Coughs before it dies
-        engineForce *= getWadingPower(this.water.soaked, this.car.wade !== null, this.flood.level)
+        engineForce *= getWadingPower(this.water.soaked, this.car.floats, this.flood.level)
 
         // All that power lifts the nose. It shouldn't stay up, wheels in the air don't steer
         const [ frontRight, frontLeft, backRight, backLeft ] = this.wheels.items

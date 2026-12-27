@@ -67,11 +67,8 @@ export function buildHaathi(kit, { wheels })
     for(const z of [ 0.62 ])
         kit.add('detail', tube([ [ - 1.6, 0.46, z ], [ - 1.2, 0.7, z ], [ - 0.78, 0.92, z * 0.95 ], [ - 0.72, 0.96, z * 0.8 ] ], 0.045, { sides: 8 }), { ...frame, mirror: true })
     kit.add('detail', tube([ [ - 0.74, 0.46, 0.68 ], [ - 0.74, 0.88, 0.63 ], [ - 0.74, 0.98, 0.48 ], [ - 0.74, 0.98, - 0.48 ], [ - 0.74, 0.88, - 0.63 ], [ - 0.74, 0.46, - 0.68 ] ], 0.05, { sides: 8, steps: 40 }), frame)
-    for(const z of [ 0.14, 0.42 ])
-    {
-        kit.add('detail', drum(0.095, 0.1, { sides: 18, end: 0.07 }), { ...black, at: [ - 0.72, 1.1, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
-        kit.add('headLights', drum(0.08, 0.02, { sides: 18 }), { color: '#ffd089', at: [ - 0.66, 1.1, z ], turn: [ 0, Math.PI * 0.5, 0 ], mirror: true })
-    }
+
+    addRoofRack(kit, black)
 
     // Two exhausts, as high as the roof
     kit.add('detail', rod([ - 0.86, 0.4, 0.62 ], [ - 0.9, 0.93, 0.62 ], 0.055, { sides: 14 }), { ...chrome, mirror: true })
@@ -135,6 +132,39 @@ export function buildHaathi(kit, { wheels })
     for(let i = 0; i < 7; i++)
         kit.add('suspension', drum(0.105, 0.05, { sides: 14 }), { color: '#e2532f', roughness: 0.5, at: [ 0.01, 0.2 + i * 0.11, 0.45 + i * 0.01 ], turn: [ 0, Math.PI * 0.5 - 1.57, 0 ] })
     kit.add('hub', rod([ 0, 0, 0.1 ], [ 0, 0, 1.1 ], 0.08, { sides: 10 }), black)
+}
+
+/** Rack on the roof: slats with a railing around them, and a bar of lamps in the front of it */
+function addRoofRack(kit, look)
+{
+    const [ back, front, side, low, high ] = [ - 0.5, 0.3, 0.52, 1.07, 1.19 ]
+    const round = 0.07 // Of the corners
+
+    const loop = (y, radius) => tube([
+        [ back + round, y, side ], [ 0, y, side ], [ front - round, y, side ], [ front, y, side - round ],
+        [ front, y, 0 ], [ front, y, - side + round ], [ front - round, y, - side ], [ 0, y, - side ],
+        [ back + round, y, - side ], [ back, y, - side + round ], [ back, y, 0 ], [ back, y, side - round ],
+    ], radius, { sides: 8, steps: 72, closed: true })
+
+    kit.add('detail', loop(low, 0.018), look)
+    kit.add('detail', loop(high, 0.024), look)
+
+    for(const x of [ back + round, - 0.1, front - round ])
+    {
+        kit.add('detail', rod([ x, low, side ], [ x, high, side ], 0.015), { ...look, mirror: true })
+        kit.add('detail', rod([ x, 0.96, side - 0.03 ], [ x, low, side ], 0.022), { ...look, mirror: true }) // Feet
+    }
+    for(const z of [ 0.17, side - round ])
+        kit.add('detail', rod([ back, low, z ], [ back, high, z ], 0.015), { ...look, mirror: true })
+
+    for(let i = 0; i < 6; i++)
+        kit.add('detail', box(0.06, 0.016, side * 2), { ...look, at: [ back + 0.09 + i * 0.125, low, 0 ] })
+
+    // Lamps, one next to the other in a housing
+    const [ lamps, width ] = [ 8, 0.86 ]
+    kit.add('detail', box(0.08, 0.1, width + 0.04, { taperX: 0.8 }), { ...look, at: [ front + 0.03, 1.13, 0 ] })
+    for(let i = 0; i < lamps; i++)
+        kit.add('headLights', box(0.014, 0.056, width / lamps - 0.024), { color: '#ffd089', at: [ front + 0.066, 1.127, (i + 0.5 - lamps / 2) * width / lamps ] })
 }
 
 /** Pipe that gets thinner. The rings come in the order of the path */

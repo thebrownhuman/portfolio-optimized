@@ -85,10 +85,10 @@ nitro and engine sound. The choice is kept for the next visit.
 
 | Car | Is |
 |---|---|
-| Safar | the off-roader of folio-2025, in blue, with a snorkel (`bodies/safar.js`): the only one that can stay in the sea |
+| Safar | the off-roader of folio-2025, in blue, with a snorkel (`bodies/safar.js`): it can stay in the sea |
 | Bijli | a hypercar |
 | Sherni | a super SUV |
-| Haathi | a monster truck |
+| Haathi | a monster truck: its engine is higher than the sea is deep, so it can stay in the sea as well |
 | Raftaar | a racer |
 
 - `sources/data/cars.js`: **everything that makes a car drive the way it does.** Add a car here.
@@ -97,8 +97,9 @@ nitro and engine sound. The choice is kept for the next visit.
 - `sources/Game/Cars/Cars.js`: swaps the car. A body is made the first time somebody comes near it.
 - `sources/Game/Cars/effects/`: nitro flames, headlights, skid marks, smoke, dust, clods and drops.
   `utilities/thrown.js` says what a tyre throws up on which ground.
-- `sources/Game/Physics/wading.js`: cars in water. They swim at first, sink as they fill, and the
-  engine fails after a few seconds. `wade` in `data/cars.js` is the depth an engine takes.
+- `sources/Game/Physics/wading.js`: cars in water. `intake` in `data/cars.js` is where the engine of
+  a car is, or the end of its snorkel. With water above that place the engine fails after a few
+  seconds, and the car goes down with that end first. `floats` says whether it swims before that.
 - `sources/Game/Materials/getWadingMaterial.js`: how the part of a car below the surface looks.
 - `sources/Game/World/Places/Garage.js`, `Cars/CarPicker.js`: the garage and its panel.
 - `sources/Game/Physics/`: `drift.js`, `nitro.js` and `DriftScore.js`.
