@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import CameraControls from 'camera-controls'
 import { Game } from './Game.js'
 import { clamp, lerp, remap, smoothstep } from './utilities/maths.js'
+import { DriveView, SIGHT } from './DriveView.js'
 import { getRadiusLimit, parseViewAngle, wrapAngle } from './utilities/viewAngle.js'
 import { mix, uniform, vec4, Fn, positionGeometry, attribute } from 'three/tsl'
 import gsap from 'gsap'
@@ -14,6 +15,7 @@ import { Line2 } from 'three/examples/jsm/lines/webgpu/Line2.js'
 CameraControls.install( { THREE: THREE } )
 
 const rng = new alea('speedLines')
+const HOLD = 0.25 // Seconds
 
 export class View
 {
@@ -64,6 +66,7 @@ export class View
         this.setCinematic()
         this.setSpeedLines()
         this.setMapControls()
+        this.drive = new DriveView(this)
 
         this.game.ticker.events.on('tick', () =>
         {
@@ -86,7 +89,7 @@ export class View
         if(this.game.debug.active)
         {
             this.game.inputs.addActions([
-                { name: 'viewToggle', categories: [], keys: [ 'Keyboard.KeyV' ] }
+                { name: 'viewToggle', categories: [], keys: [ 'Keyboard.KeyJ' ] }
             ])
 
             this.game.inputs.events.on('viewToggle', (action) =>
@@ -330,10 +333,19 @@ export class View
 
         this.zoom.kick = 0 // See kickBack
 
+        this.zoom.held = 0
+
+        this.zoom.by = (amount) =>
+        {
+            if(this.drive.isActive)
+                this.drive.pull(amount)
+            else
+                this.zoom.baseRatio = clamp(this.zoom.baseRatio + amount, 0, 1)
+        }
+
         this.game.inputs.events.on('zoom', (action) =>
         {
-            this.zoom.baseRatio -= action.value * this.zoom.sensitivity
-            this.zoom.baseRatio = clamp(this.zoom.baseRatio, 0, 1)
+            this.zoom.by(- action.value * this.zoom.sensitivity)
         })
 
         this.game.inputs.events.on('zoomToggle', (action) =>
@@ -341,10 +353,16 @@ export class View
             if(action.active)
             {
                 this.zoom.toggle -= this.zoom.toggleLast
-                this.zoom.toggleLast = this.zoom.toggle
+                this.zoom.held = 0
             }
             else
             {
+                // Pressed for a moment: another seat. Held: closer or further away
+                if(this.zoom.held < HOLD)
+                    this.drive.next()
+                else
+                    this.zoom.toggleLast = this.zoom.toggle
+
                 this.zoom.toggle = 0
             }
         })
@@ -415,7 +433,6 @@ export class View
         {
             this.spherical.theta = saved.theta
             this.spherical.phi = saved.phi
-            this.spherical.turnUniform.value = saved.theta - this.spherical.defaultTheta
         }
 
         this.angle.theta = this.spherical.theta
@@ -432,7 +449,12 @@ export class View
             if(this.mode !== View.MODE_DEFAULT || pointer.mode !== Pointer.MODE_MOUSE || pointer.button !== 0)
                 return
 
-            if(action.active)
+            if(this.drive.isActive)
+            {
+                if(action.active)
+                    this.drive.turn(pointer.delta.x, pointer.delta.y)
+            }
+            else if(action.active)
             {
                 this.angle.theta -= pointer.delta.x * this.angle.sensitivity.theta
                 this.angle.phi = clamp(this.angle.phi - pointer.delta.y * this.angle.sensitivity.phi, this.angle.phiEdges.min, this.angle.phiEdges.max)
@@ -457,7 +479,6 @@ export class View
 
             this.spherical.theta = isClose ? this.angle.theta : this.spherical.theta + deltaTheta * easing
             this.spherical.phi = isClose ? this.angle.phi : this.spherical.phi + deltaPhi * easing
-            this.spherical.turnUniform.value = this.spherical.theta - this.spherical.defaultTheta
 
             this.optimalArea.turn()
         }
@@ -512,8 +533,20 @@ export class View
         this.setReach = (reach) =>
         {
             this.reach = Math.max(reach, 1)
-            this.camera.near = 0.1 * this.reach
-            this.camera.far = 200 * this.reach
+            this.setLens()
+        }
+
+        this.setLens = () =>
+        {
+            const { weight, lens } = this.drive
+            const fov = lerp(this.defaultCamera.fov, lens, weight)
+            const near = lerp(0.1 * this.reach, 0.25, weight)
+            const far = lerp(200 * this.reach, SIGHT.camera, weight)
+
+            if(fov === this.camera.fov && near === this.camera.near && far === this.camera.far)
+                return
+
+            Object.assign(this.camera, { fov, near, far })
             this.camera.updateProjectionMatrix()
         }
 
@@ -573,7 +606,7 @@ export class View
         {
             this.cinematic.active = false
             gsap.to(this.cinematic, { progress: 0, duration: 1, ease: 'power2.inOut', overwrite: true })
-            gsap.to(this.game.rendering.cheapDOFPass.strength, { value: 1, duration: 1.5, ease: 'power2.inOut', overwrite: true })
+            gsap.to(this.game.rendering.cheapDOFPass.strength, { value: this.drive.isActive ? 0 : 1, duration: 1.5, ease: 'power2.inOut', overwrite: true })
         }
     }
 
@@ -716,7 +749,7 @@ export class View
                     const pointer = this.game.inputs.pointer
                     const isMouseMap = pointer.mode === Pointer.MODE_MOUSE && (pointer.button !== 0 || this.game.inputs.filters.has('intro')) // Main button turns the camera
 
-                    if(isMouseMap || pointer.touches.length >= 2)
+                    if((isMouseMap || pointer.touches.length >= 2) && !this.drive.isActive)
                     {
                         this.focusPoint.isTracking = false
                         
@@ -731,8 +764,7 @@ export class View
                     }
 
                     // Pinch
-                    this.zoom.baseRatio += this.game.inputs.pointer.pinch.distanceDelta * 0.005
-                    this.zoom.baseRatio = clamp(this.zoom.baseRatio, 0, 1)
+                    this.zoom.by(this.game.inputs.pointer.pinch.distanceDelta * 0.005)
                 }
             }
         })
@@ -741,7 +773,7 @@ export class View
     update()
     {
         // Gamepad Joystick map controls
-        if(this.mode === View.MODE_DEFAULT && this.game.inputs.gamepad.joysticks.right.active && !this.cinematic.active)
+        if(this.mode === View.MODE_DEFAULT && this.game.inputs.gamepad.joysticks.right.active && !this.cinematic.active && !this.drive.isActive)
         {
             this.focusPoint.isTracking = false
 
@@ -784,7 +816,7 @@ export class View
 
         }
 
-        const easing = remap(this.focusPoint.easing, 0, 1, 1, this.game.ticker.delta * 10)
+        const easing = remap(this.focusPoint.easing, 0, 1, 1, Math.min(1, this.game.ticker.delta * 10))
         
         const newSmoothFocusPoint = this.focusPoint.smoothedPosition.clone().lerp(this.focusPoint.position, easing)
 
@@ -822,8 +854,10 @@ export class View
             // Zoom
             if(this.zoom.toggle !== 0)
             {
-                this.zoom.baseRatio += this.zoom.toggle * 0.01
-                this.zoom.baseRatio = clamp(this.zoom.baseRatio, 0, 1)
+                this.zoom.held += this.game.ticker.delta
+
+                if(this.zoom.held >= HOLD)
+                    this.zoom.by(this.zoom.toggle * this.game.ticker.delta * 0.6)
             }
 
             const zoomSpeedRatio = smoothstep(focusPointSpeed, this.zoom.speedEdge.min, this.zoom.speedEdge.max)
@@ -835,7 +869,7 @@ export class View
             this.zoom.kick = Math.max(0, this.zoom.kick - this.game.ticker.delta * 1.5)
             this.zoom.ratio -= this.zoom.kick * 0.35
 
-            this.zoom.smoothedRatio = lerp(this.zoom.smoothedRatio, this.zoom.ratio, this.game.ticker.delta * 10)
+            this.zoom.smoothedRatio = lerp(this.zoom.smoothedRatio, this.zoom.ratio, Math.min(1, this.game.ticker.delta * 10))
         }
 
         // Optimal area
@@ -882,6 +916,10 @@ export class View
         {
             this.camera.position.copy(this.defaultCamera.position)
             this.camera.quaternion.copy(this.defaultCamera.quaternion)
+
+            this.drive.update(this.game.ticker.delta)
+            this.drive.applyToCamera(this.camera)
+            this.setLens()
         }
         else if(this.mode === View.MODE_FREE)
         {
@@ -906,6 +944,24 @@ export class View
             point.offseted.y = point.base.y + this.focusPoint.position.z
         }
 
+        this.drive.applyToArea(this.camera, this.optimalArea)
+
+        // Where the camera is, seen from what it looks at. For labels and leaves that face it
+        if(this.drive.shift.value > 0)
+        {
+            const { elements } = this.camera.matrixWorld
+            this.heading = Math.atan2(elements[8], elements[10])
+        }
+        else
+        {
+            this.heading = this.spherical.theta
+        }
+
+        this.spherical.turnUniform.value = this.heading - this.spherical.defaultTheta
+
+        // How much more of the world has to have shadows and moving things
+        this.sight = Math.max(this.reach, 1 + this.drive.weight * SIGHT.growth)
+
         // Helper
         if(this.optimalArea.quad2Helper && this.optimalArea.quad2Helper.visible)
         {
@@ -925,6 +981,6 @@ export class View
         this.speedLines.clipSpaceTarget.value.copy(this.speedLines.worldTarget)
         this.speedLines.clipSpaceTarget.value.project(this.camera)
 
-        this.speedLines.smoothedStrength.value = lerp(this.speedLines.smoothedStrength.value, this.speedLines.strength, this.game.ticker.delta * 2)
+        this.speedLines.smoothedStrength.value = lerp(this.speedLines.smoothedStrength.value, this.speedLines.strength, Math.min(1, this.game.ticker.delta * 2))
     }
 }

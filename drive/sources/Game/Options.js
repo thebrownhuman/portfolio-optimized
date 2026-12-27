@@ -10,6 +10,7 @@ export class Options
 
         this.setSound()
         this.setQuality()
+        this.setSeat()
         this.setClimate()
         this.setRespawn()
         this.setReset()
@@ -28,17 +29,29 @@ export class Options
     {
         const element = this.element.querySelector('.js-quality-toggle')
         const text = element.querySelector('span')
-        text.textContent = this.game.quality.level === 0 ? 'High' : 'Low'
+        const labels = { auto: 'Auto', high: 'High', low: 'Low' }
+        const modes = Object.keys(labels)
+        text.textContent = labels[this.game.quality.mode]
 
         element.addEventListener('click', () =>
         {
-            this.game.quality.changeLevel(this.game.quality.level === 0 ? 1 : 0)
+            this.game.quality.setMode(modes[(modes.indexOf(this.game.quality.mode) + 1) % modes.length])
+            text.textContent = labels[this.game.quality.mode]
         })
+    }
 
-        this.game.quality.events.on('change', () =>
-        {
-            text.textContent = this.game.quality.level === 0 ? 'High' : 'Low'
-        })
+    setSeat()
+    {
+        const { drive } = this.game.view
+        const element = this.element.querySelector('.js-seat-toggle')
+        const text = element.querySelector('span')
+        const labels = { top: 'Above', behind: 'Behind', bonnet: 'Bonnet' }
+
+        const show = () => text.textContent = labels[drive.wanted]
+        show()
+
+        drive.events.on('change', show)
+        element.addEventListener('click', () => drive.next())
     }
 
     setClimate()

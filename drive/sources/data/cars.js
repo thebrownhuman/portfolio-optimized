@@ -7,18 +7,39 @@ import { DRIFT } from '../Game/Physics/drift.js'
 const GRAVITY = 9.81
 
 /**
- * Where the middle of a wheel is once the car sits on its springs
+ * Where the middle of a wheel is once the car sits on its springs. A tuned car brings its own `y`
  */
-export const getWheelY = ({ heights, stiffness }) => GRAVITY / (4 * stiffness.low) - heights.low
+export const getWheelY = ({ y, heights, stiffness }) => y ?? GRAVITY / (4 * stiffness.low) - heights.low
+
+/**
+ * How long the suspension of a wheel has to be drawn with the wheel at `y`. The body of a car was made for the
+ * height it has from the factory
+ */
+export const getSuspensionScale = ({ id, build }, y) => build ? y / getWheelY(getCar(id).wheels) : Math.abs(y) - 0.5
+
+/**
+ * How far the springs of a car give in under its weight, in metres
+ */
+export const getSag = ({ stiffness }) => GRAVITY / (2 * stiffness.low)
 
 const base = {
     paint: null, // Top and bottom of the gradient, or null for the colours that come with the model
     build: null, // Loads the function that makes the body, or null for the model
+    extras: null, // Loads the function that adds to the model
+    smokes: false, // Old diesel: its exhausts can be seen
+    intake: [ 0, 0 ], // Where the engine is, or the end of its snorkel: forward and up. It fails with water above that place
+    floats: true, // A closed body swims at first. Water runs through one that does not, and it stays on the ground
+    offRoad: 0.9, // Grip on loose ground, compared to a road
     mass: 2.5,
     centerOfMass: - 0.5,
     steering: 0.5,
+    turn: 26, // Sideways pull at speed, in metres per second squared of game time
     engine: { force: 300, boost: 2, topSpeed: 5, topSpeedBoost: 40, brake: 35 },
     nitro: { push: 13, topSpeed: 58, capacity: 1 },
+
+    // Against being turned around. Too little for its length and grip, and the side friction of the tyres swings
+    // the car around by more than it was off, again and again. See test/physics.test.js
+    inertia: 1.4,
 
     // A stiff compression makes the light bodies shake while they stand still
     grip: { frictionSlip: 0.9, sideFrictionStiffness: 3, maxSuspensionForce: 150, suspensionCompression: 10, suspensionRelaxation: 2.7 },
@@ -33,8 +54,14 @@ export const cars = [
         id: 'safar',
         name: 'Safar',
         kind: 'Off-roader',
-        text: 'The one you came with. Goes anywhere, forgives everything.',
+        text: 'The one you came with. Goes anywhere, with its snorkel even into the sea.',
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
+        eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
+        extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
+        intake: [ 0.36, 0.78 ], // The head of the snorkel
+        floats: false,
+        smokes: true,
+        offRoad: 1,
         colliders: [
             { size: [ 1.3, 0.4, 0.85 ], y: - 0.1 },
             { size: [ 0.5, 0.15, 0.65 ], y: 0.4 },
@@ -48,6 +75,7 @@ export const cars = [
         drift: DRIFT,
         exhausts: [ [ - 1.42, - 0.3, 0.42 ], [ - 1.42, - 0.3, - 0.42 ] ],
         trails: [ - 1.28, 0.1, 0.55 ],
+        lamps: { at: [ 1.5, 0.02, 0.5 ], roof: [ 0.3, 0.62, 0.3 ], color: '#ffc27a', reach: 34 },
         flame: 1,
     },
     {
@@ -62,9 +90,14 @@ export const cars = [
         mass: 2.2,
         centerOfMass: - 0.6,
         steering: 0.42,
+        turn: 38,
         engine: { force: 420, boost: 2, topSpeed: 9, topSpeedBoost: 58, brake: 45 },
         nitro: { push: 19, topSpeed: 82, capacity: 1 },
+        inertia: 1.8,
         grip: { ...base.grip, frictionSlip: 1.15, suspensionCompression: 6.5 },
+        eye: [ 0.12, 0.42 ],
+        intake: [ - 0.95, - 0.36 ], // Behind the seats
+        offRoad: 0.84,
         colliders: [
             { size: [ 1.72, 0.27, 0.85 ], y: - 0.43 },
             { size: [ 0.8, 0.2, 0.6 ], x: - 0.1, y: 0 },
@@ -78,6 +111,7 @@ export const cars = [
         drift: { ...DRIFT, turnRates: [ 0.1, 0.5, 1 ], slipAngles: [ 0.32, 0.6, 0.92 ], speeds: [ 25, 19, 14 ] },
         exhausts: [ [ - 1.96, - 0.55, 0.2 ], [ - 1.96, - 0.55, - 0.2 ] ],
         trails: [ - 1.84, - 0.22, 0.72 ],
+        lamps: { at: [ 1.78, - 0.4, 0.62 ], color: '#dcecff', reach: 46 },
         flame: 1.25,
         sound: { low: 0.75, high: 1.65, volume: 1 },
     },
@@ -94,9 +128,14 @@ export const cars = [
         mass: 3,
         centerOfMass: - 0.6,
         steering: 0.48,
+        turn: 34,
         engine: { force: 380, boost: 2, topSpeed: 7, topSpeedBoost: 48, brake: 42 },
         nitro: { push: 16, topSpeed: 68, capacity: 1.15 },
+        inertia: 1.9,
         grip: { ...base.grip, frictionSlip: 1.1, maxSuspensionForce: 200, suspensionCompression: 5 },
+        eye: [ - 0.1, 0.66 ],
+        intake: [ 1.2, - 0.42 ], // Below the bonnet
+        offRoad: 0.96,
         colliders: [
             { size: [ 1.72, 0.36, 0.88 ], y: - 0.32 },
             { size: [ 0.9, 0.2, 0.62 ], x: - 0.4, y: 0.2 },
@@ -110,6 +149,7 @@ export const cars = [
         drift: { ...DRIFT, turnRates: [ 0.12, 0.55, 1.05 ], slipAngles: [ 0.34, 0.6, 0.9 ], speeds: [ 22, 17, 13 ] },
         exhausts: [ [ - 2.08, - 0.58, 0.51 ], [ - 2.08, - 0.58, - 0.51 ] ],
         trails: [ - 1.94, - 0.17, 0.66 ],
+        lamps: { at: [ 1.9, - 0.24, 0.6 ], color: '#ffdc8a', reach: 40 },
         flame: 1.1,
         sound: { low: 0.55, high: 1.3, volume: 1 },
     },
@@ -118,7 +158,7 @@ export const cars = [
         id: 'haathi',
         name: 'Haathi',
         kind: 'Monster truck',
-        text: 'Elephant. Does not go around things.',
+        text: 'Elephant. Does not go around things, not even around the sea.',
         stats: { speed: 0.4, power: 1, grip: 0.7, drift: 0.55 },
         paint: [ '#a4ec4a', '#0f7a52' ],
         shot: { distance: 11.5, height: 3.4, look: 0.7 },
@@ -126,9 +166,14 @@ export const cars = [
         mass: 6,
         centerOfMass: - 0.8,
         steering: 0.52,
+        turn: 24,
         engine: { force: 330, boost: 2, topSpeed: 5, topSpeedBoost: 36, brake: 35 },
         nitro: { push: 15, topSpeed: 52, capacity: 1.3 },
-        grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 4, suspensionRelaxation: 2 },
+        grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 2.7, suspensionRelaxation: 2 },
+        eye: [ 0.05, 1.36 ],
+        intake: [ 1.12, 0.48 ], // On top of the bonnet, higher than the sea is deep
+        floats: false,
+        offRoad: 1,
         colliders: [
             { size: [ 1.65, 0.3, 0.85 ], y: 0.12 },
             { size: [ 0.7, 0.28, 0.66 ], y: 0.7 },
@@ -140,9 +185,10 @@ export const cars = [
             stiffness: { low: 18, mid: 28, high: 38 },
         },
         drift: { ...DRIFT, turnRates: [ 0.14, 0.6, 1.15 ], slipAngles: [ 0.32, 0.55, 0.85 ], speeds: [ 15, 12, 9.5 ] },
-        exhausts: [ [ - 1.06, 1.4, 0.62 ], [ - 1.06, 1.4, - 0.62 ] ],
+        exhausts: [ [ - 1, 1.04, 0.62 ], [ - 1, 1.04, - 0.62 ] ],
         exhaustAngle: 1,
         trails: [ - 1.76, 0.28, 0.68 ],
+        lamps: { at: [ 1.76, 0.13, 0.6 ], roof: [ 0.37, 1.13, 0.24 ], color: '#ffe0a6', reach: 42 },
         flame: 1.5,
         sound: { low: 0.4, high: 0.85, volume: 1.2 },
     },
@@ -158,9 +204,14 @@ export const cars = [
         mass: 1.8,
         centerOfMass: - 0.6,
         steering: 0.46,
+        turn: 42,
         engine: { force: 460, boost: 2, topSpeed: 8, topSpeedBoost: 54, brake: 60 },
         nitro: { push: 18, topSpeed: 76, capacity: 0.9 },
+        inertia: 2,
         grip: { ...base.grip, frictionSlip: 1.4, sideFrictionStiffness: 3.4, suspensionCompression: 6 },
+        eye: [ 0.2, 0.36 ],
+        intake: [ - 0.9, - 0.34 ], // Behind the seat
+        offRoad: 0.78,
         colliders: [
             { size: [ 1.6, 0.22, 0.6 ], y: - 0.48 },
             { size: [ 0.3, 0.2, 0.22 ], x: - 0.3, y: - 0.04 },
@@ -174,6 +225,7 @@ export const cars = [
         drift: { ...DRIFT, turnRates: [ 0.1, 0.55, 1.15 ], slipAngles: [ 0.34, 0.66, 1 ], speeds: [ 25, 19, 14 ] },
         exhausts: [ [ - 2.12, - 0.33, 0 ] ],
         trails: [ - 2.22, 0.3, 0.66 ],
+        lamps: { at: [ 2.15, - 0.6, 0 ], color: '#f2f6ff', reach: 34 },
         flame: 1.3,
         sound: { low: 0.9, high: 2.1, volume: 0.9 },
     },

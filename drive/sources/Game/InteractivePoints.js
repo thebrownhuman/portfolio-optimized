@@ -197,7 +197,7 @@ export class InteractivePoints
         const group = new THREE.Group()
         group.rotation.reorder('YXZ')
         group.rotation.x = - Math.PI * 0.15
-        group.rotation.y = this.game.view.spherical.theta
+        group.rotation.y = this.game.view.heading
         group.position.copy(newPosition)
         group.scale.setScalar(0.85)
         this.game.scene.add(group)
@@ -577,7 +577,7 @@ export class InteractivePoints
     update()
     {
         // Face the camera
-        const theta = this.game.view.spherical.theta
+        const theta = this.game.view.heading
 
         if(theta !== this.theta)
         {

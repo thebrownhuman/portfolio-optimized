@@ -121,11 +121,28 @@ export class ResourcesLoader
                 this.cache.set(_file[1], _resource)
             }
 
-            // Error
-            const error = (_file) =>
+            // Error: one more try, then give up
+            const error = (_file, _tries) =>
             {
-                console.log(`Resources > Couldn't load file ${_file[1]}`)
-                reject(_file[1])
+                console.warn(`Resources > Couldn't load file ${_file[1]}`)
+
+                if(_tries > 1)
+                    reject(new Error(`Couldn't load ${_file[1]}`))
+                else
+                    setTimeout(() => fetchFile(_file, _tries + 1), 1000)
+            }
+
+            const fetchFile = (_file, _tries = 1) =>
+            {
+                this.getLoader(_file[2]).load(
+                    _file[1],
+                    resource => {
+                        save(_file, resource)
+                        progress()
+                    },
+                    undefined,
+                    () => error(_file, _tries)
+                )
             }
 
             // Each file
@@ -143,16 +160,7 @@ export class ResourcesLoader
                 // Not in cache
                 else
                 {
-                    const loader = this.getLoader(_file[2])
-                    loader.load(
-                        _file[1],
-                        resource => {
-                            save(_file, resource)
-                            progress()
-                        },
-                        undefined,
-                        error
-                    )
+                    fetchFile(_file)
                 }
             }
         })

@@ -11,12 +11,16 @@ export class Ticker
 
         this.elapsed = 0
         this.delta = 1 / 60
-        this.maxDelta = 1 / 30
+        this.maxDelta = 1 / 20 // Slower than that, the game slows down instead of jumping
         this.scale = 2
         this.deltaScaled = this.delta * this.scale
         this.elapsedScaled = 0
         this.waits = []
         this.lastDeltas = []
+
+        // While the world is being built only the start screen moves
+        this.isBuilding = false
+        this.lastBreath = performance.now()
 
         this.elapsedUniform = uniform(this.elapsed)
         this.deltaUniform = uniform(this.delta)
@@ -49,6 +53,12 @@ export class Ticker
         this.elapsedScaledUniform.value = this.elapsedScaled
         this.deltaScaledUniform.value = this.deltaScaled
 
+        if(this.isBuilding)
+        {
+            this.events.trigger('build')
+            return
+        }
+
         for(let i = 0; i < this.waits.length; i++)
         {
             const wait = this.waits[i]
@@ -63,6 +73,26 @@ export class Ticker
         }
         
         this.events.trigger('tick')
+    }
+
+    /** For long work in small parts: lets the page draw a frame when the last one is a while ago */
+    async breathe(budget = 12)
+    {
+        if(performance.now() - this.lastBreath < budget)
+            return
+
+        // Hidden pages get no frames, but go on loading
+        await new Promise((resolve) =>
+        {
+            const timeout = setTimeout(resolve, 100)
+            requestAnimationFrame(() =>
+            {
+                clearTimeout(timeout)
+                setTimeout(resolve)
+            })
+        })
+
+        this.lastBreath = performance.now()
     }
 
     wait(frames, callback)

@@ -205,7 +205,7 @@ export class Bubble
     {
         this.visible = true
         this.group.visible = true
-        this.group.rotation.y = this.game.view.spherical.theta // Face the camera
+        this.group.rotation.y = this.game.view.heading // Face the camera
 
         // Message
         gsap.to(

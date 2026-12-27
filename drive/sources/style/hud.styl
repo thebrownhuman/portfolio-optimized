@@ -63,22 +63,23 @@
             font-weight 700
             opacity 0.8
 
-    .nitro
-        display flex
+    .flood
+        display none
         align-items center
         justify-content flex-end
         gap 8px
         margin-top 8px
-        font-size 15px
-        font-weight 700
+        color #9fd8ff
 
         html.is-mode-touch &
             justify-content flex-start
 
-        .key
-            padding 0 5px
-            border 1px solid #ffffff80
-            border-radius 4px
+    &.is-flooding .flood
+        display flex
+
+    .flood, .nitro
+        font-size 15px
+        font-weight 700
 
         .tank
             width 130px
@@ -92,6 +93,40 @@
             border-radius 4px
             background linear-gradient(90deg, #ff8a3c, #ffd68a)
             transform-origin 0 50%
+
+    .flood .fuel
+        background linear-gradient(90deg, #5fb8ff, #ff5a4a)
+
+    .nitro
+        display flex
+        align-items center
+        justify-content flex-end
+        gap 8px
+        margin-top 8px
+
+        html.is-mode-touch &
+            justify-content flex-start
+
+        .key
+            padding 0 5px
+            border 1px solid #ffffff80
+            border-radius 4px
+
+    .seat
+        margin-top 8px
+        font-size 13px
+        font-weight 700
+        opacity 0.85
+
+        // Touch has the button in the options
+        html.is-mode-touch &
+            display none
+
+        .key
+            margin-right 4px
+            padding 0 5px
+            border 1px solid #ffffff80
+            border-radius 4px
 
     &.is-burning .nitro .fuel
         background linear-gradient(90deg, #5aa8ff, #d9f1ff)

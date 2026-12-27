@@ -65,10 +65,11 @@ export class Terrain
         this.waysNode = (position) => texture(land.ways, mapUv(position)).level(0)
 
         /** Where wheels have been: 0 to 1 */
-        this.wheelsNode = (position) => texture(
+        this.tracksNode = (position) => texture(
             tracks.renderTarget.texture,
             position.add(tracks.halfSize).sub(this.tracksDelta).div(tracks.size)
-        ).level(0).r
+        ).level(0)
+        this.wheelsNode = (position) => this.tracksNode(position).r
 
         /** Paved, grass that still stands, water depth */
         this.terrainNode = Fn(([ position ]) =>

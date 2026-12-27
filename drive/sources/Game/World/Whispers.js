@@ -94,7 +94,7 @@ export class Whispers
         this.flames.frustumCulled = false
         this.flames.visible = true
         this.flames.position.y = 0.25
-        this.game.scene.children.splice(1, 0, this.flames)
+        this.game.scene.children.splice(2, 0, this.flames) // After the water and the cars
     }
 
     setData()

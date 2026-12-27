@@ -1,4 +1,4 @@
-import { box, drum, rod, Shell, slab } from '../carKit.js'
+import { box, drum, ring, rod, Shell, slab } from '../carKit.js'
 import { addWheel } from './wheels.js'
 
 /**
@@ -36,7 +36,7 @@ export function buildSherni(kit, { wheels })
         kit.add('detail', body.lip(arch, 0.05, - 0.012), { ...black, mirror: true })
     }
 
-    kit.add('detail', box(3.3, 0.62, 1.2), { ...dark, at: [ 0, - 0.46, 0 ] })
+    kit.add('detail', box(3.2, 0.56, 1.1), { ...dark, at: [ 0, - 0.49, 0 ] })
     kit.add('detail', box(1.6, 0.2, 1.76), { ...dark, at: [ 0, - 0.74, 0 ] })
 
     // Skirts and the crease along the doors
@@ -80,11 +80,16 @@ export function buildSherni(kit, { wheels })
     kit.add('detail', box(0.3, 0.06, 1.5, { taperX: 0.8 }), { ...black, at: [ 1.86, - 0.76, 0 ] })
     kit.add('detail', box(0.12, 0.1, 0.7, { taper: 0.8 }), { ...steel, at: [ 1.95, - 0.74, 0 ] })
 
-    // Lights like a Y lying on its side
-    kit.add('detail', body.panel(1.52, 1.92, 0.43, 0.58, { offset: 0.012, columns: 4, rows: 2 }), { ...dark, mirror: true })
-    kit.add('headLights', body.panel(1.55, 1.74, [ [ 1.55, 0.545 ], [ 1.74, 0.49 ] ], [ [ 1.55, 0.575 ], [ 1.74, 0.525 ] ], { offset: 0.02, columns: 2, rows: 1 }), { mirror: true })
-    kit.add('headLights', body.panel(1.74, 1.9, [ [ 1.74, 0.49 ], [ 1.9, 0.53 ] ], [ [ 1.74, 0.525 ], [ 1.9, 0.565 ] ], { offset: 0.02, columns: 2, rows: 1 }), { mirror: true })
-    kit.add('headLights', body.panel(1.74, 1.9, [ [ 1.74, 0.49 ], [ 1.9, 0.44 ] ], [ [ 1.74, 0.525 ], [ 1.9, 0.475 ] ], { offset: 0.02, columns: 2, rows: 1 }), { mirror: true })
+    // Round lamps in a yellow ring, and a yellow line that runs into the wing
+    kit.add('detail', body.panel(1.5, 1.93, 0.4, [ [ 1.5, 0.6 ], [ 1.7, 0.55 ], [ 1.93, 0.48 ] ], { offset: 0.02, columns: 10, rows: 6 }), { ...dark, mirror: true })
+    for(const [ x, y, z, radius ] of [ [ 1.82, - 0.235, 0.62, 0.085 ], [ 1.87, - 0.28, 0.43, 0.055 ] ])
+    {
+        const place = { at: [ x, y, z ], turn: [ 0, Math.PI * 0.5 - 0.22, 0 ], mirror: true }
+        kit.add('detail', drum(radius * 1.25, 0.16, { sides: 24 }), { ...black, ...place })
+        kit.add('headLights', drum(radius * 0.7, 0.175, { sides: 24 }), { color: '#fff1cf', ...place })
+        kit.add('headLights', ring(radius, radius * 0.17, { sides: 8, steps: 28 }), { color: '#ffae1a', roughness: 0, ...place, at: [ x + 0.078, y, z + 0.017 ] })
+    }
+    kit.add('headLights', body.line([ [ 1.8, 0.6 ], [ 1.66, 0.575 ], [ 1.5, 0.585 ] ], 0.012, { offset: 0.016 }), { color: '#ffae1a', roughness: 0, mirror: true })
 
     // Back: a black band with the lights, four pipes, a diffuser
     kit.add('detail', box(0.05, 0.17, 1.52), { ...dark, at: [ - 1.935, - 0.17, 0 ] })

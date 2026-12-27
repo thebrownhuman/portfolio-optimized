@@ -20,7 +20,7 @@ export class CarPaints
         const createPaint = (name, colorA, colorB) =>
         {
             const debugPanel = this.game.materials.debugPanel?.addFolder({ title: `${name}Paint` })
-            this.choices[name] = this.game.materials.createGradient(`${name}Paint`, colorA, colorB, debugPanel, (node) => this.dirt.getNode(node))
+            this.choices[name] = this.game.materials.createGradient(`${name}Paint`, colorA, colorB, debugPanel, (node) => this.dirt.getNode(node), this.dirt.getRoughness(0.3))
         }
 
         // Colours the cars come with

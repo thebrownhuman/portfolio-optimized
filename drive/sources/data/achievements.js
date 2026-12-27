@@ -19,7 +19,7 @@ export default
         'areas',
         'Traveler',
         'Visit every area.',
-        10,
+        11,
         true // Unique
     ],
     [
@@ -175,6 +175,12 @@ export default
         'Honey, I’m home!',
         'Drive 100km.',
         100
+    ],
+    [
+        'sacrifice',
+        'One for the god of Chaos',
+        'Sacrifice yourself into the <strong>altar</strong>.',
+        1
     ],
     [
         'cataclysm',

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, slopeAt } from './build.js'
+import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, pavedAt, slopeAt } from './build.js'
 import { cloudPicture, rockPicture } from './pictures.js'
 import { SIZE } from './layout.js'
 import { coastGap } from './places.js'
@@ -12,6 +12,7 @@ export class Land
     {
         this.size = SIZE
         this.cells = HEIGHT_CELLS
+        this.progress = 0
         this.promise = this.load()
     }
 
@@ -35,32 +36,57 @@ export class Land
         return this
     }
 
-    build()
+    async build()
     {
-        return new Promise((resolve) =>
+        try
         {
-            const buildHere = () =>
+            const orders = [ { part: 'ground' }, { part: 'town' }, { part: 'maps', from: 0, to: 0.5 }, { part: 'maps', from: 0.5, to: 1 } ]
+            const [ ground, town, ...maps ] = await Promise.all(orders.map(order => this.order(order).then((data) =>
             {
-                const land = buildLand()
-                resolve({ ...land, town: buildTown(land), clouds: cloudPicture(), rock: rockPicture() })
-            }
+                this.progress += 1 / orders.length
+                return data
+            })))
 
-            try
-            {
-                const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+            return { ...ground, ...town, ...this.join(maps) }
+        }
+        // Without workers the page stands still for a moment
+        catch(error)
+        {
+            console.warn('Land > No workers', error)
 
-                worker.addEventListener('message', (event) =>
-                {
-                    worker.terminate()
-                    resolve(event.data)
-                })
-                worker.addEventListener('error', buildHere)
-            }
-            catch
-            {
-                buildHere()
-            }
-        })
+            const land = buildLand()
+            this.progress = 1
+            return { ...land, town: buildTown(land), clouds: cloudPicture(), rock: rockPicture() }
+        }
+    }
+
+    /** One part of the work, done in a worker of its own */
+    order(order)
+    {
+        const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
+
+        return new Promise((resolve, reject) =>
+        {
+            worker.addEventListener('message', event => resolve(event.data))
+            worker.addEventListener('error', event => reject(event.message))
+            worker.postMessage(order)
+        }).finally(() => worker.terminate())
+    }
+
+    /** Puts the pictures back together that came in strips */
+    join(strips)
+    {
+        const surface = new Uint8Array(MAP_RESOLUTION * MAP_RESOLUTION * 4)
+        const ways = new Uint16Array(MAP_RESOLUTION * MAP_RESOLUTION * 4)
+
+        for(const strip of strips)
+        {
+            const start = strip.from * MAP_RESOLUTION * MAP_RESOLUTION * 4
+            surface.set(strip.surface, start)
+            ways.set(strip.ways, start)
+        }
+
+        return { surface, ways }
     }
 
     getTexture(data, resolution, type)
@@ -90,6 +116,12 @@ export class Land
     getHeight(x, z)
     {
         return heightAt(this.heights, x, z)
+    }
+
+    /** How hard the ground is there: 0 for sand and earth, 1 for roads and places */
+    getPaved(x, z)
+    {
+        return pavedAt({ surface: this.surface.image.data, ways: this.ways.image.data }, x, z)
     }
 
     /** Metres to the sea, below 0 in it */

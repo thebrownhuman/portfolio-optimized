@@ -43,6 +43,11 @@ export class Reveal
             this.debugPanel.addBinding(this.intensity, 'value', { label: 'intensity', min: 1, max: 20, step: 0.001 })
         }
 
+        // Past the start screen, once. A page that is loaded again, or a copy of its address, waits there
+        this.isSkipped = /skip/i.test(location.hash)
+        if(this.isSkipped)
+            history.replaceState(null, '', location.pathname + location.search)
+
         this.update = this.update.bind(this)
         this.game.ticker.events.on('tick', this.update, 10)
     }
@@ -50,7 +55,7 @@ export class Reveal
     updateStep(step)
     {
         const { intro } = this.game.world
-        const isSkipped = /skip/i.test(location.hash)
+        const { isSkipped } = this
 
         // Everything stands: a round window in the map opens around the car
         if(step === 0)
@@ -104,7 +109,7 @@ export class Reveal
         {
             this.game.interactivePoints.recover()
             
-            this.game.world.step(2)
+            this.game.world.start()
             intro.destroy()
             this.game.world.intro = null
 

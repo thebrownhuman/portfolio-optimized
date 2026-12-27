@@ -45,8 +45,11 @@ export class Floor
         this.showAll = (isWhole) =>
         {
             this.isWhole = isWhole
-            this.mesh.geometry.dispose()
-            this.mesh.geometry = isWhole ? createWhole() : createGeometry()
+            this.narrow?.dispose()
+            this.narrow = isWhole ? createWhole() : createGeometry()
+
+            if(!this.isWide)
+                this.mesh.geometry = this.narrow
         }
 
         const createWhole = () =>
@@ -66,6 +69,42 @@ export class Floor
             }
 
             return geometry
+        }
+
+        /** For the road ahead: fine around the car, coarse in the distance. The knots of every part lie on its own grid */
+        const createWide = () =>
+        {
+            const steps = [ [ 1, 40 ], [ 2, 72 ], [ 4, 120 ], [ 8, 280 ] ]
+            const line = [ 0 ]
+            for(const [ step, end ] of steps)
+            {
+                while(line.at(- 1) < end)
+                    line.push(line.at(- 1) + step)
+            }
+            line.push(2000)
+
+            const knots = [ ...line.slice(1).reverse().map((value) => - value), ...line ]
+            const geometry = new THREE.PlaneGeometry(1, 1, knots.length - 1, knots.length - 1)
+            geometry.rotateX(- Math.PI * 0.5)
+            geometry.deleteAttribute('normal')
+            geometry.deleteAttribute('uv')
+
+            const { position } = geometry.attributes
+            for(let i = 0; i < position.count; i++)
+                position.setXYZ(i, knots[i % knots.length], 0, knots[Math.floor(i / knots.length)])
+
+            return geometry
+        }
+
+        this.setWide = (isWide) =>
+        {
+            this.isWide = isWide
+
+            if(isWide)
+                this.wide ??= createWide()
+
+            this.narrow ??= this.mesh.geometry
+            this.mesh.geometry = isWide ? this.wide : this.narrow
         }
 
         this.center = uniform(new THREE.Vector2())
@@ -136,8 +175,15 @@ export class Floor
 
     update()
     {
-        this.mesh.position.x = this.isWhole ? 0 : Math.round(this.game.view.optimalArea.position.x)
-        this.mesh.position.z = this.isWhole ? 0 : Math.round(this.game.view.optimalArea.position.z)
+        const { drive, optimalArea } = this.game.view
+        const isWide = drive.weight > 0 && !this.isWhole
+
+        if(isWide !== !!this.isWide)
+            this.setWide(isWide)
+
+        const step = isWide ? 8 : 1
+        this.mesh.position.x = this.isWhole ? 0 : Math.round(optimalArea.position.x / step) * step
+        this.mesh.position.z = this.isWhole ? 0 : Math.round(optimalArea.position.z / step) * step
         this.center.value.set(this.mesh.position.x, this.mesh.position.z)
 
         // Bedrock

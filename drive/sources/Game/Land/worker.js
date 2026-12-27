@@ -1,12 +1,19 @@
-import { buildLand } from './build.js'
+import { buildBase, buildGround, buildMaps, MAP_RESOLUTION } from './build.js'
 import { cloudPicture, rockPicture } from './pictures.js'
 import { buildTown } from './town.js'
 
-// Working out land and town takes a second or two, so it happens beside the loading screen
-const land = buildLand()
-const data = { ...land, town: buildTown(land), clouds: cloudPicture(), rock: rockPicture() }
+/** Working out the land takes seconds, so several workers share it. Each works out the base for itself */
+const PARTS = {
+    ground: () => ({ ...buildGround(buildBase()), clouds: cloudPicture(), rock: rockPicture() }),
+    town: () => ({ town: buildTown(buildGround(buildBase())) }),
+    maps: ({ from, to }) => ({ from, ...buildMaps(buildBase(), from * MAP_RESOLUTION, to * MAP_RESOLUTION) }),
+}
 
-self.postMessage(data, buffersOf(data))
+self.addEventListener('message', ({ data: order }) =>
+{
+    const data = PARTS[order.part](order)
+    self.postMessage(data, buffersOf(data))
+})
 
 function buffersOf(value)
 {

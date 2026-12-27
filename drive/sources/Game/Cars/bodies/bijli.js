@@ -9,6 +9,7 @@ export function buildBijli(kit, { wheels })
     const carbon = { color: '#23252d', roughness: 0.55 }
     const chrome = { color: '#e4e7ec', metalness: 0.8, roughness: 0.25 }
     const glass = { color: '#141a26', roughness: 0.12, metalness: 0.1 }
+    const light = { color: '#cfe6ff' }
     const dark = { color: '#0d0e12', roughness: 0.9 }
 
     const body = new Shell({
@@ -84,13 +85,14 @@ export function buildBijli(kit, { wheels })
     kit.add('detail', body.panel(1.66, 1.93, 0.08, 0.36, { offset: 0.012, columns: 5, rows: 3 }), { ...dark, mirror: true })
     kit.add('detail', slab([ [ - 0.32, - 0.62 ], [ - 0.05, - 0.86 ], [ 0.1, - 0.5 ], [ 0.14, 0 ], [ 0.1, 0.5 ], [ - 0.05, 0.86 ], [ - 0.32, 0.62 ] ].map(([ x, z ]) => [ x, z ]), 0, 0.035), { ...carbon, at: [ 1.93, - 0.9, 0 ], turn: [ - Math.PI * 0.5, 0, 0 ] })
 
-    // Lights: four small eyes on each side
+    // Lights: four eyes on each side, and a line of light around them
     for(let i = 0; i < 4; i++)
-        kit.add('headLights', body.panel(1.52 + i * 0.075, 1.58 + i * 0.075, 0.47, 0.57, { offset: 0.016, columns: 1, rows: 1 }), { mirror: true })
-    kit.add('detail', body.panel(1.48, 1.84, 0.44, 0.6, { offset: 0.01, rows: 2 }), { ...dark, mirror: true })
+        kit.add('headLights', body.panel(1.49 + i * 0.088, 1.562 + i * 0.088, 0.475, 0.575, { offset: 0.018, columns: 1, rows: 1 }), { ...light, mirror: true })
+    kit.add('detail', body.panel(1.44, 1.88, 0.42, 0.62, { offset: 0.01, rows: 2 }), { ...dark, mirror: true })
+    kit.add('headLights', body.line([ [ 1.44, 0.6 ], [ 1.45, 0.46 ], [ 1.55, 0.43 ], [ 1.7, 0.43 ], [ 1.87, 0.44 ] ], 0.011, { offset: 0.016 }), { ...light, roughness: 0, mirror: true })
 
     // Back: one line of light, tail pipes, fins and a wing on two legs
-    kit.add('tailLights', box(0.03, 0.035, 1.5), { at: [ - 1.95, - 0.36, 0 ] })
+    kit.add('tailLights', box(0.03, 0.045, 1.52), { at: [ - 1.95, - 0.36, 0 ] })
     kit.add('stopLights', box(0.03, 0.05, 0.6), { at: [ - 1.955, - 0.45, 0 ] })
     kit.add('backLights', box(0.03, 0.05, 0.12), { at: [ - 1.955, - 0.45, 0.5 ], mirror: true })
     kit.add('detail', box(0.1, 0.2, 1.2, { taper: 0.9 }), { ...dark, at: [ - 1.93, - 0.58, 0 ] })

@@ -52,9 +52,12 @@ export class Map
             { name: 'Garage', respawnName: 'garage', isMain: true },
             { name: 'Marina', respawnName: 'marina' },
             { name: 'Circuit', respawnName: 'circuit' },
+            { name: 'Test strip', respawnName: 'testStrip' },
+            { name: 'Drift park', respawnName: 'driftPark' },
             { name: 'Bowling', respawnName: 'bowling' },
             { name: 'Achievements', respawnName: 'achievements' },
             { name: 'Cookie', respawnName: 'cookie' },
+            { name: 'Altar', respawnName: 'altar' },
             { name: 'Dunes', respawnName: 'dunes' },
             { name: 'Snow summit', respawnName: 'summit' },
         ]

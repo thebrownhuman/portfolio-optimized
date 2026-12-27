@@ -10,6 +10,11 @@
     left calc(50% - var(--max-width) / 2)
     right 0
     width var(--max-width)
+    transition translate 0.4s
+
+    // Below the clock
+    .game:has(.run.is-visible) &
+        translate 0 130px
 
     .items
         position absolute
@@ -110,6 +115,20 @@
             .time-bar
                 background #d5ff95
 
+
+        &.is-engine
+            .title
+                margin-bottom 0.25em
+                color #9fd8ff
+                font-size 1.7rem
+                line-height 1em
+
+            .description
+                color #ffffff
+                line-height 1.15em
+
+            .time-bar
+                background #9fd8ff
 
         &.is-song
             .top

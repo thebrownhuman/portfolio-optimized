@@ -1,24 +1,32 @@
 import { Game } from './Game.js'
+import { LiveElement } from './utilities/LiveElement.js'
+import { KMH } from './utilities/maths.js'
 
-// Game units per second of game time to km/h of real time
-const KMH = 2 * 3.6
+const SEATS = { top: 'View from above', behind: 'Behind the car', bonnet: 'On the bonnet' }
 
 /**
  * Speed, nitro and drift, in the corner of the screen
  */
-export class Hud
+export class Hud extends LiveElement
 {
     constructor()
     {
-        this.game = Game.getInstance()
+        const game = Game.getInstance()
+        super(game.domElement.querySelector('.js-hud'))
 
-        this.element = this.game.domElement.querySelector('.js-hud')
-        this.speed = this.element.querySelector('.js-hud-speed')
-        this.nitro = this.element.querySelector('.js-hud-nitro')
-        this.drift = this.element.querySelector('.js-hud-drift')
-        this.points = this.element.querySelector('.js-hud-points')
-        this.multiplier = this.element.querySelector('.js-hud-multiplier')
-        this.shown = new Map()
+        this.game = game
+        this.speed = this.find('.js-hud-speed')
+        this.nitro = this.find('.js-hud-nitro')
+        this.flood = this.find('.js-hud-flood')
+        this.drift = this.find('.js-hud-drift')
+        this.points = this.find('.js-hud-points')
+        this.multiplier = this.find('.js-hud-multiplier')
+        this.seat = this.find('.js-hud-seat')
+
+        this.game.view.drive.events.on('change', (seat) =>
+        {
+            this.set(this.seat, SEATS[seat])
+        })
 
         this.game.player.events.on('driftEnd', (points) =>
         {
@@ -35,40 +43,16 @@ export class Hud
         }, 12)
     }
 
-    /**
-     * Touches the page only when there is something new to show
-     */
-    set(element, text)
-    {
-        if(this.shown.get(element) === text)
-            return
-
-        this.shown.set(element, text)
-        element.textContent = text
-    }
-
-    toggle(name, value)
-    {
-        if(this.shown.get(name) === value)
-            return
-
-        this.shown.set(name, value)
-        this.element.classList.toggle(name, value)
-    }
-
     update()
     {
-        const { xzSpeed, nitro } = this.game.physicalVehicle
+        const { xzSpeed, nitro, flood } = this.game.physicalVehicle
         const { driftScore } = this.game.player
 
         this.set(this.speed, `${Math.round(xzSpeed * KMH)}`)
 
-        const fuel = Math.round(nitro.tank.fuel / nitro.tank.capacity * 100) / 100
-        if(this.shown.get(this.nitro) !== fuel)
-        {
-            this.shown.set(this.nitro, fuel)
-            this.nitro.style.transform = `scaleX(${fuel})`
-        }
+        this.fill(this.nitro, nitro.tank.fuel / nitro.tank.capacity)
+        this.fill(this.flood, flood.level)
+        this.toggle('is-flooding', flood.level > 0)
 
         this.toggle('is-burning', nitro.burning)
         this.toggle('is-empty', !nitro.burning && nitro.tank.fuel < nitro.tank.settings.start)

@@ -105,7 +105,7 @@ export class Trails
             const rotationMatrix = getRotationMatrix(direction, vec3(0, 0, -1))
 
             // Rotated position
-            const basePosition = vec3(positionGeometry.x, positionGeometry.y, 0)
+            const basePosition = vec3(positionGeometry.x, positionGeometry.y, 0).mul(this.game.view.drive.slimNode(trailPosition))
             const rotatedPoint = rotationMatrix.mul(basePosition)
 
             // Normal

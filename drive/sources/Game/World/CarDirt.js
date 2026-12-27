@@ -65,6 +65,12 @@ export class CarDirt
         })()
     }
 
+    /** Mud takes the shine off a paint */
+    getRoughness(clean)
+    {
+        return mix(clean, 0.8, this.mud.mul(1.6).min(1))
+    }
+
     update()
     {
         const { physicalVehicle, atmosphere, ticker, water } = this.game

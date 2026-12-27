@@ -690,6 +690,19 @@ export class Audio
     update()
     {
         this.globalRate = this.game.time.scale / this.game.time.defaultScale
+
+        // Howler goes through every sound of the pool for each of these, so only when it can be heard
+        const apply = (item, name, value, step) =>
+        {
+            const applied = item.applied ??= {}
+            const isSame = typeof value === 'number' ? Math.abs(value - applied[name]) < step : value === applied[name]
+            if(isSame)
+                return
+
+            applied[name] = value
+            item.howl[name](value)
+        }
+
         this.groups.forEach((group) =>
         {
             for(const item of group.items)
@@ -737,13 +750,12 @@ export class Audio
                 }
 
                 // Rate (apply global too)
-                item.howl.rate(clamp(item.rate * this.globalRate, 0.5, 4))
+                apply(item, 'rate', clamp(item.rate * this.globalRate, 0.5, 4), 0.004)
 
                 // Volume
                 const volume = item.volume * distanceFadeMultiplier
-                item.howl.volume(item.volume * distanceFadeMultiplier)
-
-                item.howl.mute(volume < 0.01)
+                apply(item, 'volume', volume, 0.003)
+                apply(item, 'mute', volume < 0.01)
             }
         })
     }

@@ -39,7 +39,7 @@ export class Waterfall
         {
             const { view, reveal } = this.game
             const { position, radius } = view.optimalArea
-            const isNear = Math.hypot(position.x - footX, position.z - footZ) < radius * view.reach + 22
+            const isNear = Math.hypot(position.x - footX, position.z - footZ) < radius * Math.max(view.reach, 1 + view.drive.weight * 9) + 22
             this.group.visible = isNear && Math.hypot(reveal.position.x - footX, reveal.position.z - footZ) < reveal.distance.value
         }, 10)
     }

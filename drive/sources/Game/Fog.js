@@ -1,5 +1,7 @@
-import { color, float, mix, positionWorld, rangeFogFactor, screenCoordinate, uniform, vec2, vec3, viewportUV } from 'three/tsl'
+import { cameraPosition, color, Fn, If, mix, positionWorld, rangeFogFactor, uniform, vec2, viewportUV } from 'three/tsl'
 import { Game } from './Game.js'
+import { createSky } from './Land/sky.js'
+import { lerp } from './utilities/maths.js'
 
 export class Fog
 {
@@ -14,8 +16,33 @@ export class Fog
         this.radialEnd = uniform(1)
 
         const colorMix = vec2(viewportUV.xy).sub(this.radialCenter).length().smoothstep(this.radialStart, this.radialEnd)
-        this.color = mix(this.colorA, this.colorB, colorMix)
-        this.game.scene.backgroundNode = this.color
+        const flat = mix(this.colorA, this.colorB, colorMix)
+        const { open } = this.game.view.drive
+
+        // From above it is one colour, on the road it is the sky behind
+        this.color = Fn(() =>
+        {
+            const result = flat.toVar()
+
+            If(open.greaterThan(0), () =>
+            {
+                result.assign(mix(result, this.getSky().hazeNode(positionWorld.sub(cameraPosition).normalize()), open))
+            })
+
+            return result
+        })()
+
+        this.game.scene.backgroundNode = Fn(() =>
+        {
+            const result = flat.toVar()
+
+            If(open.greaterThan(0), () =>
+            {
+                result.assign(mix(result, this.getSky().pictureNode, open))
+            })
+
+            return result
+        })()
 
         this.near = uniform(this.game.view.optimalArea.nearDistance)
         this.far = uniform(this.game.view.optimalArea.farDistance)
@@ -38,6 +65,12 @@ export class Fog
         }
     }
 
+    getSky()
+    {
+        this.sky ??= createSky()
+        return this.sky
+    }
+
     update()
     {
         // Apply day cycles values
@@ -46,7 +79,14 @@ export class Fog
         this.colorB.value.copy(this.game.dayCycles.properties.fogColorB.value)
         this.game.atmosphere.tint(this.colorA.value)
         this.game.atmosphere.tint(this.colorB.value)
-        this.near.value = (this.game.view.optimalArea.nearDistance + this.game.dayCycles.properties.fogNearRatio.value * amplitude) * this.game.view.reach
-        this.far.value = (this.game.view.optimalArea.nearDistance + this.game.dayCycles.properties.fogFarRatio.value * amplitude) * this.game.view.reach
+
+        const { drive, optimalArea, reach } = this.game.view
+        const { fogNearRatio, fogFarRatio } = this.game.dayCycles.properties
+        const clear = 1 - this.game.atmosphere.overcast * 0.4
+
+        this.near.value = lerp((optimalArea.nearDistance + fogNearRatio.value * amplitude) * reach, (15 + fogNearRatio.value * 70) * clear, drive.weight)
+        this.far.value = lerp((optimalArea.nearDistance + fogFarRatio.value * amplitude) * reach, fogFarRatio.value * 145 * clear, drive.weight)
+
+        this.sky?.update()
     }
 }

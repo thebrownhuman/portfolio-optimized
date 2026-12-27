@@ -3,11 +3,11 @@ import { Game } from '../Game.js'
 import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
-import { getWheelY } from '../../data/cars.js'
-import { NitroFlames } from '../Cars/effects/NitroFlames.js'
-import { SkidMarks } from '../Cars/effects/SkidMarks.js'
-import { TyreSmoke } from '../Cars/effects/TyreSmoke.js'
-import { mix, uniform, vec3 } from 'three/tsl'
+import { getSuspensionScale, getWheelY } from '../../data/cars.js'
+import { CarEffects } from '../Cars/effects/CarEffects.js'
+import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
+import { float, luminance, mix, texture, uniform, vec4 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
 import gsap from 'gsap'
 
@@ -18,12 +18,12 @@ export class VisualVehicle
         this.game = Game.getInstance()
 
         // Lights and effects stay when the car changes
-        this.setMainGroundTrack()
+        this.setWake()
         this.setBlinkers()
         this.setBackLights()
         this.setBoostTrails()
         this.setBoostAnimation()
-        this.setEffects()
+        this.effects = new CarEffects()
         this.setScreenPosition()
 
         this.setCar(model, car)
@@ -58,12 +58,28 @@ export class VisualVehicle
         this.setEnergy()
         this.setPaint()
 
+        this.parts.chassis.traverse((child) =>
+        {
+            if(child.isMesh)
+                child.material = getWadingMaterial(child.material)
+        })
+
         const [ x, y, z ] = car.trails
         this.boostTrails.leftReference.position.set(x, y, - z)
         this.boostTrails.rightReference.position.set(x, y, z)
         this.parts.chassis.add(this.boostTrails.leftReference, this.boostTrails.rightReference)
-        this.flames.setCar(car, this.parts.chassis)
+        this.effects.setCar(car, this.parts.chassis)
+        this.game.lighting.headLights.setCar(car, this.parts.chassis)
 
+        this.game.cars.paints.dirt.setHeights(car)
+    }
+
+    /**
+     * The same body with other settings
+     */
+    refit(car)
+    {
+        this.car = car
         this.game.cars.paints.dirt.setHeights(car)
     }
 
@@ -112,7 +128,7 @@ export class VisualVehicle
 
         // Chassis
         this.parts.chassis.rotation.reorder('YXZ')
-        this.game.scene.add(this.parts.chassis)
+        this.game.cars.group.add(this.parts.chassis)
 
         // Blinker left
         if(this.parts.blinkerLeft)
@@ -135,12 +151,32 @@ export class VisualVehicle
         {
             this.game.materials.updateObject(this.parts.chassis)
             this.game.materials.updateObject(this.parts.wheelContainer)
+
+            this.parts.wheelContainer.traverse((child) =>
+            {
+                if(child.isMesh && child.material === this.game.materials.list.get('palette') && !child.name.match(/^wheel(Guard|Suspension)/))
+                    child.material = this.getRubber()
+            })
         }
+    }
+
+    /** The dark parts of the palette, a lot darker */
+    getRubber()
+    {
+        const { list } = this.game.materials
+
+        if(!list.has('carRubber'))
+        {
+            const { rgb } = texture(this.game.resources.paletteTexture)
+            this.game.materials.save('carRubber', new MeshDefaultMaterial({ colorNode: mix(rgb.mul(0.16), rgb, luminance(rgb).smoothstep(0.06, 0.2)), roughnessNode: float(0.95) }))
+        }
+
+        return list.get('carRubber')
     }
 
     setPaint()
     {
-        const material = this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name)
+        const material = getWadingMaterial(this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name))
 
         for(const mesh of [ this.parts.bodyPainted, ...this.wheels.items.map((wheel) => wheel.painted) ])
         {
@@ -149,9 +185,9 @@ export class VisualVehicle
         }
     }
 
-    setMainGroundTrack()
+    setWake()
     {
-        this.mainGroundTrack = this.game.tracks.add(new Track(1.5, 'g'))
+        this.wake = this.game.tracks.add(new Track(1, 'g', { spread: 4, fade: 1.6 }))
     }
 
     setWheels()
@@ -163,7 +199,6 @@ export class VisualVehicle
         this.wheels = {}
         this.wheels.items = []
         this.wheels.steering = 0
-        this.wheels.restY = getWheelY(this.car.wheels)
 
         // Create wheels
         for(let i = 0; i < 4; i++)
@@ -172,7 +207,7 @@ export class VisualVehicle
 
             // Clone group
             wheel.container = this.parts.wheelContainer.clone(true)
-            wheel.container.position.y = this.wheels.restY
+            wheel.container.position.y = getWheelY(this.car.wheels)
             this.parts.chassis.add(wheel.container)
 
             wheel.container.traverse((child) =>
@@ -255,8 +290,12 @@ export class VisualVehicle
 
     setBackLights()
     {
+        const white = new THREE.MeshBasicNodeMaterial()
+        white.outputNode = vec4(2.2, 2.2, 2.2, 1)
+
         this.backLights = {}
-        this.backLights.material = new THREE.MeshBasicNodeMaterial({ colorNode: vec3(2.2) })
+        this.backLights.backward = getWadingMaterial(white)
+        this.backLights.braking = getWadingMaterial(this.game.materials.getFromName('emissiveOrangeRadialGradient'))
     }
 
     setAntenna()
@@ -302,46 +341,6 @@ export class VisualVehicle
         this.boostAnimation.material = null
     }
 
-    setEffects()
-    {
-        this.flames = new NitroFlames()
-        this.smoke = new TyreSmoke()
-        this.skidMarks = new SkidMarks()
-        this.slide = 0 // From 0 to 1, how much the tyres slip
-        this.sliding = Array.from({ length: 4 }, () => ({ point: new THREE.Vector3(), strength: 0 }))
-    }
-
-    updateEffects()
-    {
-        const { player, physicalVehicle } = this.game
-        const { drift, wheels, velocity, xzSpeed } = physicalVehicle
-
-        this.flames.update(physicalVehicle.nitro.burning)
-
-        // Back wheels slide in a drift, brakes lock all of them
-        const drifting = drift.strength * remapClamp(Math.abs(drift.slipAngle), 0.12, 0.45, 0, 1)
-        const locked = player.braking ? remapClamp(xzSpeed, 3, 9, 0, 0.6) : 0
-
-        this.sliding.forEach((sliding, i) =>
-        {
-            const { inContact, contactPoint } = wheels.items[i]
-            sliding.strength = 0
-
-            if(inContact && contactPoint)
-            {
-                sliding.point.copy(contactPoint)
-                sliding.strength = Math.max(locked, i > 1 ? drifting : drifting > 0.8 ? 0.3 : 0)
-            }
-        })
-
-        this.slide = Math.max(drifting, locked) * remapClamp(xzSpeed, 2, 8, 0.3, 1)
-        this.skidMarks.update(this.sliding, this.car.wheels.width * 0.8)
-
-        const smoking = this.sliding.slice(2).filter(({ strength }) => strength > 0.05)
-        const speed = velocity.clone().divideScalar(this.game.ticker.deltaScaled)
-        this.smoke.update(smoking.map(({ point }) => point), this.slide, speed)
-    }
-
     setEnergy()
     {
         if(!this.parts.energy)
@@ -373,9 +372,9 @@ export class VisualVehicle
         this.parts.chassis.quaternion.copy(physicalVehicle.quaternion)
         
         // Wheels
-        this.wheels.steering += (physicalVehicle.steer - this.wheels.steering) * this.game.ticker.deltaScaled * 16
+        this.wheels.steering += (physicalVehicle.steer - this.wheels.steering) * Math.min(1, this.game.ticker.deltaScaled * 16)
 
-        const wheelsRotation = (physicalVehicle.forwardSpeed) / physicalVehicle.wheels.settings.radius * 0.006
+        const wheelsRotation = (physicalVehicle.forwardSpeed) / physicalVehicle.wheels.settings.radius * this.game.ticker.deltaScaled * 0.18
 
         for(let i = 0; i < 4; i++)
         {
@@ -403,21 +402,18 @@ export class VisualVehicle
             wheelY = Math.min(wheelY, this.car.wheels.top)
 
             visualWheel.container.position.x = physicalWheel.basePosition.x
-            visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * 25 * this.game.ticker.deltaScaled
+            visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * Math.min(1, 25 * this.game.ticker.deltaScaled)
             visualWheel.container.position.z = physicalWheel.basePosition.z
 
             if(visualWheel.suspension)
-            {
-                const { y } = visualWheel.container.position
-                visualWheel.suspension.scale.y = this.car.build ? y / this.wheels.restY : Math.abs(y) - 0.5
-            }
+                visualWheel.suspension.scale.y = getSuspensionScale(this.car, visualWheel.container.position.y)
 
             // Ground tracks
             visualWheel.groundTrack.update(physicalWheel.contactPoint, physicalWheel.inContact)
         }
 
-        // Main ground track
-        this.mainGroundTrack.update(physicalVehicle.position, physicalVehicle.position.y < 1.5)
+        // Wake
+        this.wake.update(physicalVehicle.position, physicalVehicle.water.isFrozen ? 0 : remapClamp(physicalVehicle.water.depth, 0.05, 0.3, 0, 1) * remapClamp(physicalVehicle.xzSpeed, 1, 8, 0, 1))
 
         // Antenna
         if(this.antenna)
@@ -442,7 +438,7 @@ export class VisualVehicle
             if(this.parts.backLights)
             {
                 this.parts.backLights.visible = true
-                this.parts.backLights.material = this.game.materials.getFromName('emissiveOrangeRadialGradient')
+                this.parts.backLights.material = this.backLights.braking
             }
         }
         else
@@ -456,7 +452,7 @@ export class VisualVehicle
                 if(this.game.player.accelerating < 0)
                 {
                     this.parts.backLights.visible = true
-                    this.parts.backLights.material = this.backLights.material
+                    this.parts.backLights.material = this.backLights.backward
                 }
                 // Backward
                 else
@@ -466,7 +462,8 @@ export class VisualVehicle
             }
         }
 
-        this.updateEffects()
+        this.game.lighting.headLights.update()
+        this.effects.update()
 
         // Boost trails
         const trailAlpha = physicalVehicle.goingForward && this.game.player.boosting && this.game.player.accelerating > 0 ? 1 : 0

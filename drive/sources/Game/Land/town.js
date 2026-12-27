@@ -7,6 +7,7 @@ import { buildGarage } from './sites/garage.js'
 import { buildLamps } from './sites/lamps.js'
 import { buildMedina } from './sites/medina.js'
 import { buildPlaces } from './sites/places.js'
+import { buildProving } from './sites/proving.js'
 import { buildRace } from './sites/race.js'
 import { buildSeaside } from './sites/seaside.js'
 import { buildStunts } from './sites/stunts.js'
@@ -28,6 +29,7 @@ export function buildTown({ heights, bridges })
     buildGarage(site)
     buildDowntown(site)
     buildSeaside(site)
+    kit.apart(11, () => buildProving(site))
     buildMedina(site)
     buildRace(site)
     buildStunts(site)

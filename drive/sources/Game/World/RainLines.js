@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { attribute, color, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cameraPosition, color, cos, float, Fn, fract, hash, instancedArray, instanceIndex, max, mod, normalWorld, positionGeometry, rotateUV, sin, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { clamp, remapClamp } from '../utilities/maths.js'
 
@@ -173,7 +173,11 @@ export class RainLines
             const newPosition = attribute('position').toVar()
             const offset = attribute('offset')
             const random = attribute('random')
-            const tangent = vec2(0.707, -0.707)
+
+            // To the right on the screen, whichever way the camera looks
+            const { drive, spherical } = this.game.view
+            const angle = spherical.turnUniform.add(Math.PI * 0.25)
+            const tangent = vec2(cos(angle), sin(angle).negate())
 
             // Loop
             newPosition.xz.mulAssign(this.size)
@@ -184,7 +188,7 @@ export class RainLines
             newPosition.xz.addAssign(this.center)
 
             // Thickness
-            newPosition.xz.addAssign(tangent.mul(offset.x.mul(this.thickness)))
+            newPosition.xz.addAssign(tangent.mul(offset.x.mul(this.thickness).mul(drive.slimNode(vec3(newPosition.x, cameraPosition.y, newPosition.z)))))
 
             // Elevation
             const progress = this.localTime.add(random).mod(1)

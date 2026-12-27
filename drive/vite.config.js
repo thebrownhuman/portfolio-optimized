@@ -26,7 +26,18 @@ const config = {
         chunkSizeWarningLimit: 2000,
     },
     plugins: process.env.VITEST ? [] : [ wasm(), nodePolyfills() ], // Tests run in node, which needs neither
-    test: { root: here('.'), include: [ 'test/**/*.test.js' ] },
+    test:
+    {
+        root: here('.'),
+        include: [ 'test/**/*.test.js' ],
+        testTimeout: 30_000, // Some of them build the whole island twice
+        // The physics engine expects a bundler, node has to load its wasm by hand
+        alias: [
+            { find: /^@dimforge\/rapier3d$/, replacement: here('./node_modules/@dimforge/rapier3d/rapier.js') },
+            { find: /^\.\/rapier_wasm3d$/, replacement: here('./test/helpers/rapierWasm.js') },
+        ],
+        server: { deps: { inline: [ /rapier3d/ ] } },
+    },
 }
 
 export default defineConfig(({ command }) =>

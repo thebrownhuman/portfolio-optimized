@@ -209,6 +209,10 @@ export class Shell
             places.add(arch.x - reach - 0.004)
         }
 
+        // An arch near the end must not take the end away, or there is a slit in front of the cap
+        places.add(this.from)
+        places.add(this.to)
+
         return [ ...places ].filter((x) => x >= this.from && x <= this.to).sort((a, b) => a - b)
     }
 

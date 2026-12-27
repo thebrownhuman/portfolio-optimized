@@ -2,8 +2,11 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
 import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
+import { ENGINE_STEP, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
+import { Flood, getEngineDepth, getLift, getLooseGrip, getSoaked, getWadingPower, getWaterDrag, WATER } from './wading.js'
+import { getWheelY } from '../../data/cars.js'
 
 export class PhysicsVehicle
 {
@@ -26,7 +29,7 @@ export class PhysicsVehicle
         this.speed = 0
         this.xzSpeed = 0
 
-        this.readCar(this.game.cars.current)
+        this.readCar(this.game.cars.tuned)
 
         // Debug
         if(this.game.debug.active)
@@ -59,16 +62,21 @@ export class PhysicsVehicle
         this.setWheels()
         this.setDrift()
         this.setNitro()
+        this.setWater()
         this.setStop()
         this.setUpsideDown()
         this.setStuck()
         // this.setBackWheel()
         this.setFlip()
 
-        this.game.ticker.events.on('tick', () =>
+        this.game.physics.events.on('beforeStep', (delta) =>
         {
-            this.updatePrePhysics()
-        }, 2)
+            this.updatePrePhysics(delta)
+        })
+        this.game.physics.events.on('afterStep', (delta) =>
+        {
+            this.measure(delta)
+        })
         this.game.ticker.events.on('tick', () =>
         {
             this.updatePostPhysics()
@@ -86,6 +94,10 @@ export class PhysicsVehicle
         this.brakeAmplitude = car.engine.brake * car.mass / 2.5
         this.suspensionsHeights = car.wheels.heights
         this.suspensionsStiffness = car.wheels.stiffness
+
+        // From the middle of the chassis to the ground, and the whole height
+        this.clearance = car.wheels.radius - getWheelY(car.wheels)
+        this.height = this.clearance + Math.max(...car.colliders.map(({ size, y }) => y + size[1]))
     }
 
     /**
@@ -143,6 +155,7 @@ export class PhysicsVehicle
             }
         })
         this.chassis.physical = object.physical
+        this.chassis.physical.hasOwnWater = true
         this.chassis.physical.body.enableCcd(true)
         this.chassis.mass = this.chassis.physical.body.mass()
     }
@@ -153,6 +166,7 @@ export class PhysicsVehicle
         this.wheels = {}
         this.wheels.inContactCount = 0
         this.wheels.justTouchedCount = 0
+        this.wheels.iceRatio = 0 // From 0 to 1, how much of the grip the ice takes
         this.wheels.items = []
 
         // Create wheels
@@ -161,7 +175,9 @@ export class PhysicsVehicle
             const wheel = {}
 
             wheel.inContact = false
+            wheel.wasInContact = false
             wheel.contactPoint = null
+            wheel.paved = 1 // How much of the ground under it is a road
             wheel.suspensionLength = null
             wheel.suspensionState = 'low'
             wheel.lastTouchTime = this.game.ticker.elapsed
@@ -242,11 +258,10 @@ export class PhysicsVehicle
         this.drift.side = 0
         this.drift.against = 0
 
-        this.drift.update = () =>
+        this.drift.update = (delta) =>
         {
-            const { player, ticker } = this.game
+            const { player } = this.game
             const { drift: settings } = this.car
-            const delta = ticker.deltaScaled
 
             // Not while going backward, unless the slide itself turned the car that far
             const slipAngle = getSlipAngle(this.forward, this.velocity)
@@ -283,16 +298,49 @@ export class PhysicsVehicle
             body.setAngvel(angularVelocity)
 
             // Curve the path
-            const linearVelocity = body.linvel()
             const amount = this.drift.strength * delta
-            const growth = 1 + gain * amount / Math.max(1, this.xzSpeed)
-            const cos = Math.cos(path * amount) * growth
-            const sin = Math.sin(path * amount) * growth
-            const { x, z } = linearVelocity
-            linearVelocity.x = x * cos + z * sin
-            linearVelocity.z = z * cos - x * sin
-            body.setLinvel(linearVelocity)
+            this.curvePath(path * amount, 1 + gain * amount / Math.max(1, this.xzSpeed))
         }
+    }
+
+    /** Turns the way the car goes, seen from above */
+    curvePath(angle, growth = 1)
+    {
+        const body = this.chassis.physical.body
+        const linearVelocity = body.linvel()
+        const cos = Math.cos(angle) * growth
+        const sin = Math.sin(angle) * growth
+        const { x, z } = linearVelocity
+        linearVelocity.x = x * cos + z * sin
+        linearVelocity.z = z * cos - x * sin
+        body.setLinvel(linearVelocity)
+    }
+
+    /** The car turns at once, also at top speed and on its back wheels. See getTurn */
+    assistSteering(delta)
+    {
+        const { steering } = this.game.player
+        const grip = (1 - this.drift.strength) * (1 - this.wheels.iceRatio)
+
+        if(steering === 0 || this.wheels.inContactCount < 2 || !this.goingForward || this.upsideDown.active || grip === 0)
+            return
+
+        const body = this.chassis.physical.body
+        const angularVelocity = body.angvel()
+        const { yaw, path, easing } = getTurn({
+            steering,
+            steer: this.steer,
+            speed: this.xzSpeed,
+            slipAngle: getSlipAngle(this.forward, this.velocity),
+            yaw: angularVelocity.y,
+        }, this.car.turn)
+
+        if(easing === 0)
+            return
+
+        angularVelocity.y = lerp(angularVelocity.y, yaw, Math.min(1, easing * grip * delta))
+        body.setAngvel(angularVelocity)
+        this.curvePath(path * grip * delta)
     }
 
     setNitro()
@@ -301,14 +349,13 @@ export class PhysicsVehicle
         this.nitro.tank = new NitroTank(this.car.nitro.capacity)
         this.nitro.burning = false
 
-        this.nitro.update = () =>
+        this.nitro.update = (delta) =>
         {
-            const { player, ticker } = this.game
+            const { player } = this.game
             const { push, topSpeed } = this.car.nitro
-            const delta = ticker.deltaScaled
 
             const burning = this.nitro.tank.update(delta, {
-                wanted: player.nitro,
+                wanted: player.nitro && ! this.flood.failed,
                 drift: this.drift.strength * Math.min(1, Math.abs(this.drift.slipAngle) / this.car.drift.slipAngles[1]),
                 inAir: this.wheels.inContactCount === 0 && ! this.upsideDown.active,
             })
@@ -330,6 +377,104 @@ export class PhysicsVehicle
             const strength = push * this.chassis.mass * remapClamp(this.speed, topSpeed * 0.75, topSpeed, 1, 0) * delta
             this.chassis.physical.body.applyImpulse(direction.multiplyScalar(strength), true)
         }
+    }
+
+    /** The sea is a floor under 1.2 m of water. Cars drive on it, for as long as their engine takes it */
+    setWater()
+    {
+        this.water = {}
+        this.water.depth = 0 // Above the ground the car stands on, in metres
+        this.water.soaked = 0 // Share of the car that is in it
+        this.water.isFrozen = false
+        this.water.isIn = false
+
+        this.flood = new Flood()
+
+        this.water.update = (delta) =>
+        {
+            const { body } = this.chassis.physical
+
+            this.water.isFrozen = this.game.world.waterSurface?.iceRatio.value > 0.5
+            this.water.depth = this.water.isFrozen ? 0 : Math.max(0, this.game.water.surfaceElevation - (this.position.y - this.clearance))
+            this.water.soaked = getSoaked(this.water.depth, this.height)
+
+            // In with a splash, whether it drives or falls
+            if(this.water.depth > 0.12 && !this.water.isIn)
+            {
+                this.water.isIn = true
+                const strength = Math.min(1, Math.max(0, - this.velocity.y) / 9 + this.xzSpeed / 26)
+                if(strength > 0.12)
+                    this.events.trigger('splash', [ strength ])
+            }
+            else if(this.water.depth < 0.03)
+                this.water.isIn = false
+
+            // Water is slow to get out of the way, and carries a part of the car
+            if(this.water.soaked > 0)
+            {
+                const swims = this.car.floats
+                const waves = Math.sin(this.game.ticker.elapsed * 1.7) * WATER.waves
+                const afloat = getSoaked(this.water.depth + waves, this.height)
+
+                const linearVelocity = body.linvel()
+                const drag = getWaterDrag(this.water.soaked, this.speed, delta, swims)
+                linearVelocity.x *= drag
+                linearVelocity.z *= drag
+                linearVelocity.y *= Math.exp(- this.water.soaked * WATER.damping * delta)
+                linearVelocity.y -= this.game.physics.world.gravity.y * getLift(afloat, swims, this.flood.level) * delta
+
+                const angularVelocity = body.angvel()
+                const calm = Math.exp(- this.water.soaked * WATER.damping * delta)
+                angularVelocity.x *= calm
+                angularVelocity.z *= calm
+
+                // The water keeps a car level that swims, until the end with the engine pulls it down
+                if(swims && this.water.soaked > 0.5)
+                {
+                    const pitch = - this.forward.y - this.flood.level * WATER.pull * Math.sign(this.car.intake[0]) + waves
+                    const roll = - this.sideward.y
+                    const hold = 9 * this.water.soaked * delta
+                    angularVelocity.x += (this.sideward.x * pitch - this.forward.x * roll) * hold
+                    angularVelocity.z += (this.sideward.z * pitch - this.forward.z * roll) * hold
+                }
+
+                // Wheels with nothing to stand on still turn in the water: enough to get back to the beach in time
+                const paddles = this.wheels.items.filter((wheel) => !wheel.inContact).length / 4
+                if(swims && !this.flood.failed && paddles > 0)
+                {
+                    const { accelerating, steering } = this.game.player
+                    const push = accelerating * this.water.soaked * paddles * WATER.paddle * delta
+                    linearVelocity.x += this.forward.x * push
+                    linearVelocity.z += this.forward.z * push
+                    angularVelocity.y += (steering * Math.sign(accelerating) * WATER.rudder - angularVelocity.y) * (1 - calm) * paddles
+                }
+
+                body.setLinvel(linearVelocity)
+                body.setAngvel(angularVelocity)
+            }
+
+            // It is the engine that must not get wet, wherever that is on this car and however the car lies
+            const wet = this.water.isFrozen ? - Infinity : getEngineDepth({
+                surface: this.game.water.surfaceElevation,
+                position: this.position,
+                forward: this.forward,
+                upward: this.upward,
+            }, this.car.intake)
+            const event = this.flood.update(delta / this.game.ticker.scale, wet)
+            if(event)
+                this.events.trigger(event === 'failure' ? 'engineFailure' : 'engineWarning')
+        }
+    }
+
+    /** What kind of ground is under a wheel. Bridges and ramps stand above the land */
+    getPaved({ contactPoint, inContact })
+    {
+        const { land } = this.game
+
+        if(!land || !inContact || contactPoint.y > land.getHeight(contactPoint.x, contactPoint.z) + 0.2)
+            return 1
+
+        return land.getPaved(contactPoint.x, contactPoint.z)
     }
 
     setStop()
@@ -584,27 +729,34 @@ export class PhysicsVehicle
         this.chassis.physical.body.setAngvel({ x: 0, y: 0, z: 0 })
 
         this.position.copy(position)
+        this.flood.reset()
     }
 
-    updatePrePhysics()
+    /** Before each step of the physics, that lasts so many seconds of game time */
+    updatePrePhysics(delta)
     {
         // Drift and nitro
-        this.drift.update()
-        this.nitro.update()
+        this.drift.update(delta)
+        this.nitro.update(delta)
+        this.water.update(delta)
+        this.assistSteering(delta)
         const driftStrength = this.drift.strength
 
         // Engine force
         const topSpeed = lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
         const overflowSpeed = Math.max(0, this.speed - topSpeed)
-        let engineForce = (this.game.player.accelerating * (1 + this.game.player.boosting * this.boostMultiplier)) * this.engineForceAmplitude / (1 + overflowSpeed) * this.game.ticker.deltaScaled
+        let engineForce = (this.game.player.accelerating * (1 + this.game.player.boosting * this.boostMultiplier)) * this.engineForceAmplitude / (1 + overflowSpeed) * ENGINE_STEP
 
         // The slide has its own throttle
         engineForce *= 1 - driftStrength * 0.9
 
-        // Nitro lifts the nose, it shouldn't throw the car on its back
+        // Coughs before it dies
+        engineForce *= getWadingPower(this.water.soaked, this.car.floats, this.flood.level)
+
+        // All that power lifts the nose. It shouldn't stay up, wheels in the air don't steer
         const [ frontRight, frontLeft, backRight, backLeft ] = this.wheels.items
-        if(this.nitro.burning && !frontRight.inContact && !frontLeft.inContact)
-            engineForce *= remapClamp(this.forward.y, 0.05, 0.3, 1, 0)
+        if(!frontRight.inContact && !frontLeft.inContact)
+            engineForce *= getWheelieGrip(this.getLift())
 
         // Brake
         let brake = this.game.player.braking
@@ -625,7 +777,7 @@ export class PhysicsVehicle
             engineForce = 0
         }
 
-        brake *= this.brakeAmplitude * this.game.ticker.deltaScaled
+        brake *= this.brakeAmplitude * delta
 
         // Brakes let go before a tall car goes over its own nose
         const dive = this.goingForward ? - this.forward.y : this.forward.y
@@ -640,6 +792,9 @@ export class PhysicsVehicle
         this.controller.setWheelSteering(0, this.steer)
         this.controller.setWheelSteering(1, this.steer)
 
+        const { waterSurface } = this.game.world
+        this.wheels.iceRatio = 0
+
         for(let i = 0; i < 4; i++)
         {
             this.controller.setWheelBrake(i, brake)
@@ -647,83 +802,152 @@ export class PhysicsVehicle
             this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]])
             this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[this.game.player.suspensions[i]])
 
-            // Drift and ice slip
-            let friction = lerp(this.wheels.settings.frictionSlip, this.car.drift.friction, driftStrength)
+            // Drift, loose ground and ice slip
+            const wheel = this.wheels.items[i]
+            wheel.paved = this.getPaved(wheel)
+            const grip = this.wheels.settings.frictionSlip * getLooseGrip(wheel.paved, this.car.offRoad)
+            let friction = lerp(grip, this.car.drift.friction, driftStrength)
             const groundObject = this.controller.wheelGroundObject(i)
 
-            if(groundObject && this.game.world.waterSurface)
+            if(groundObject && waterSurface && groundObject.parent() === waterSurface.ice.physical.body)
             {
-                const onIce = groundObject.parent() === this.game.world.waterSurface.ice.physical.body
-
-                if(onIce)
-                    friction = lerp(friction, 0.04, this.game.world.waterSurface.iceRatio.value)
+                this.wheels.iceRatio = waterSurface.iceRatio.value
+                friction = lerp(friction, 0.04, this.wheels.iceRatio)
             }
 
             this.controller.setWheelFrictionSlip(i, friction)
         }
 
-        // Update controller
-        const delta = this.game.quality.level === 1 ? 1/60 : Math.min(1/60, this.game.ticker.deltaAverage)
-        this.controller.updateVehicle(delta)
+        this.updateController(delta)
+        this.carryWeight(delta)
     }
 
-    updatePostPhysics()
+    updateController(delta)
     {
-        // Various measures
+        const { body } = this.chassis.physical
+        const { y } = body.angvel()
+
+        // The cars are tuned with a controller that runs in real time, slower than the rest of the physics
+        this.controller.updateVehicle(delta / this.game.ticker.scale)
+
+        // All four wheels turn the car back at once, which is more than it was off if the car turns easily
+        const angularVelocity = body.angvel()
+        angularVelocity.y = y + (angularVelocity.y - y) / this.car.inertia
+
+        // Parked on uneven ground, it would come around bit by bit
+        const isParked = this.wheels.inContactCount >= 3 && getParkingBrake(this.game.player.accelerating, this.xzSpeed) === 1
+        if(isParked && Math.abs(angularVelocity.y) < 0.05)
+            angularVelocity.y = 0
+
+        body.setAngvel(angularVelocity, true)
+    }
+
+    /**
+     * The tyres of the controller only hold what already moves, so a car would creep down any slope. And it
+     * pushes at the start of a step while gravity pulls all along it, so a parked car would go up and down
+     * with every frame that is a bit late. On the ground, gravity comes at once too, without what the tyres hold.
+     */
+    carryWeight(delta)
+    {
+        const { body } = this.chassis.physical
+        body.resetForces(false)
+
+        if(this.wheels.inContactCount < 3)
+            return
+
+        // The ground under the wheels, the body itself leans on its springs
+        const ground = new THREE.Vector3()
+        for(let i = 0; i < 4; i++)
+        {
+            if(this.wheels.items[i].inContact)
+                ground.add(this.controller.wheelContactNormal(i))
+        }
+        ground.normalize()
+
+        const front = this.forward.clone().projectOnPlane(ground).normalize()
+        const side = this.sideward.clone().projectOnPlane(ground).normalize()
+
+        const weight = - this.game.physics.world.gravity.y * this.chassis.mass
+        const grip = (1 - this.drift.strength) * (1 - this.wheels.iceRatio)
+        const brake = getParkingBrake(this.game.player.accelerating, this.xzSpeed)
+
+        const pull = new THREE.Vector3(0, - 1, 0)
+        pull.addScaledVector(side, getSlopeHold(side.y) * grip)
+        pull.addScaledVector(front, getSlopeHold(front.y) * grip * brake)
+
+        body.addForce({ x: 0, y: weight, z: 0 }, true)
+        body.applyImpulse(pull.multiplyScalar(weight * delta), true)
+    }
+
+    /** How far the nose is up from the ground under the back wheels, as a sine */
+    getLift()
+    {
+        const wheel = this.wheels.items[2].inContact ? 2 : 3
+        const normal = this.wheels.items[wheel].inContact && this.controller.wheelContactNormal(wheel)
+        return normal ? this.forward.dot(normal) : this.forward.y
+    }
+
+    /** After each step of the physics: where the car is and how fast it goes, per second of game time */
+    measure(delta)
+    {
         const newPosition = new THREE.Vector3().copy(this.chassis.physical.body.translation())
-        this.velocity = newPosition.clone().sub(this.position)
-        this.direction = this.velocity.clone().normalize()
+        this.velocity.copy(newPosition).sub(this.position).divideScalar(delta)
+        this.direction.copy(this.velocity).normalize()
         this.position.copy(newPosition)
         this.quaternion.copy(this.chassis.physical.body.rotation())
         this.sideward.set(0, 0, 1).applyQuaternion(this.quaternion)
         this.upward.set(0, 1, 0).applyQuaternion(this.quaternion)
         this.forward.set(1, 0, 0).applyQuaternion(this.quaternion)
         // this.speed = this.controller.currentVehicleSpeed()
-        this.speed = this.velocity.length() / this.game.ticker.deltaScaled
-        this.xzSpeed = Math.hypot(this.velocity.x, this.velocity.z) / this.game.ticker.deltaScaled
+        this.speed = this.velocity.length()
+        this.xzSpeed = Math.hypot(this.velocity.x, this.velocity.z)
         this.forwardRatio = this.direction.dot(this.forward)
         this.goingForward = this.forwardRatio > 0.5
         this.forwardSpeed = this.speed * this.forwardRatio
 
+        let inContactCount = 0
+        for(let i = 0; i < 4; i++)
+        {
+            this.wheels.items[i].inContact = this.controller.wheelIsInContact(i)
+            inContactCount += this.wheels.items[i].inContact ? 1 : 0
+        }
+        this.wheels.inContactCount = inContactCount
+    }
+
+    updatePostPhysics()
+    {
         this.xRotation = new THREE.Euler().setFromQuaternion(this.quaternion, 'XYZ').x
         this.yRotation = new THREE.Euler().setFromQuaternion(this.quaternion, 'YXZ').y
         this.zRotation = new THREE.Euler().setFromQuaternion(this.quaternion, 'ZYX').z
 
         if(Math.abs(this.game.player.accelerating) > 0.5)
-            this.stuck.accumulate(this.velocity.length(), this.game.ticker.deltaScaled)
+            this.stuck.accumulate(this.speed * this.game.ticker.deltaScaled, this.game.ticker.deltaScaled)
 
-        let inContactCount = 0
+        let justTouched = false
         for(let i = 0; i < 4; i++)
         {
             const wheel = this.wheels.items[i]
 
-            const inContact = this.controller.wheelIsInContact(i)
-
-            if(inContact && !wheel.inContact)
+            if(wheel.inContact && !wheel.wasInContact)
             {
                 wheel.lastTouchTime = this.game.ticker.elapsed
+                justTouched = true
             }
 
-            wheel.inContact = inContact
+            wheel.wasInContact = wheel.inContact
             wheel.contactPoint = this.controller.wheelContactPoint(i)
             wheel.suspensionLength = this.controller.wheelSuspensionLength(i)
-
-            if(wheel.inContact)
-                inContactCount++
         }
 
-        let justTouchedCount = 0
-        if(inContactCount > this.wheels.inContactCount)
+        this.wheels.justTouchedCount = 0
+        if(justTouched)
         {
             for(const wheel of this.wheels.items)
             {
                 if(wheel.lastTouchTime > this.game.ticker.elapsed - 0.2)
-                    justTouchedCount++
+                    this.wheels.justTouchedCount++
             }
         }
-
-        this.wheels.inContactCount = inContactCount
-        this.wheels.justTouchedCount = justTouchedCount
 
         this.stop.test()
         this.upsideDown.test()

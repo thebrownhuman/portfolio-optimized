@@ -1,9 +1,10 @@
 import { alea } from 'seedrandom'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { cos, float, Fn, instance, instancedBufferAttribute, mix, normalLocal, normalWorld, positionLocal, rotateUV, screenSize, screenUV, sin, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
+import { cos, float, Fn, instancedBufferAttribute, mix, normalLocal, normalWorld, positionLocal, positionView, rotateUV, screenSize, screenUV, sin, smoothstep, step, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { lerp } from '../utilities/maths.js'
 
 const rng = new alea('foliage')
 
@@ -118,7 +119,9 @@ export class Foliage
                 const toVehicle = screenUV.sub(this.material.seeThroughPosition)
                 toVehicle.mulAssign(vec2(screenSize.x.div(screenSize.y), 1))
                 const distanceToVehicle = toVehicle.length()
-                const distanceFade = smoothstep(this.material.seeThroughEdgeMin, this.material.seeThroughEdgeMax, distanceToVehicle)
+                const { drive } = this.game.view
+                const isBehind = step(this.game.nature.carOnScreen.z, positionView.z.negate().add(1.6))
+                const distanceFade = smoothstep(this.material.seeThroughEdgeMin, this.material.seeThroughEdgeMax, distanceToVehicle).max(isBehind.mul(drive.open))
 
                 // Foliage texture
                 const foliageSDF = foliageAlpha()
@@ -128,8 +131,9 @@ export class Foliage
             }
             else
             {
-                // Alpha
-                alpha.assign(foliageAlpha())
+                // Bushes are too low to be in the way from above, but not on the road
+                const { drive } = this.game.view
+                alpha.assign(foliageAlpha().mul(this.game.nature.openNode().max(drive.open.oneMinus())))
             }
 
             alpha.subAssign(this.material.threshold)
@@ -154,8 +158,6 @@ export class Foliage
         // Position
         this.material.instance.positionNode = Fn( ( { object } ) =>
         {
-            instance(this.instanceMatrix).toStack()
-
             // The leaves are flat and face the default camera angle => turn them with the camera
             const center = instancedBufferAttribute(this.instanceCenter)
             const turn = this.game.view.spherical.turnUniform
@@ -216,24 +218,25 @@ export class Foliage
         this.mesh.frustumCulled = false
         this.game.scene.add(this.mesh)
 
-        this.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 16), 16)
-        this.instanceMatrix.setUsage(THREE.StaticDrawUsage)
         this.instanceCenter = new THREE.InstancedBufferAttribute(new Float32Array(this.mesh.count * 3), 3)
 
         let i = 0
         for(const matrix of this.transformMatrices)
         {
-            matrix.toArray(this.instanceMatrix.array, i * 16)
+            this.mesh.setMatrixAt(i, matrix)
             this.instanceCenter.array.set(matrix.elements.slice(12, 15), i * 3)
             i++
         }
+
+        this.game.world.herds.add(this.mesh, [ this.instanceCenter ])
     }
 
     update()
     {
         this.material.seeThroughPosition.value.copy(this.game.world.visualVehicle.screenPosition)
 
-        this.material.seeThroughEdgeMin.value = 3 / this.game.view.spherical.radius.current * this.seeThroughMultiplier
-        this.material.seeThroughEdgeMax.value = 15 / this.game.view.spherical.radius.current * this.seeThroughMultiplier
+        const { drive, spherical } = this.game.view
+        this.material.seeThroughEdgeMin.value = lerp(3 / spherical.radius.current * this.seeThroughMultiplier, 0.5, drive.weight)
+        this.material.seeThroughEdgeMax.value = lerp(15 / spherical.radius.current * this.seeThroughMultiplier, 0.9, drive.weight)
     }
 }

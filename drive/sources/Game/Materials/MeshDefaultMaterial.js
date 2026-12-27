@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { cameraPosition, Fn, color, float, frontFacing, If, max, mix, normalWorld, positionWorld, vec3, vec4 } from 'three/tsl'
+import { cameraPosition, cameraViewMatrix, Fn, color, float, frontFacing, If, max, mix, normalWorld, positionWorld, vec3, vec4 } from 'three/tsl'
 
 /**
  * One light model for the whole world: sun, sky, light thrown back by the ground, lamps,
@@ -47,7 +47,7 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
         this.hasSnow = parameters.hasSnow ?? false
 
         this._colorNode = parameters.colorNode ?? color(0xffffff)
-        this._normalNode = parameters.normalNode ?? normalWorld
+        this._normalNode = parameters.normalNode ?? null
         this._alphaNode = parameters.alphaNode ?? float(1)
         this._shadowNode = parameters.shadowNode ?? float(0)
         this._roughnessNode = parameters.roughnessNode ?? float(0.75)
@@ -56,7 +56,9 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
         this._surface = parameters.surface ?? null
         this.alphaTest = parameters.alphaTest ?? 0.1
 
-        this.normalNode = this._normalNode // Get rid of warning
+        // Three takes this one in view space. Normals of the geometry have to stay away from it, or they get turned twice
+        if(this._normalNode)
+            this.normalNode = this._normalNode.transformDirection(cameraViewMatrix)
         
         /**
          * Shadow catcher
@@ -86,9 +88,9 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
             const metalness = float(surface.metalness ?? this._metalnessNode)
             const occlusion = float(surface.occlusion ?? 1)
 
-            // Normal orientation
-            const normal = vec3(surface.normal ?? this._normalNode).toVar()
-            if(this.side === THREE.DoubleSide || this.side === THREE.BackSide)
+            // Normal orientation. The one of the geometry is turned already
+            const normal = vec3(surface.normal ?? this._normalNode ?? normalWorld).toVar()
+            if(this._normalNode && !surface.normal && (this.side === THREE.DoubleSide || this.side === THREE.BackSide))
             {
                 If(frontFacing.not(), () => { normal.mulAssign(-1) })
             }
@@ -96,10 +98,13 @@ export class MeshDefaultMaterial extends THREE.MeshLambertNodeMaterial
             // Snow on everything that faces up
             if(this.hasSnow)
             {
-                const grain = nature.clouds(positionWorld.xz.mul(0.41)).g
-                const lies = nature.snowNode(positionWorld.xz, positionWorld.y).mul(normal.y.add(grain.sub(0.5).mul(0.3)).smoothstep(0.5, 0.72))
-                baseColor.assign(mix(baseColor, nature.snowColorNode(grain), lies))
-                roughness.assign(mix(roughness, 0.8, lies))
+                If(nature.snows(positionWorld.y), () =>
+                {
+                    const grain = nature.clouds(positionWorld.xz.mul(0.41)).g
+                    const lies = nature.snowNode(positionWorld.xz, positionWorld.y).mul(normal.y.add(grain.sub(0.5).mul(0.3)).smoothstep(0.5, 0.72))
+                    baseColor.assign(mix(baseColor, nature.snowColorNode(grain), lies))
+                    roughness.assign(mix(roughness, 0.8, lies))
+                })
             }
 
             // Water
