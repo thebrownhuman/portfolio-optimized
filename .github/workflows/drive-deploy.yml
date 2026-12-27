@@ -37,16 +37,17 @@ jobs:
           cache: npm
           cache-dependency-path: drive/package-lock.json
 
+      # The tests of the game read the rules of its server, so both are needed before them
       - name: Install
-        run: npm ci
+        run: |
+          npm ci
+          npm ci --prefix server
 
       - name: Test
         run: npm test
 
       - name: Test the game server
-        run: |
-          npm ci --prefix server
-          npm test --prefix server
+        run: npm test --prefix server
 
       - name: Build
         run: npm run build
