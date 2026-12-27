@@ -10,9 +10,10 @@ const rng = new alea('flowers')
 
 export class Flowers
 {
-    constructor()
+    constructor(references)
     {
         this.game = Game.getInstance()
+        this.references = references
 
         // Debug
         if(this.game.debug.active)
@@ -49,7 +50,7 @@ export class Flowers
         this.transformMatrices = []
 
         let i = 0
-        for(const reference of this.game.resources.flowersReferencesModel.scene.children)
+        for(const reference of this.references)
         {
             const clusterPosition = reference.position
 

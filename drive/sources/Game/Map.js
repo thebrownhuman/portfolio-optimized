@@ -1,6 +1,9 @@
 import { clamp } from 'three/src/math/MathUtils.js'
 import { Game } from './Game.js'
 
+/** What the pictures static/ui/map/*.webp show: a square of the world from straight above */
+const PHOTO = { x: - 6, z: 0, size: 276 }
+
 export class Map
 {
     constructor()
@@ -41,18 +44,18 @@ export class Map
     {
         this.locations = {}
         this.locations.items = [
-            { name: 'Achievements', respawnName: 'achievements', offset: { x: 0, y: -0.01 } },
-            { name: 'Altar', respawnName: 'altar', offset: { x: 0, y: -0.05 } },
-            { name: 'Behind<br /> the scene', respawnName: 'behindTheScene', offset: { x: 0.01, y: 0 } },
-            { name: 'Bowling', respawnName: 'bowling', offset: { x: -0.08, y: 0.03 } },
-            { name: 'Career', respawnName: 'career', offset: { x: 0, y: -0.06 } },
-            { name: 'Circuit', respawnName: 'circuit', offset: { x: -0.08, y: -0.05 } },
-            { name: 'Cookie', respawnName: 'cookie', offset: { x: -0.02, y: -0.01 } },
-            { name: 'Lab', respawnName: 'lab', offset: { x: -0.03, y: 0 } },
-            { name: 'Landing', respawnName: 'landing', offset: { x: 0.02, y: 0 } },
-            { name: 'Projects', respawnName: 'projects', offset: { x: 0, y: -0.02 } },
-            { name: 'Social', respawnName: 'social', offset: { x: -0.01, y: -0.04 } },
-            { name: 'Time Machine', respawnName: 'timeMachine', offset: { x: 0, y: 0 } },
+            { name: 'Landing', respawnName: 'landing', isMain: true },
+            { name: 'Career', respawnName: 'career', isMain: true },
+            { name: 'Projects', respawnName: 'projects', isMain: true },
+            { name: 'Skills', respawnName: 'lab', isMain: true },
+            { name: 'Contact', respawnName: 'social', isMain: true },
+            { name: 'Marina', respawnName: 'marina' },
+            { name: 'Circuit', respawnName: 'circuit' },
+            { name: 'Bowling', respawnName: 'bowling' },
+            { name: 'Achievements', respawnName: 'achievements' },
+            { name: 'Cookie', respawnName: 'cookie' },
+            { name: 'Dunes', respawnName: 'dunes' },
+            { name: 'Snow summit', respawnName: 'summit' },
         ]
 
         for(const item of this.locations.items)
@@ -62,17 +65,18 @@ export class Map
 
             // HTML
             const html = /* html */`
-                <div class="pin"></div>
-                <div class="name-container">
-                    <div class="name">${item.name}</div>
-                </div>
+                <span class="pin"></span>
+                <span class="name-container">
+                    <span class="name">${item.name}</span>
+                </span>
             `
 
-            const element = document.createElement('div')
+            const element = document.createElement('button')
             element.classList.add('location')
+            element.classList.toggle('is-main', !!item.isMain)
             element.innerHTML = html
-            element.style.left = `${(mapPosition.x + item.offset.x)* 100}%`
-            element.style.top = `${(mapPosition.y + item.offset.y)* 100}%`
+            element.style.left = `${mapPosition.x * 100}%`
+            element.style.top = `${mapPosition.y * 100}%`
             element.style.zIndex = Math.round(mapPosition.y * 1000)
             
             this.element.append(element)
@@ -156,11 +160,8 @@ export class Map
         let x = coordinates.x
         let y = typeof coordinates.z !== 'undefined' ? coordinates.z : coordinates.y
 
-        x /= this.game.terrain.size
-        y /= this.game.terrain.size
-
-        x += 0.5
-        y += 0.5
+        x = (x - PHOTO.x) / PHOTO.size + 0.5
+        y = (y - PHOTO.z) / PHOTO.size + 0.5
 
         x = clamp(x, 0, 1)
         y = clamp(y, 0, 1)

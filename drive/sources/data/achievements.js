@@ -1,3 +1,5 @@
+import { TRACK } from '../Game/Land/content.js'
+import { EXPLOSIVES } from '../Game/Land/stunts.js'
 import labData from './lab.js'
 import projectsData from './projects.js'
 
@@ -13,7 +15,7 @@ export default
         'areas',
         'Traveler',
         'Visit every area.',
-        13,
+        9,
         true // Unique
     ],
     [
@@ -26,7 +28,7 @@ export default
     [
         'lab',
         'I\'m a bit of a scientist myself',
-        'Check every skill in the <strong>lab</strong> area.',
+        'Knock every skill off its stack in the <strong>old town</strong>.',
         labData.length,
         true // Unique
     ],
@@ -100,25 +102,19 @@ export default
         'explosiveCrates',
         'Great Explosion Murder God Dynamight',
         'Blow up every explosive crate.',
-        20,
+        EXPLOSIVES.length,
         true // Unique
     ],
     [
         'goHigh',
         'Limit the sky',
-        'Reach <strong>15 meters</strong> high.',
-        15
+        'Drive to the top of the <strong>snow mountain</strong>.',
+        13
     ],
     [
         'strike',
         'Let\'s go bowling',
         'Accomplished a strike.',
-        1
-    ],
-    [
-        'toiletDown',
-        'Do not disturb',
-        'Knock down the latrine.',
         1
     ],
     [
@@ -130,7 +126,7 @@ export default
     [
         'circuitFinishFast',
         'KA-CHOW!',
-        'Finish a race in less than <strong>30s</strong>.',
+        `Finish a race in less than <strong>${TRACK.fast}s</strong>.`,
         1
     ],
     [
@@ -164,12 +160,6 @@ export default
         100
     ],
     [
-        'sacrifice',
-        'One for the god of Chaos',
-        'Sacrifice yourself into the altar.',
-        1
-    ],
-    [
         'cataclysm',
         'Witness me!',
         'Witness a cataclysm',
@@ -196,25 +186,13 @@ export default
     [
         'waterfall',
         'Gamer instinct',
-        'What did you expect? A treasure?',
-        1
-    ],
-    [
-        'fan',
-        'My biggest fan',
-        'Spawn a fan.',
+        'Drive into the waterfall. What did you expect? A treasure?',
         1
     ],
     [
         'reset',
         'Clean your room',
         'Put back everything as it was.',
-        1
-    ],
-    [
-        'statueDown',
-        'Revolution!',
-        'Tear the statue down.',
         1
     ],
     [

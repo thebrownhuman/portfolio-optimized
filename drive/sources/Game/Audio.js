@@ -458,55 +458,32 @@ export class Audio
             volume: 0,
             onPlaying: (item) =>
             {
-                const distanceToSide = Math.min(
-                    this.game.terrain.size / 2 - Math.abs(this.game.player.position.x),
-                    this.game.terrain.size / 2 - Math.abs(this.game.player.position.z)
-                )
-                item.volume = Math.pow(remapClamp(distanceToSide, 0, 40, 1, 0.1), 2) * 0.7
+                const { x, z } = this.game.player.position
+                item.volume = Math.pow(remapClamp(this.game.land.getSeaGap(x, z), 0, 40, 1, 0.1), 2) * 0.7
             }
         })
 
-        // Oven fire (Project Area + Cookie Area)
-        {
-            const positions = []
-            if(this.game.world.areas?.cookie)
-                positions.push(this.game.world.areas.cookie.references.items.get('spawner')[0].position)
-            if(this.game.world.areas?.projects)
-                positions.push(this.game.world.areas.projects.references.items.get('oven')[0].position)
+        // Oven of the cookie stand
+        this.game.audio.register({
+            group: 'ovenFire',
+            path: 'sounds/fire/Mountain Audio - Fire Burning in a Wood Stove 1.mp3',
+            autoplay: true,
+            loop: true,
+            volume: 0.8,
+            positions: [ this.game.world.areas.cookie.references.items.get('spawner')[0].position ],
+            distanceFade: 13,
+        })
 
-            if(positions.length)
-            {
-                this.game.audio.register({
-                    group: 'ovenFire',
-                    path: 'sounds/fire/Mountain Audio - Fire Burning in a Wood Stove 1.mp3',
-                    autoplay: true,
-                    loop: true,
-                    volume: 0.8,
-                    positions: positions,
-                    distanceFade: 13,
-                })
-            }
-        }
-
-        // Campfire (Lab Area + Bonfire Area)
-        {
-            const positions = []
-            if(this.game.world.areas?.lab)
-                positions.push(this.game.world.areas.lab.references.items.get('fire')[0].position)
-
-            if(positions.length)
-            {
-                this.game.audio.register({
-                    group: 'campfire',
-                    path: 'sounds/fire/Fire Burning.mp3',
-                    autoplay: true,
-                    loop: true,
-                    volume: 1,
-                    positions: positions,
-                    distanceFade: 13,
-                })
-            }
-        }
+        // Campfire where the drive starts
+        this.game.audio.register({
+            group: 'campfire',
+            path: 'sounds/fire/Fire Burning.mp3',
+            autoplay: true,
+            loop: true,
+            volume: 1,
+            positions: [ this.game.world.places.landing.campfire.position ],
+            distanceFade: 13,
+        })
     }
 
     setOneOffs()

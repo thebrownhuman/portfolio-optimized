@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
-import MeshGridMaterial, { MeshGridMaterialLine } from './Materials/MeshGridMaterial.js'
-import { color, Fn, mix, round, smoothstep, texture, uniform, uv, vec2 } from 'three/tsl'
+import { HEIGHT_CELLS, MAP_RESOLUTION } from './Land/build.js'
+import { HALF, SIZE } from './Land/layout.js'
+import { Fn, mix, normalize, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 
 export class Terrain
 {
@@ -9,8 +10,7 @@ export class Terrain
     {
         this.game = Game.getInstance()
 
-        this.subdivision = 128
-        this.size = 192
+        this.size = SIZE
 
         if(this.game.debug.active)
         {
@@ -29,97 +29,64 @@ export class Terrain
         }, 10)
     }
 
+    /** Colours of the places that have no light of the world, like the achievements board */
     setGradient()
     {
-        const height = 16
-
-        const canvas = document.createElement('canvas')
-        canvas.width = 1
-        canvas.height = height
-
-        this.gradientTexture = new THREE.Texture(canvas)
-        this.gradientTexture.colorSpace = THREE.SRGBColorSpace
-
-        const context = canvas.getContext('2d')
-
         this.colors = [
             { stop: 0.1, value: '#ffa94e' },
             { stop: 0.3, value: '#5bc2b9' },
             { stop: 0.9, value: '#13375f' },
         ]
-
-        const update = () =>
-        {
-            const gradient = context.createLinearGradient(0, 0, 0, height)
-            for(const color of this.colors)
-                gradient.addColorStop(color.stop, color.value)
-
-            context.fillStyle = gradient
-            context.fillRect(0, 0, 1, height)
-            this.gradientTexture.needsUpdate = true
-        }
-
-        update()
-
-        // // Debug
-        // canvas.style.position = 'fixed'
-        // canvas.style.zIndex = 999
-        // canvas.style.top = 0
-        // canvas.style.left = 0
-        // canvas.style.width = '128px'
-        // canvas.style.height = `256px`
-        // document.body.append(canvas)
-        
-        if(this.game.debug.active)
-        {
-            for(const color of this.colors)
-            {
-                this.debugPanel.addBinding(color, 'stop', { min: 0, max: 1, step: 0.001 }).on('change', update)
-                this.debugPanel.addBinding(color, 'value', { view: 'color' }).on('change', update)
-            }
-        }
     }
 
     setNodes()
     {
-        this.grassColorUniform = uniform(color('#b8b62e'))
+        const { land, nature, tracks } = this.game
+
         this.tracksDelta = uniform(vec2(0))
 
-        const worldPositionToUvNode = Fn(([position]) =>
+        const mapUv = (position) => position.add(HALF + SIZE / MAP_RESOLUTION * 0.5).div(SIZE)
+
+        /** Height, slope along x, slope along z, how deep in a hollow */
+        this.reliefNode = (position) => texture(land.relief, position.add(HALF + 0.5).div(HEIGHT_CELLS + 1)).level(0)
+
+        this.heightNode = (position) => this.reliefNode(position).r
+
+        this.normalNode = Fn(([ position ]) =>
         {
-            return position.div(this.subdivision).div(1.5).add(0.5)
+            const relief = this.reliefNode(position)
+            return normalize(vec3(relief.g, 1, relief.b))
         })
 
-        this.terrainNode = Fn(([position]) =>
+        /** Paved, grass, water depth, old town */
+        this.surfaceNode = (position) => texture(land.surface, mapUv(position)).level(0)
+
+        /** Meters to the middle of the road, meters to its edge (positive on the road), dashes, kind */
+        this.waysNode = (position) => texture(land.ways, mapUv(position)).level(0)
+
+        /** Where wheels have been: 0 to 1 */
+        this.wheelsNode = (position) => texture(
+            tracks.renderTarget.texture,
+            position.add(tracks.halfSize).sub(this.tracksDelta).div(tracks.size)
+        ).level(0).r
+
+        /** Paved, grass that still stands, water depth */
+        this.terrainNode = Fn(([ position ]) =>
         {
-            const textureUv = worldPositionToUvNode(position)
-            const data = texture(this.game.resources.terrainTexture, textureUv)
-
-            // Wheel tracks
-            const groundDataColor = texture(
-                this.game.tracks.renderTarget.texture,
-                position.sub(- this.game.tracks.halfSize).sub(this.tracksDelta).div(this.game.tracks.size)
-            )
-            data.g.mulAssign(groundDataColor.r.oneMinus())
-
-            return data
-        })
-        
-        this.colorNode = Fn(([terrainData]) =>
-        {
-            // Dirt and water
-            const baseColor = texture(this.gradientTexture, vec2(0, terrainData.b.oneMinus()))
-
-            // Grass
-            baseColor.assign(mix(baseColor, this.grassColorUniform, terrainData.g))
-
-            return baseColor.rgb
+            const data = this.surfaceNode(position)
+            return vec4(data.r, data.g.mul(this.wheelsNode(position).oneMinus()), data.b, data.a)
         })
 
-        if(this.game.debug.active)
+        /** Simple colour of the ground, for the light it throws back */
+        this.colorNode = Fn(([ terrainData ]) =>
         {
-            this.game.debug.addThreeColorBinding(this.debugPanel, this.grassColorUniform.value, 'grassColor')
-        }
+            const sand = mix(vec3(0.70, 0.47, 0.27), vec3(0.42, 0.34, 0.27), terrainData.r)
+            const land = mix(sand, vec3(0.17, 0.25, 0.05), terrainData.g)
+            const wet = mix(vec3(0.12, 0.42, 0.40), vec3(0.02, 0.10, 0.16), terrainData.b.smoothstep(0.3, 1))
+            const ground = mix(land, wet, terrainData.b.smoothstep(0.18, 0.26))
+
+            return mix(ground, vec3(0.72, 0.74, 0.78), nature.cover.mul(0.8))
+        })
     }
     
     update()

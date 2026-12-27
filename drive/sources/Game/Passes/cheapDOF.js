@@ -13,6 +13,7 @@ class CheapDOFNode extends Node
 		super('vec4')
 
 		this.textureNode = textureNode
+		this.strength = uniform(1)
 		this.start = uniform(0.2)
 		this.end = uniform(0.5)
 
@@ -25,7 +26,7 @@ class CheapDOFNode extends Node
 		const outputNode = Fn( () =>
 		{
 			// Strength
-			const strength = uv().y.sub(0.5).abs().smoothstep(this.start, this.end).toVar()
+			const strength = uv().y.sub(0.5).abs().smoothstep(this.start, this.end).mul(this.strength).toVar()
 			const base = this.textureNode.sample(uv()).level(0).toVar()
 
 			// Hash blur (the one of three.js), only where something gets blurred:

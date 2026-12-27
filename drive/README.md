@@ -4,8 +4,9 @@ My résumé as a small 3D world. Drive the car around the island, knock things o
 sign to read about a job, a project or a way to reach me.
 
 It is built on [folio-2025](https://github.com/brunosimon/folio-2025), the portfolio of
-[Bruno Simon](https://bruno-simon.com), who shares it under the MIT license. The island, the car,
-the physics and the game are Bruno's work. See [Credits](#credits).
+[Bruno Simon](https://bruno-simon.com), who shares it under the MIT license. The game itself is
+Bruno's work: driving, camera, weather, sounds, lab, altar and so on. The island is my own. See
+[Credits](#credits).
 
 It stands on its own: nothing in the main site imports it, and the main build does not include it.
 
@@ -38,7 +39,28 @@ changes on `main`. The main site has its own project and workflow.
 
 The weather and the time of day can be picked in the options menu.
 
-## Changes made to folio-2025
+## The island
+
+A bay with towers, a palm shaped island, an old town of clay, dunes and two snowy mountains, on
+256 × 256 metres. Land and buildings are made by code while the game loads, in a worker. Only some
+trees and small objects are model files from folio-2025.
+
+| File in `sources/Game/Land/` | Holds |
+|---|---|
+| `layout.js` | **The map**: curves of the roads, water, mountains, places and spots to start from |
+| `build.js`, `curves.js`, `places.js` | heights, distance to roads, ground kinds, where plants may grow |
+| `content.js`, `stunts.js` | where each sign, object and jump stands |
+| `town.js`, `sites/`, `kit.js` | buildings, bridges, boats, lamps, tyre walls |
+| `ground.js`, `water.js`, `solid.js`, `Nature.js`, `pictures.js` | how ground, water and buildings look |
+| `chart.js` | the drawn map of the entry and the map window |
+
+`sources/Game/World/` shows it: `Floor`, `Grass`, `Plants`, `Town`, `WaterSurface`, `Mirror`,
+`Waterfall`, `SunRays`, `Snow` and the signs in `Places/`. `Intro.js` and `Chart.js` are the entry.
+
+`npm test` checks that no start point, sign or jump ends up in the water, and that the car has room
+where it starts. Run it after moving something in `layout.js`.
+
+## Other changes made to folio-2025
 
 - `sources/data/`: my jobs, projects, links and lab. **Edit these files to change the résumé.** The
   other texts are in `sources/index.html`.
@@ -65,9 +87,9 @@ the season and the place where the car starts.
 
 ## Credits
 
-- Game, models, textures and code: [folio-2025](https://github.com/brunosimon/folio-2025), MIT,
+- Game, car, small models, textures and code: [folio-2025](https://github.com/brunosimon/folio-2025), MIT,
   © 2025 Bruno Simon. The license is in `license.md` and is sent along with the site.
 - Music: Kounine, CC0.
-- Fonts: Amatic SC, Nunito and Baloo 2 (SIL OFL), Pally (Fontshare).
+- Fonts: Amatic SC, Nunito, Reem Kufi and Baloo 2 (SIL OFL), Pally (Fontshare).
 - Skill icons: Simple Icons, CC0.
 - Made with Three.js, Rapier, GSAP, Howler.js and Vite.

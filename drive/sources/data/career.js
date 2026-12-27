@@ -1,29 +1,27 @@
-// Keyed by the texture name each stone has in the model
-export const stones = {
-    careerHetic: [ 'KIIT', 'BTech, Computer Science' ],
-    careerUzik: [ 'HighRadius', 'ARPA intern' ],
-    careerImmersiveGarden: [ 'GE HealthCare', 'Software engineer intern' ],
-    careerOnlineTeacher: [ 'GE HealthCare', 'Software engineer' ],
-    careerFreelancer: [ 'Full-stack web apps' ],
-    careerIRLTeacher: [ 'Automation', 'RPA & networks' ],
-}
-
-const FIRST_YEAR = 2022
-const LENGTH = 17
-const FIRST_YEAR_OFFSET = 5 // Where the first internship starts
-const LAST_JOB_OFFSET = 11 // Where the current job starts
-
-/**
- * Year shown on the stone after driving `offset` meters along the lines.
- * Null before the first dated job.
- */
-export function yearAt(offset, currentYear)
-{
-    if(offset < FIRST_YEAR_OFFSET)
-        return null
-
-    const years = Math.max(currentYear - FIRST_YEAR, 0)
-    const progress = Math.min(Math.max((offset - LAST_JOB_OFFSET) / (LENGTH - 1 - LAST_JOB_OFFSET), 0), 1)
-
-    return FIRST_YEAR + Math.floor(progress * years)
-}
+// From the foot of the mountain up to the summit
+export default [
+    {
+        when: 'Where it started',
+        company: 'KIIT',
+        role: 'BTech, Computer Science',
+        text: 'Kalinga Institute of Industrial Technology',
+    },
+    {
+        when: '2022',
+        company: 'HighRadius',
+        role: 'ARPA intern',
+        text: 'Java automation agents for portal logins and receipts, and a B2B invoice app with React and Express',
+    },
+    {
+        when: '2022',
+        company: 'GE HealthCare',
+        role: 'Software engineer intern',
+        text: 'Network health check in Python: configuration backups, equipment status and health reports',
+    },
+    {
+        when: 'Now',
+        company: 'GE HealthCare',
+        role: 'Software engineer',
+        text: 'Automation tools and software for healthcare infrastructure, network reliability and operations',
+    },
+]

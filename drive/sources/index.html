@@ -21,7 +21,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Nunito:wght@400;700;900&display=block" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Amatic+SC:wght@700&family=Nunito:wght@400;700;900&family=Reem+Kufi:wght@500&display=block" rel="stylesheet">
     
     <link rel="stylesheet" href="./style/index.styl">
 
@@ -30,10 +30,8 @@
     <meta name="apple-mobile-web-app-title" content="Shivansh" />
     <link rel="manifest" href="/favicons/site.webmanifest" />
 
-    <link rel="preload" href="/respawns/respawnsReferences-compressed.glb" as="fetch" crossorigin>
-    <link rel="preload" href="/behindTheScene/stars.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="/intro/sound.ktx" as="fetch" crossorigin>
-    <link rel="preload" href="/palette.ktx" as="fetch" crossorigin>
+    <link rel="preload" href="/behindTheScene/stars.ktx?cb=1" as="fetch" crossorigin>
+    <link rel="preload" href="/palette.ktx?cb=1" as="fetch" crossorigin>
 </head>
 <body>
 
@@ -46,6 +44,30 @@
     <div class="game">
 
         <canvas class="js-canvas"></canvas>
+
+        <!-- Start screen -->
+        <main class="js-intro intro">
+            <div class="paper">
+                <h1 class="name">Shivansh<br>Mishra</h1>
+                <p class="about">Software Engineer. My résumé is an island: take the car and drive through it.</p>
+                <div class="actions">
+                    <div class="js-intro-bar bar" role="progressbar" aria-label="Drawing the map" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+                    <button class="js-intro-start start" disabled>
+                        <span>Start driving</span>
+                        <kbd class="for-keyboard">Enter</kbd>
+                        <kbd class="for-xbox">A</kbd>
+                        <kbd class="for-playstation">✕</kbd>
+                    </button>
+                    <button class="js-intro-sound sound" aria-label="Sound" aria-pressed="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" />
+                            <path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
+                            <path class="off" d="m16 9.5 5 5m0-5-5 5" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </main>
 
         <!-- Touch buttons -->
         <div class="js-touch-buttons touch-buttons">

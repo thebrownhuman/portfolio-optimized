@@ -591,9 +591,9 @@ export class Achievements
         this.rewards.update()
 
         const landingLeaveAchievement = this.groups.get('landingLeave')
-        if(landingLeaveAchievement && this.game.world.areas.landing)
+        if(landingLeaveAchievement && this.game.world.places)
         {
-            if(!this.game.world.areas.landing.isIn)
+            if(!this.game.world.places.landing.isIn)
                 landingLeaveAchievement.setProgress(1)
         }
 

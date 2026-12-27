@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { add, color, cos, float, Fn, instancedArray, instancedBufferAttribute, instanceIndex, max, min, mix, PI2, positionGeometry, positionWorld, sin, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { InteractivePoints } from '../../InteractivePoints.js'
+import { FALL } from '../../Land/layout.js'
 import { MeshDefaultMaterial } from '../../Materials/MeshDefaultMaterial.js'
 import { Area } from './Area.js'
 import { alea } from 'seedrandom'
@@ -327,11 +328,8 @@ export class AchievementsArea extends Area
             this.game.achievements.setProgress('areas', 'achievements')
         })
 
-        // Behind waterfall
-        const zoneReference = this.references.items.get('waterfallZone')[0]
-        const position = zoneReference.position.clone()
-        const radius = zoneReference.scale.x
-        const zone = this.game.zones.create('cylinder', position, radius)
+        // In the waterfall
+        const zone = this.game.zones.create('cylinder', new THREE.Vector3(FALL.foot[0], 0, FALL.foot[1]), 2.4)
 
         zone.events.on(
             'enter',

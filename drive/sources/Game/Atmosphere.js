@@ -182,7 +182,7 @@ export class Atmosphere
         const delta = ticker.deltaScaled
         const snow = Math.max(0, weather.snow.value)
         const rain = weather.rain.value * (1 - snow)
-        const thaw = weather.snow.value < 0 && this.game.world?.snow?.mesh.visible ? 0.5 : 0
+        const thaw = weather.snow.value < 0 && this.game.world?.snow?.elevation.value > -0.9 ? 0.5 : 0
 
         this.rain.value = rain * rain
         this.wetness.value = getWetness(this.wetness.value, Math.max(rain, thaw), delta)

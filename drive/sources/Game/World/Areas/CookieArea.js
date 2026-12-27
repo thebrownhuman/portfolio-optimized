@@ -168,7 +168,7 @@ export class CookieArea extends Area
             noiseUv.y.addAssign(this.game.ticker.elapsedScaledUniform.mul(0.05))
             const noise = texture(this.game.noises.perlin, noiseUv).r
 
-            const strength = noise.mul(uv().y.pow(2))
+            const strength = noise.mul(uv().y.pow2())
 
             const emissiveMix = strength.smoothstep(0, 0.5)
             const emissiveColor = mix(color('#ff3e00'), color('#ff8641'), emissiveMix).mul(strength.add(1).mul(2))

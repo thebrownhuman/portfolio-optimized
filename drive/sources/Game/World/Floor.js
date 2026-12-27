@@ -1,24 +1,15 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
-import { color, float, Fn, materialNormal, min, mix, mul, normalWorld, positionLocal, positionWorld, texture, uniform, uv, vec3, vec4 } from 'three/tsl'
+import { Fn, positionGeometry, uniform, vec3 } from 'three/tsl'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
+import { HEIGHT_CELLS, heightsForPhysics } from '../Land/build.js'
+import { groundSurface } from '../Land/ground.js'
 
 export class Floor
 {
     constructor()
     {
         this.game = Game.getInstance()
-
-        // Debug
-        if(this.game.debug.active)
-        {
-            this.debugPanel = this.game.debug.panel.addFolder({
-                title: '⏥ Floor',
-                expanded: false,
-            })
-        }
-        this.geometry = this.game.resources.terrainModel.scene.children[0].geometry
-        this.subdivision = this.game.terrain.subdivision
 
         this.setVisual()
         this.setPhysical()
@@ -30,113 +21,83 @@ export class Floor
         }, 10)
     }
 
+    /**
+     * A net with one knot each meter that moves in whole meters under the car. Its knots
+     * lie exactly on the ground of the physics, so wheels neither float nor sink
+     */
     setVisual()
     {
-        this.size = Math.round(this.game.view.optimalArea.radius * 2) + 1
-        this.halfSize = this.size * 0.5
-        this.cellSize = 1.5
-        this.subdivisions = this.size / this.cellSize
+        this.margin = 40 // From a mountain you see further
 
-        // Geometry
-        let geometry = new THREE.PlaneGeometry(this.size, this.size, this.subdivisions, this.subdivisions)
-        geometry.rotateX(-Math.PI * 0.5)
-        geometry.deleteAttribute('normal')
-
-        // Terrain data
-        const terrainData = this.game.terrain.terrainNode(positionWorld.xz)
-        const slabHighColor = uniform(color('#ffcf8b'))
-        const slabLowColor = uniform(color('#a87762'))
-        const slabTextureFrequency = uniform(0.175)
-        const slabNoiseFrequency = uniform(0.03)
-        const colorNode = Fn(() =>
+        const createGeometry = () =>
         {
-            const baseColor = this.game.terrain.colorNode(terrainData)
-            
-            const slabTerrain = terrainData.r
-            const slabNoiseUv = positionWorld.xz.mul(slabNoiseFrequency)
-            const slabNoise = texture(this.game.noises.perlin, slabNoiseUv).r
-            const slabsTexture = texture(this.game.resources.floorSlabsTexture, positionWorld.xz.mul(slabTextureFrequency)).r
-            const slabColor = mix(slabLowColor, slabHighColor, slabsTexture)
-            // return vec3(slabsTexture.mul(slabStrength))
+            const size = Math.ceil(this.game.view.optimalArea.radius + this.margin) * 2
+            const geometry = new THREE.PlaneGeometry(size, size, size, size)
+            geometry.rotateX(- Math.PI * 0.5)
+            geometry.deleteAttribute('normal')
+            geometry.deleteAttribute('uv')
 
-            const slab = slabTerrain.mul(slabNoise)
-            // return vec3(slab)
-            
-            const finalColor = mix(baseColor, slabColor, slab)
-            return this.game.atmosphere.groundNode(finalColor, terrainData)
-        })()
+            return geometry
+        }
 
-        // Material
+        /** The whole island and the sea around it, for the flight at the start */
+        this.isWhole = false
+        this.showAll = (isWhole) =>
+        {
+            this.isWhole = isWhole
+            this.mesh.geometry.dispose()
+            this.mesh.geometry = isWhole ? createWhole() : createGeometry()
+        }
+
+        const createWhole = () =>
+        {
+            const { size } = this.game.terrain
+            const geometry = new THREE.PlaneGeometry(size + 4, size + 4, 210, 210)
+            geometry.rotateX(- Math.PI * 0.5)
+            geometry.deleteAttribute('normal')
+            geometry.deleteAttribute('uv')
+
+            // The outermost knots carry the sea bed to the horizon
+            const { position } = geometry.attributes
+            for(let i = 0; i < position.count; i++)
+            {
+                if(Math.max(Math.abs(position.getX(i)), Math.abs(position.getZ(i))) > size * 0.5 + 1)
+                    position.setXYZ(i, position.getX(i) * 8, 0, position.getZ(i) * 8)
+            }
+
+            return geometry
+        }
+
+        this.center = uniform(new THREE.Vector2())
+
         const material = new MeshDefaultMaterial({
-            colorNode: colorNode,
             normalNode: vec3(0, 1, 0),
-            shadowNode: terrainData.g,
+            surface: groundSurface,
             hasWater: false,
             hasLightBounce: false,
-            wireframe: false
         })
-        // Displacement
+
         material.positionNode = Fn(() =>
         {
-            const uvDim = min(min(uv().x, uv().y).mul(20), 1)
-
-            const newPosition = positionLocal
-            newPosition.y.addAssign(terrainData.b.mul(-1.5).mul(uvDim))
-
-            return newPosition
+            const spot = positionGeometry.xz.add(this.center)
+            return vec3(positionGeometry.x, this.game.terrain.heightNode(spot), positionGeometry.z)
         })()
 
-        // Mesh
-        this.mesh = new THREE.Mesh(geometry, material)
+        this.mesh = new THREE.Mesh(createGeometry(), material)
         this.mesh.receiveShadow = true
-        // this.mesh.castShadow = true
+        this.mesh.castShadow = true
+        this.mesh.frustumCulled = false
         this.game.scene.add(this.mesh)
 
-        // Resize
         this.game.viewport.events.on('throttleChange', () =>
         {
-            this.size = Math.round(this.game.view.optimalArea.radius * 2) + 1
-            this.halfSize = this.size * 0.5
-            this.subdivisions = this.size
-            
-            geometry.dispose()
-            
-            geometry = new THREE.PlaneGeometry(this.size, this.size, this.subdivisions, this.subdivisions)
-            geometry.rotateX(-Math.PI * 0.5)
-            geometry.deleteAttribute('normal')
-
-            this.mesh.geometry = geometry
+            this.showAll(this.isWhole)
         }, 2)
-
-        if(this.game.debug.active)
-        {
-            this.debugPanel.addBinding(slabTextureFrequency, 'value', { label: 'slabTextureFrequency', min: 0, max: 1, step: 0.001 })
-            this.debugPanel.addBinding(slabNoiseFrequency, 'value', { label: 'slabNoiseFrequency', min: 0, max: 0.1, step: 0.001 })
-            this.game.debug.addThreeColorBinding(this.debugPanel, slabHighColor.value, 'slabHighColor')
-            this.game.debug.addThreeColorBinding(this.debugPanel, slabLowColor.value, 'slabLowColor')
-        }
     }
 
     setPhysical()
     {
-        // Extract heights from geometry
-        const positionAttribute = this.geometry.attributes.position
-        const totalCount = positionAttribute.count
-        const rowsCount = Math.sqrt(totalCount)
-        const heights = new Float32Array(totalCount)
-        const halfExtent = this.game.terrain.size / 2
-
-        for(let i = 0; i < totalCount; i++)
-        {
-            const x = positionAttribute.array[i * 3 + 0]
-            const y = positionAttribute.array[i * 3 + 1]
-            const z = positionAttribute.array[i * 3 + 2]
-            const indexX = Math.round(((x / (halfExtent * 2)) + 0.5) * (rowsCount - 1))
-            const indexZ = Math.round(((z / (halfExtent * 2)) + 0.5) * (rowsCount - 1))
-            const index = indexZ + indexX * rowsCount
-
-            heights[index] = y
-        }
+        const { size } = this.game.terrain
 
         const object = this.game.objects.add(
             null,
@@ -145,7 +106,7 @@ export class Floor
                 friction: 0.2,
                 restitution: 0.15,
                 colliders: [
-                    { shape: 'heightfield', parameters: [ rowsCount - 1, rowsCount - 1, heights, { x: this.game.terrain.size, y: 1, z: this.game.terrain.size } ], category: 'floor' }
+                    { shape: 'heightfield', parameters: [ HEIGHT_CELLS, HEIGHT_CELLS, heightsForPhysics(this.game.land.heights), { x: size, y: 1, z: size } ], category: 'floor' }
                 ]
             }
         )
@@ -175,8 +136,9 @@ export class Floor
 
     update()
     {
-        this.mesh.position.x = Math.round(this.game.view.optimalArea.position.x / this.cellSize) * this.cellSize
-        this.mesh.position.z = Math.round(this.game.view.optimalArea.position.z / this.cellSize) * this.cellSize
+        this.mesh.position.x = this.isWhole ? 0 : Math.round(this.game.view.optimalArea.position.x)
+        this.mesh.position.z = this.isWhole ? 0 : Math.round(this.game.view.optimalArea.position.z)
+        this.center.value.set(this.mesh.position.x, this.mesh.position.z)
 
         // Bedrock
         if(

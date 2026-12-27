@@ -1,10 +1,15 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { stones, yearAt } from '../sources/data/career.js'
+import { LAP_TIMINGS } from '../server/src/rules.js'
+import achievements from '../sources/data/achievements.js'
+import career from '../sources/data/career.js'
+import icons from '../sources/data/icons.js'
 import lab from '../sources/data/lab.js'
 import projects from '../sources/data/projects.js'
 import social from '../sources/data/social.js'
+import { BOARDS, CRATES, TRACK } from '../sources/Game/Land/content.js'
+import { EXPLOSIVES } from '../sources/Game/Land/stunts.js'
 
 const isStatic = (path) => existsSync(fileURLToPath(new URL(`../static/${path}`, import.meta.url)))
 
@@ -31,16 +36,19 @@ describe('projects and skills', () =>
             expect(isStatic(`lab/images/${imageMini}`), imageMini).toBe(true)
         }
     })
+
+    it('have a board or a crate each', () =>
+    {
+        expect(BOARDS.projects.spots).toHaveLength(projects.length)
+        expect(CRATES.heap).toHaveLength(lab.length)
+    })
 })
 
-describe('social links', () =>
+describe('links', () =>
 {
-    it('stand on pedestals of their own', () =>
+    it('have a board each', () =>
     {
-        const slots = social.map((link) => link.slot)
-        expect(new Set(slots).size).toBe(slots.length)
-        expect(Math.min(...slots)).toBeGreaterThanOrEqual(0)
-        expect(Math.max(...slots)).toBeLessThan(8)
+        expect(BOARDS.links.spots).toHaveLength(social.length)
     })
 
     it('are safe to open', () =>
@@ -48,36 +56,47 @@ describe('social links', () =>
         for(const { url } of social)
             expect(url).toMatch(/^(https:\/\/|mailto:)/)
     })
+
+    it('have an icon', () =>
+    {
+        for(const { icon } of social)
+            expect(icon === 'site' || icon in icons, icon).toBe(true)
+    })
 })
 
 describe('career', () =>
 {
-    it('has a line for each of the six stones', () =>
+    it('has a board for each stop', () =>
     {
-        expect(Object.keys(stones)).toHaveLength(6)
+        expect(BOARDS.career.spots).toHaveLength(career.length)
     })
 
-    it('shows no year before the first dated job', () =>
+    it('says when, where, as what and what for', () =>
     {
-        expect(yearAt(0, 2026)).toBeNull()
-        expect(yearAt(4.9, 2026)).toBeNull()
+        for(const stop of career)
+            for(const key of [ 'when', 'company', 'role', 'text' ])
+                expect(stop[key], `${stop.company} ${key}`).toMatch(/\S/)
     })
+})
 
-    it('starts in 2022 and ends in the current year', () =>
+describe('race', () =>
+{
+    it('has as many gates as the server wants timings for', () =>
     {
-        expect(yearAt(5, 2026)).toBe(2022)
-        expect(yearAt(11, 2026)).toBe(2022)
-        expect(yearAt(99, 2026)).toBe(2026)
+        expect(TRACK.gates + 1).toBe(LAP_TIMINGS)
     })
+})
 
-    it('never goes back', () =>
+describe('achievements', () =>
+{
+    const total = (name) => achievements.find(([ key ]) => key === name)[3]
+
+    it('ask for as much as there is', () =>
     {
-        let last = 0
-        for(let offset = 5; offset < 20; offset += 0.25)
-        {
-            const year = yearAt(offset, 2030)
-            expect(year).toBeGreaterThanOrEqual(last)
-            last = year
-        }
+        expect(total('projects')).toBe(projects.length)
+        expect(total('lab')).toBe(lab.length)
+        expect(EXPLOSIVES.length).toBeGreaterThan(0)
+        for(const [ key, , , count ] of achievements)
+            expect(count, key).toBeGreaterThan(0)
     })
 })
