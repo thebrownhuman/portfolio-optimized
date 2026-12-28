@@ -1,10 +1,10 @@
 import { clamp, fbm, mix, noise, ridges, smoothstep, toSegment } from './curves.js'
-import { coast, DUNES, FALL, HALF, KINDS, MEDINA, MOUNTAIN, PADS, PALM, roads, SECOND_MOUNTAIN, SIZE, WATER_DEPTH } from './layout.js'
+import { coast, DUNES, FALL, HALF, HILL, KINDS, MEDINA, MOUNTAIN, PADS, PALM, roads, SECOND_MOUNTAIN, SIZE, WATER_DEPTH } from './layout.js'
 import { RAMPS } from './stunts.js'
 
 export const HEIGHT_CELLS = SIZE // Cells of the physical and visual ground, one each meter
-export const MAP_RESOLUTION = 1024 // Pixels of the surface maps, four each meter
-export const FLOW_RESOLUTION = 256
+export const MAP_RESOLUTION = SIZE * 4 // Pixels of the surface maps, four each meter
+export const FLOW_RESOLUTION = SIZE
 export const ROAD_RANGE = 8 // Meters the road distances reach in the map
 
 const FINE_CELLS = SIZE * 2 // Heights are worked out twice as fine as the ground
@@ -255,6 +255,9 @@ function naturalHeight(x, z, land)
             height += wave * amount * dune.height * (0.45 + 0.55 * noise(x * 0.05 + 3, z * 0.05 + 8))
         }
     }
+
+    // A round hill for the race track
+    height += HILL.height * smoothstep(HILL.radius, 0, span(x - HILL.x, z - HILL.z))
 
     // Mountains
     for(const mountain of [ MOUNTAIN, SECOND_MOUNTAIN ])

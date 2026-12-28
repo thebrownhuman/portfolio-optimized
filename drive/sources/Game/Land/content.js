@@ -90,9 +90,9 @@ export const GARAGE = {
 /** The race: gates across the road, the first of them is the start and the finish */
 export const TRACK = {
     half: road('circuit').half,
-    line: 0.035,
-    grid: 0.008, // Where the car waits for the lights
-    fast: 18, // Seconds of a lap to be proud of
+    line: 0.155,
+    grid: 0.139, // Where the car waits for the lights
+    fast: 38, // Seconds of a lap to be proud of
     gates: 8, // As many as the server wants to have timings for
     lights: { across: [ - 1.1, 0, 1.1 ], height: 4.95, radius: 0.36 },
     button: at(PADS.paddock, 1.2, 3.6),
@@ -100,7 +100,9 @@ export const TRACK = {
     leaderboard: { ...at(PADS.paddock, - 5.5, 4.2), width: 4.4, height: 4.8, clearance: 0.7 },
     podium: { ...at(PADS.paddock, 5, - 2), width: 3.3, depth: 3.4, steps: [ 0.85, 1.25, 0.6 ], colors: [ '#7f8a93', '#c8932b', '#a05f34' ] },
     dancers: [ at(PADS.paddock, - 9, 3), at(PADS.paddock, 11, - 2.4) ],
-    cones: [ [ 0.33, - 1 ], [ 0.355, - 1 ], [ 0.38, - 1 ], [ 0.47, 1 ], [ 0.49, 1 ], [ 0.6, 1 ], [ 0.625, 1 ], [ 0.68, - 1 ], [ 0.7, - 1 ] ]
+    pits: { x: 72, z: 82.6, bays: 6, bay: 4.4, depth: 5 },
+    arches: [ 0.42, 0.665 ], // Others over the road, as parts of the way around
+    cones: [ [ 0.295, - 1 ], [ 0.307, - 1 ], [ 0.319, - 1 ], [ 0.45, 1 ], [ 0.462, 1 ], [ 0.585, - 1 ], [ 0.597, - 1 ], [ 0.89, - 1 ], [ 0.905, - 1 ] ]
         .map(([ part, side ]) => along('circuit', part, side * (road('circuit').half - 0.9))),
 }
 

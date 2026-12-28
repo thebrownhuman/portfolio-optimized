@@ -211,11 +211,11 @@ export class Intro
         const near = view.spherical.radius.current
         const lens = Math.tan(THREE.MathUtils.degToRad(view.defaultCamera.fov * 0.5)) * 2
         const { aspect } = view.defaultCamera
-        const height = Math.max(262, 272 / aspect)
+        const height = Math.max(296, 292 / aspect)
         const far = height / lens
 
         // The name stands on the left of a wide screen and at the bottom of a narrow one
-        flight.center.set(- 3 - clamp((height * aspect - 260) * 0.33, 0, 72), 0, 8 + Math.max(height - 262, 0) * 0.2)
+        flight.center.set(5 - clamp((height * aspect - 292) * 0.33, 0, 78), 0, 21 + Math.max(height - 296, 0) * 0.2)
 
         const idle = (1 - progress) * Math.sin(ticker.elapsed * 0.25) * 0.035
 

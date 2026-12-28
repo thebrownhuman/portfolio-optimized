@@ -1,6 +1,6 @@
 import { heightAt } from './build.js'
 import { Kit } from './kit.js'
-import { HALF, PADS, roads, SIZE } from './layout.js'
+import { HALF, PADS, RESPAWNS, roads, SIZE } from './layout.js'
 import { buildBridges } from './sites/bridges.js'
 import { buildDowntown } from './sites/downtown.js'
 import { buildGarage } from './sites/garage.js'
@@ -13,7 +13,7 @@ import { buildSeaside } from './sites/seaside.js'
 import { buildStunts } from './sites/stunts.js'
 import { buildWild } from './sites/wild.js'
 
-export const GLOW_RESOLUTION = 512
+export const GLOW_RESOLUTION = SIZE * 2
 
 const ROOM = 10
 const DRY = - 0.12 // Lower ground gets wet
@@ -31,7 +31,7 @@ export function buildTown({ heights, bridges })
     buildSeaside(site)
     kit.apart(11, () => buildProving(site))
     buildMedina(site)
-    buildRace(site)
+    kit.apart(13, () => buildRace(site))
     buildStunts(site)
     buildLamps(site)
     buildWild(site)
@@ -176,6 +176,8 @@ function buildGaps()
             add(x, z, half)
     for(const { x, z, radius } of Object.values(PADS))
         add(x, z, radius)
+    for(const { x, z } of Object.values(RESPAWNS)) // Nobody wants to start in a bush
+        add(x, z, 2.5)
 
     return gaps
 }
