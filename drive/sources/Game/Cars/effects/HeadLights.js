@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, float, Fn, If, max, normalWorld, positionWorld, uniform, uv, vec3, vec4 } from 'three/tsl'
+import { cameraPosition, float, Fn, If, max, normalWorld, positionWorld, uniform, uv, vec3, vec4 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Game } from '../../Game.js'
 import { getEasing, getHeadLights } from '../../utilities/climate.js'
@@ -160,25 +160,4 @@ export class HeadLights
         this.position.value.copy(this.place).applyMatrix4(this.chassis.matrixWorld)
         this.chassis.matrixWorld.extractBasis(this.forward.value, this.up.value, this.side.value)
     }
-}
-
-/** Glass of the lamps: every piece in its own colour, brighter in the dark */
-export const createLampMaterial = (game) =>
-{
-    const { power } = game.lighting.headLights
-    const material = new THREE.MeshBasicNodeMaterial()
-
-    material.outputNode = Fn(() =>
-    {
-        const { reveal } = game
-        positionWorld.xz.sub(reveal.position2Uniform).length().greaterThan(reveal.distance).discard()
-
-        // White in the middle, the colour towards the edge. A roughness of 0 leaves the middle out
-        const hot = max(uv().sub(0.5).length().mul(2).clamp(0, 1), attribute('finish', 'vec2').x.lessThan(0.1).select(1, 0))
-        const tint = attribute('color', 'vec3')
-
-        return vec4(tint.mul(hot.mul(0.5).add(0.5)).add(hot.oneMinus().pow(3).mul(0.5)).mul(power.mul(1.6).add(1.5)), 1)
-    })()
-
-    return material
 }

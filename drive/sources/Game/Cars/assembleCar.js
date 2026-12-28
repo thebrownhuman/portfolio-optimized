@@ -2,10 +2,9 @@ import * as THREE from 'three/webgpu'
 import { attribute } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
-import { createLampMaterial } from './effects/HeadLights.js'
 
 const LIGHTS = {
-    headLights: 'carHeadLights',
+    headLights: 'emissiveOrangeRadialGradient', // The ones of the first car
     tailLights: 'carTailLights',
     stopLights: 'emissiveOrangeRadialGradient',
     backLights: 'emissiveWhiteRadialGradient',
@@ -26,7 +25,6 @@ function getDetailMaterial(materials)
             metalnessNode: finish.y,
         }))
         materials.list.get('carDetail').userData.prevent = true // Has no name to be found by
-        materials.save('carHeadLights', createLampMaterial(Game.getInstance()))
         materials.createEmissiveGradient('carTailLights', '#ff4a3a', '#ff1f1f', 0.55)
     }
 
@@ -71,6 +69,19 @@ export function assembleCar(layers, paint)
     for(const layer in LIGHTS)
         create(layer, layer, materials.list.get(LIGHTS[layer]), chassis)
 
+    // Lights up with the boost, while the cells sink into their places
+    create('energy', 'energy', detail, chassis)
+    for(const i of [ 1, 2, 3 ])
+    {
+        const cell = new THREE.Group()
+        cell.name = `cell${i}`
+        cell.position.y = 0.2
+        chassis.add(cell)
+
+        create('cage', `cellCage${i}`, detail, cell)
+        create('light', `cellLight${i}`, materials.list.get('emissivePurpleRadialGradient'), cell)
+    }
+
     const wheel = new THREE.Group()
     wheel.name = 'wheelContainer'
     model.add(wheel)
@@ -78,7 +89,14 @@ export function assembleCar(layers, paint)
     const cylinder = create('wheelCylinder', 'wheel', detail, wheel)
     create('wheelPainted', 'wheelPaint', paint, cylinder)
     create('wheelHub', 'hub', detail, wheel)
-    create('wheelSuspension', 'suspension', detail, wheel)
+
+    // Does not steer
+    const axle = new THREE.Group()
+    axle.name = 'wheelAxle'
+    axle.rotation.order = 'YXZ'
+    wheel.add(axle)
+    create('axleDetails', 'axle', detail, axle)
+    create('wheelSuspension', 'suspension', detail, axle)
 
     return model
 }

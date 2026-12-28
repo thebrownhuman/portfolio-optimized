@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Vector3 } from 'three'
-import { addWheel } from '../sources/Game/Cars/bodies/wheels.js'
-import { Shell } from '../sources/Game/Cars/carKit.js'
+import { BoxGeometry, CylinderGeometry, Group, Mesh, Vector3 } from 'three'
+import { bar, block, CarKit, prism } from '../sources/Game/Cars/carKit.js'
 import { cars, getCar, getWheelY } from '../sources/data/cars.js'
 import { GARAGE } from '../sources/Game/Land/content.js'
 import { PADS, RESPAWNS } from '../sources/Game/Land/layout.js'
@@ -80,56 +79,96 @@ describe('cars', () =>
     })
 })
 
-describe('bodywork', () =>
+/** Volume inside of closed geometry. Negative if its faces look inwards */
+const getVolume = (geometry) =>
 {
-    it('reaches both ends, also with an arch next to them', () =>
-    {
-        const shell = new Shell({ from: - 1.9, to: 1.94, sill: - 0.8, shoulder: 0, deck: 0.1, foot: 0.8, belly: 0.9, width: 0.8 })
-        shell.arch(1.35, - 0.7, 0.58)
-        shell.arch(- 1.35, - 0.7, 0.54)
+    const { position } = geometry.attributes
+    const index = geometry.index?.array ?? Array.from({ length: position.count }, (_, i) => i)
+    const [ a, b, c ] = [ new Vector3(), new Vector3(), new Vector3() ]
+    let volume = 0
 
-        const columns = shell.columns(0.1)
-        expect(columns[0]).toBe(- 1.9)
-        expect(columns.at(- 1)).toBe(1.94)
+    for(let i = 0; i < index.length; i += 3)
+    {
+        [ a, b, c ].forEach((corner, j) => corner.fromBufferAttribute(position, index[i + j]))
+        volume += a.dot(b.cross(c)) / 6
+    }
+
+    return volume
+}
+
+/** What the cars borrow from the model of the first one */
+const createVehicle = () =>
+{
+    const create = (name, parent, geometry) =>
+    {
+        const mesh = new Mesh(geometry)
+        mesh.name = name
+        parent.add(mesh)
+        return mesh
+    }
+
+    const vehicle = new Group()
+    const chassis = create('chassis', vehicle, new BoxGeometry())
+    const cell = create('cell1', chassis, new BoxGeometry())
+    create('cellsCage003', cell, new BoxGeometry(0.3, 0.3, 0.3))
+    create('cellsEnergy003', cell, new BoxGeometry(0.1, 0.2, 0.1))
+
+    const container = create('wheelContainer', vehicle, new BoxGeometry())
+    const cylinder = new Group()
+    cylinder.name = 'wheelCylinder'
+    container.add(cylinder)
+    create('wheel006', cylinder, new CylinderGeometry(0.4, 0.4, 0.3, 12).rotateX(Math.PI / 2))
+    create('wheelPainted', cylinder, new CylinderGeometry(0.2, 0.2, 0.3, 12).rotateX(Math.PI / 2))
+
+    return vehicle
+}
+
+describe('blocks of the bodies', () =>
+{
+    it('are closed and look outwards', () =>
+    {
+        const outline = [ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ] ]
+        expect(getVolume(block(1, 2, 3, { bevel: 0.01 }))).toBeGreaterThan(5.8)
+        expect(getVolume(block(1, 2, 3, { bevel: 0.01 }))).toBeLessThan(6)
+        expect(getVolume(prism(outline, 0, 2, 0.01))).toBeGreaterThan(1.9)
+        expect(getVolume(prism(outline.toReversed(), 0, 2, 0.01))).toBeGreaterThan(1.9)
+        expect(getVolume(bar([ [ 0, 0, 0 ], [ 2, 0, 0 ] ], 0.5, 0.5, { bevel: 0.01 }))).toBeGreaterThan(0.49)
     })
 })
 
-describe('wheels', () =>
+describe('bodies', () =>
 {
-    /** Share of the triangles around the axle that look away from it */
-    const getOutside = (geometry, from) =>
+    const built = cars.filter(({ build }) => build)
+
+    it.each(built.map((car) => [ car.id, car ]))('%s has all that the first car has', async (id, car) =>
     {
-        const { position } = geometry.attributes
-        const [ a, b, c ] = [ new Vector3(), new Vector3(), new Vector3() ]
-        let outside = 0
-        let count = 0
+        const kit = new CarKit()
+        const build = await car.build()
+        build(kit, { wheels: { ...car.wheels, y: getWheelY(car.wheels) }, vehicle: createVehicle() })
+        const layers = kit.build()
 
-        for(let i = 0; i < geometry.index.count; i += 3)
+        for(const layer of [ 'paint', 'detail', 'wheel', 'wheelPaint', 'headLights', 'tailLights', 'stopLights', 'backLights', 'blinkerLeft', 'blinkerRight', 'energy' ])
+            expect(layers.has(layer), layer).toBe(true)
+        for(const i of [ 1, 2, 3 ])
         {
-            [ a, b, c ].forEach((corner, j) => corner.fromBufferAttribute(position, geometry.index.getX(i + j)))
-            const middle = a.clone().add(b).add(c).divideScalar(3).setZ(0)
-            if(middle.length() < from)
-                continue
-
-            const normal = b.sub(a).cross(c.sub(a)).setZ(0)
-            if(normal.length() < 1e-6)
-                continue
-
-            count++
-            if(normal.dot(middle) > 0)
-                outside++
+            expect(layers.has(`cellCage${i}`)).toBe(true)
+            expect(layers.has(`cellLight${i}`)).toBe(true)
         }
 
-        return outside / count
-    }
+        for(const [ layer, geometry ] of layers)
+            expect(geometry.attributes.position.array.every(Number.isFinite), layer).toBe(true)
 
-    it('are closed all around, nobody looks into a tyre', () =>
+        // The lamps throw their light from where they are
+        const { position } = layers.get('headLights').attributes
+        const place = new Vector3(...car.lamps.at)
+        const gaps = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).distanceTo(place))
+        expect(Math.min(...gaps)).toBeLessThan(0.2)
+    })
+
+    it('leave the tyres room to go up', () =>
     {
-        const pieces = []
-        const kit = { add: (layer, geometry) => pieces.push({ layer, geometry }) }
-        addWheel(kit, { radius: 0.5, width: 0.4 })
-
-        expect(getOutside(pieces[0].geometry, 0.48)).toBe(1)
+        for(const { id, wheels } of cars)
+            expect(wheels.top, id).toBeGreaterThan(getWheelY(wheels))
     })
 })
 

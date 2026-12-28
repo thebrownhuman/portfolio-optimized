@@ -1,100 +1,120 @@
-import { ball, box, drum, ring, rod, Shell, slab, tube } from '../carKit.js'
-import { addWheel } from './wheels.js'
+import { bar, block, drum, GLASS, GREY, Hull, prism, SHADE } from '../carKit.js'
+import { addAround, addCells, addCoil, addLamp, addMirror, addSlats, addStrip, addWheel } from './parts.js'
+
+const CHALK = { color: '#eadfca', roughness: 0.6 }
+const YELLOW = { color: '#ffc42e', roughness: 0.6 }
 
 /**
  * Racer with open wheels, two big wings and somebody inside
  */
-export function buildRaftaar(kit, { wheels })
+export function buildRaftaar(kit, { wheels, vehicle })
 {
-    const carbon = { color: '#22242b', roughness: 0.55 }
-    const dark = { color: '#0d0e12', roughness: 0.9 }
-    const white = { color: '#f4f4f1', roughness: 0.5 }
-    const metal = { color: '#c9ced6', metalness: 0.7, roughness: 0.35 }
+    // Nose and cockpit
+    const tub = new Hull([
+        [ [ - 1.72, - 0.62, 0.2 ], [ - 1.1, - 0.78, 0.34 ], [ 0.8, - 0.78, 0.32 ], [ 1.5, - 0.72, 0.2 ], [ 2.02, - 0.7, 0.15 ] ],
+        [ [ - 1.72, - 0.48, 0.24 ], [ - 0.9, - 0.42, 0.38 ], [ 0.5, - 0.42, 0.38 ], [ 1.3, - 0.48, 0.27 ], [ 2.02, - 0.62, 0.18 ] ],
+        [ [ - 1.72, - 0.32, 0.18 ], [ - 0.9, - 0.18, 0.32 ], [ 0.5, - 0.18, 0.32 ], [ 1.3, - 0.32, 0.21 ], [ 2.02, - 0.52, 0.13 ] ],
+        [ [ - 1.72, - 0.28, 0 ], [ - 0.9, - 0.12, 0 ], [ 0.5, - 0.13, 0 ], [ 1.3, - 0.29, 0 ], [ 2.02, - 0.5, 0 ] ],
+    ])
+    kit.add('paint', tub.skin(), { mirror: true })
+    kit.add('detail', tub.cap(true), { ...SHADE, mirror: true })
+    kit.add('detail', tub.cap(false), { ...SHADE, mirror: true })
+    kit.add('detail', tub.plate([ [ 1.36, 2.12 ], [ 1.96, 2.12 ], [ 1.96, 2.98 ], [ 1.36, 2.98 ] ], { lift: 0.014 }), { ...CHALK, mirror: true })
+    kit.add('detail', block(0.14, 0.24, 0.34), { at: [ 2.02, - 0.61, 0 ] })
+    addLamp(kit, 'headLights', [ 2.09, - 0.6, 0 ], [ 0.09, 0.22 ], { housing: 0, mirror: false })
 
-    // Nose, cockpit and engine in one piece
-    const tub = new Shell({
-        from: - 1.95, to: 2.12,
-        sill: [ [ - 1.95, - 0.5 ], [ - 1.3, - 0.68 ], [ - 0.4, - 0.74 ], [ 0.8, - 0.74 ], [ 1.5, - 0.66 ], [ 2.12, - 0.62 ] ],
-        shoulder: [ [ - 1.95, - 0.36 ], [ - 1.2, - 0.3 ], [ - 0.4, - 0.24 ], [ 0.5, - 0.27 ], [ 1.2, - 0.36 ], [ 2.12, - 0.56 ] ],
-        deck: [ [ - 1.95, - 0.32 ], [ - 1.2, - 0.12 ], [ - 0.6, 0.06 ], [ - 0.3, - 0.08 ], [ 0.1, - 0.2 ], [ 0.7, - 0.2 ], [ 1.2, - 0.29 ], [ 2.12, - 0.51 ] ],
-        foot: [ [ - 1.95, 0.1 ], [ - 0.6, 0.34 ], [ 0.6, 0.32 ], [ 1.3, 0.2 ], [ 2.12, 0.1 ] ],
-        belly: [ [ - 1.95, 0.12 ], [ - 0.6, 0.36 ], [ 0.6, 0.35 ], [ 1.3, 0.23 ], [ 2.12, 0.12 ] ],
-        width: [ [ - 1.95, 0.08 ], [ - 1.2, 0.2 ], [ - 0.4, 0.32 ], [ 0.5, 0.32 ], [ 1.3, 0.2 ], [ 2.12, 0.1 ] ],
-        inner: 0.55, crown: 0.6,
-    })
-    kit.add('paint', tub.skin({ step: 0.08 }), { mirror: true, crease: 1.1 })
-    kit.add('detail', tub.cap(true), { ...white, mirror: true })
-    kit.add('detail', tub.cap(false), { ...dark, mirror: true })
+    // Side pods with square mouths
+    const pod = new Hull([
+        [ [ - 1.2, - 0.78, 0.44 ], [ - 0.5, - 0.82, 0.78 ], [ 0.42, - 0.82, 0.82 ] ],
+        [ [ - 1.2, - 0.6, 0.46 ], [ - 0.5, - 0.5, 0.86 ], [ 0.5, - 0.5, 0.9 ] ],
+        [ [ - 1.2, - 0.5, 0.4 ], [ - 0.5, - 0.32, 0.78 ], [ 0.54, - 0.26, 0.84 ] ],
+        [ [ - 1.2, - 0.46, 0.2 ], [ - 0.5, - 0.27, 0.3 ], [ 0.54, - 0.22, 0.3 ] ],
+    ])
+    kit.add('paint', pod.skin(), { mirror: true })
+    kit.add('detail', pod.plate([ [ - 0.5, 2.14 ], [ 0.3, 2.14 ], [ 0.3, 2.62 ], [ - 0.5, 2.62 ] ], { lift: 0.014 }), { ...CHALK, mirror: true })
+    kit.add('detail', block(0.12, 0.5, 0.56), { at: [ 0.48, - 0.53, 0.62 ], mirror: true })
+    kit.add('detail', block(0.04, 0.3, 0.4), { ...SHADE, at: [ 0.54, - 0.5, 0.62 ], mirror: true })
+    for(const y of [ - 0.42, - 0.5, - 0.58 ])
+        kit.add('detail', block(0.05, 0.03, 0.4, { bevel: 0.006 }), { ...GREY, at: [ 0.55, y, 0.62 ], mirror: true })
+    addSlats(kit, 4, [ - 0.96, - 0.46, 0.56 ], [ - 0.62, - 0.34, 0.6 ], [ 0.07, 0.05, 0.24 ], { turn: [ 0, 0, 0.3 ], isLit: true })
 
-    // White over the nose, a line down the sides
-    kit.add('detail', tub.panel(1.52, 2.115, 0.3, 1, { offset: 0.008, rows: 8 }), { ...white, mirror: true, crease: 1.1 })
-    kit.add('detail', tub.panel(0.75, 1.52, 0.86, 1, { offset: 0.008, rows: 3 }), { ...white, mirror: true, crease: 1.1 })
+    // Floor with a kerb along its edge that glows
+    kit.add('detail', block(2.1, 0.06, 1.78), { at: [ - 0.34, - 0.85, 0 ] })
+    kit.add('detail', block(0.5, 0.06, 0.9), { at: [ 0.94, - 0.85, 0 ] })
+    addStrip(kit, [ - 0.16, - 0.78, 0.9 ], [ 0.8, 0.05, 0.08 ])
+    for(const x of [ 0.62, 0.74 ])
+        kit.add('detail', block(0.04, 0.34, 0.1, { lean: - 0.08 }), { at: [ x, - 0.7, 0.68 ], mirror: true })
 
-    // Side pods
-    const pod = new Shell({
-        from: - 1.25, to: 0.52,
-        sill: - 0.78,
-        shoulder: [ [ - 1.25, - 0.58 ], [ - 0.6, - 0.38 ], [ 0.2, - 0.3 ], [ 0.52, - 0.32 ] ],
-        deck: [ [ - 1.25, - 0.5 ], [ - 0.6, - 0.3 ], [ 0.2, - 0.24 ], [ 0.52, - 0.27 ] ],
-        foot: [ [ - 1.25, 0.32 ], [ - 0.6, 0.56 ], [ 0.1, 0.72 ], [ 0.52, 0.72 ] ],
-        belly: [ [ - 1.25, 0.34 ], [ - 0.6, 0.62 ], [ 0.1, 0.78 ], [ 0.52, 0.78 ] ],
-        width: [ [ - 1.25, 0.26 ], [ - 0.6, 0.5 ], [ 0.1, 0.66 ], [ 0.52, 0.68 ] ],
-        inner: 0.7, crown: 0.8,
-    })
-    kit.add('paint', pod.skin({ step: 0.1 }), { mirror: true, crease: 1.1 })
-    kit.add('detail', pod.cap(true), { ...dark, mirror: true })
-    kit.add('detail', pod.line([ [ 0.51, 0.02 ], [ 0.51, 0.3 ], [ 0.51, 0.6 ], [ 0.51, 0.8 ] ], 0.028), { ...carbon, mirror: true })
-    kit.add('detail', pod.panel(- 0.9, 0.36, 0.22, 0.4, { offset: 0.01, rows: 2 }), { ...white, mirror: true, crease: 1.1 })
+    // Cockpit: opening, driver, halo
+    kit.add('detail', block(0.98, 0.06, 0.52), { at: [ 0.06, - 0.13, 0 ] })
+    kit.add('detail', block(0.8, 0.06, 0.38), { ...SHADE, at: [ 0.08, - 0.105, 0 ] })
+    kit.add('detail', block(0.2, 0.3, 0.42), { ...GREY, at: [ - 0.24, 0, 0 ] })
+    kit.add('detail', block(0.3, 0.28, 0.28, { bevel: 0.07 }), { ...YELLOW, at: [ - 0.02, 0.06, 0 ] })
+    kit.add('detail', block(0.1, 0.1, 0.25, { bevel: 0.025 }), { ...GLASS, at: [ 0.1, 0.08, 0 ] })
+    kit.add('detail', block(0.31, 0.03, 0.06), { ...CHALK, at: [ - 0.02, 0.2, 0 ] })
+    kit.add('detail', block(0.05, 0.16, 0.26), { at: [ 0.34, - 0.04, 0 ], turn: [ 0, 0, 0.5 ] })
+    kit.add('detail', bar([ [ - 0.42, 0.12, 0.27 ], [ 0.16, 0.2, 0.27 ], [ 0.42, 0.17, 0.15 ], [ 0.42, 0.17, - 0.15 ], [ 0.16, 0.2, - 0.27 ], [ - 0.42, 0.12, - 0.27 ] ], 0.075, 0.075), {})
+    kit.add('detail', bar([ [ 0.43, 0.17, 0 ], [ 0.62, - 0.16, 0 ] ], 0.07, 0.09), {})
 
-    // Floor
-    kit.add('detail', slab([ [ - 1.5, - 0.5 ], [ - 1.1, - 0.78 ], [ 0.3, - 0.86 ], [ 0.75, - 0.4 ], [ 0.75, 0.4 ], [ 0.3, 0.86 ], [ - 1.1, 0.78 ], [ - 1.5, 0.5 ] ], 0, 0.035), { ...carbon, at: [ 0, - 0.8, 0 ], turn: [ - Math.PI * 0.5, 0, 0 ] })
+    // Air box over the head and the spine behind it
+    const spine = new Hull([
+        [ [ - 1.62, - 0.32, 0.18 ], [ - 0.34, - 0.16, 0.3 ] ],
+        [ [ - 1.62, - 0.22, 0.14 ], [ - 0.7, 0.12, 0.22 ], [ - 0.34, 0.16, 0.22 ] ],
+        [ [ - 1.62, - 0.14, 0.05 ], [ - 0.74, 0.36, 0.13 ], [ - 0.38, 0.38, 0.14 ] ],
+        [ [ - 1.62, - 0.13, 0 ], [ - 0.74, 0.37, 0 ], [ - 0.38, 0.4, 0 ] ],
+    ])
+    kit.add('paint', spine.skin(), { mirror: true })
+    kit.add('detail', block(0.1, 0.3, 0.38, { taperZ: 0.8 }), { at: [ - 0.35, 0.28, 0 ] })
+    kit.add('detail', block(0.04, 0.17, 0.22), { ...SHADE, at: [ - 0.3, 0.29, 0 ] })
+    kit.add('detail', prism([ [ - 1.68, - 0.2 ], [ - 0.8, 0.3 ], [ - 0.8, 0.4 ], [ - 1.2, 0.36 ], [ - 1.68, 0.12 ] ], - 0.03, 0.03, 0.012), {})
+    kit.add('detail', block(0.1, 0.07, 0.16), { ...YELLOW, at: [ - 0.5, 0.45, 0 ] })
+    addSlats(kit, 3, [ - 1.2, - 0.12, 0.2 ], [ - 0.94, - 0.02, 0.23 ], [ 0.05, 0.16, 0.04 ], { turn: [ 0, 0, 0.3 ] })
 
-    // Cockpit: opening, helmet, halo
-    kit.add('detail', drum(0.24, 0.05, { sides: 24 }), { ...dark, at: [ 0.02, - 0.15, 0 ], turn: [ Math.PI * 0.5, 0, 0 ], scale: [ 1.5, 1, 1 ] })
-    kit.add('detail', ball(0.17, 18), { color: '#ffd23c', roughness: 0.35, at: [ - 0.06, - 0.02, 0 ] })
-    kit.add('detail', ball(0.172, 18), { ...dark, roughness: 0.15, at: [ - 0.035, - 0.01, 0 ], scale: [ 0.96, 0.42, 0.94 ] })
-    kit.add('detail', tube([ [ - 0.34, 0.0, 0.27 ], [ 0.0, 0.1, 0.27 ], [ 0.3, 0.1, 0.17 ], [ 0.4, 0.08, 0 ], [ 0.3, 0.1, - 0.17 ], [ 0.0, 0.1, - 0.27 ], [ - 0.34, 0.0, - 0.27 ] ], 0.034, { sides: 8, steps: 40 }), carbon)
-    kit.add('detail', rod([ 0.4, 0.08, 0 ], [ 0.56, - 0.2, 0 ], 0.026), carbon)
+    // Cells: one on each pod, one over the gearbox
+    addCells(kit, vehicle, [ [ - 0.24, - 0.31, 0.56 ], [ - 1.42, - 0.2, 0 ], [ - 0.24, - 0.31, - 0.56 ] ], { scale: 0.75 })
+    kit.add('detail', block(0.3, 0.06, 0.32), { at: [ - 0.24, - 0.27, 0.56 ], mirror: true })
 
-    // Air box over the head and the fin behind it
-    kit.add('paint', box(0.42, 0.34, 0.3, { taper: 0.72, lean: - 0.06 }), { at: [ - 0.5, 0.08, 0 ] })
-    kit.add('detail', slab([ [ - 0.09, 0.02 ], [ 0.09, 0.02 ], [ 0.075, 0.17 ], [ - 0.075, 0.17 ] ], 0, 0.02), { ...dark, at: [ - 0.31, 0.03, 0 ], turn: [ 0, Math.PI * 0.5, 0 ] })
-    kit.add('paint', slab([ [ - 1.72, - 0.34 ], [ - 0.6, - 0.1 ], [ - 0.6, 0.22 ], [ - 0.8, 0.22 ], [ - 1.72, 0.04 ] ], 0, 0.03))
-    kit.add('detail', rod([ - 0.52, 0.24, 0 ], [ - 0.52, 0.32, 0 ], 0.02), carbon)
-    kit.add('detail', box(0.1, 0.05, 0.14), { color: '#ffd23c', at: [ - 0.52, 0.34, 0 ] })
-
-    // Front wing: three blades and the plates at their ends
-    for(const [ x, y, depth, turn, look ] of [ [ 2.1, - 0.78, 0.26, 0.05, white ], [ 1.92, - 0.73, 0.18, 0.28, null ], [ 1.78, - 0.67, 0.13, 0.5, carbon ] ])
-        kit.add(look ? 'detail' : 'paint', box(depth, 0.022, 1.84), { ...look, at: [ x, y, 0 ], turn: [ 0, 0, - turn ] })
-    kit.add('paint', slab([ [ - 0.28, - 0.1 ], [ 0.26, - 0.1 ], [ 0.18, 0.06 ], [ - 0.28, 0.17 ] ], 0.92, 0.03), { at: [ 1.96, - 0.74, 0 ], mirror: true })
-    kit.add('detail', rod([ 2.05, - 0.6, 0.09 ], [ 2.06, - 0.77, 0.12 ], 0.022), { ...carbon, mirror: true })
+    // Front wing: blades, and the plates at their ends
+    kit.add('detail', prism([ [ 1.76, - 0.84 ], [ 2.24, - 0.86 ], [ 2.26, - 0.82 ], [ 1.8, - 0.78 ] ], - 0.98, 0.98, 0.012), {})
+    kit.add('paint', prism([ [ 1.7, - 0.72 ], [ 2.0, - 0.79 ], [ 2.02, - 0.75 ], [ 1.72, - 0.66 ] ], 0.2, 0.96, 0.012), { mirror: true })
+    kit.add('detail', prism([ [ 1.6, - 0.6 ], [ 1.78, - 0.69 ], [ 1.81, - 0.66 ], [ 1.63, - 0.55 ] ], 0.34, 0.96, 0.012), { ...CHALK, mirror: true })
+    kit.add('detail', prism([ [ 1.56, - 0.88 ], [ 2.28, - 0.88 ], [ 2.28, - 0.74 ], [ 2.02, - 0.62 ], [ 1.6, - 0.48 ], [ 1.54, - 0.52 ] ], 0.94, 1.01, 0.018), { mirror: true })
+    kit.add('detail', block(0.2, 0.2, 0.06), { at: [ 2.0, - 0.76, 0.13 ], mirror: true })
+    addLamp(kit, 'headLights', [ 2.12, - 0.7, 0.72 ], [ 0.13, 0.2 ], { depth: 0.14 })
 
     // Rear wing
-    kit.add('paint', box(0.36, 0.035, 1.3, { taperX: 0.8 }), { at: [ - 1.92, 0.2, 0 ], turn: [ 0, 0, - 0.12 ] })
-    kit.add('detail', box(0.2, 0.03, 1.3), { ...white, at: [ - 2.08, 0.3, 0 ], turn: [ 0, 0, - 0.6 ] })
-    kit.add('detail', slab([ [ - 0.28, - 0.62 ], [ 0.12, - 0.62 ], [ 0.24, - 0.05 ], [ 0.24, 0.12 ], [ - 0.3, 0.2 ] ], 0.66, 0.03), { ...carbon, at: [ - 1.94, 0.2, 0 ], mirror: true })
-    kit.add('detail', rod([ - 1.78, - 0.42, 0.06 ], [ - 1.94, 0.18, 0.06 ], 0.026), { ...carbon, mirror: true })
-    kit.add('detail', box(0.2, 0.03, 1.28), { ...carbon, at: [ - 1.98, - 0.44, 0 ] })
+    kit.add('paint', prism([ [ - 2.12, 0.34 ], [ - 1.7, 0.24 ], [ - 1.66, 0.29 ], [ - 1.8, 0.35 ], [ - 2.1, 0.42 ] ], - 0.68, 0.68, 0.015), {})
+    kit.add('detail', prism([ [ - 2.2, 0.48 ], [ - 2.02, 0.42 ], [ - 1.98, 0.46 ], [ - 2.18, 0.55 ] ], - 0.68, 0.68, 0.012), CHALK)
+    kit.add('detail', prism([ [ - 2.12, - 0.6 ], [ - 1.84, - 0.6 ], [ - 1.6, 0 ], [ - 1.56, 0.34 ], [ - 1.78, 0.46 ], [ - 2.24, 0.6 ], [ - 2.24, 0 ] ], 0.67, 0.74, 0.02), { mirror: true })
+    kit.add('detail', prism([ [ - 1.72, - 0.3 ], [ - 1.56, - 0.26 ], [ - 1.82, 0.28 ], [ - 1.98, 0.32 ] ], 0.07, 0.13, 0.012), { mirror: true })
+    kit.add('detail', block(0.24, 0.05, 1.36), { at: [ - 1.96, - 0.36, 0 ] })
+    addSlats(kit, 3, [ - 2.1, - 0.1, 0.745 ], [ - 1.98, 0.14, 0.745 ], [ 0.2, 0.04, 0.02 ], { look: GREY })
 
-    // Tail: rain light, stop light, pipe
-    kit.add('detail', drum(0.075, 0.24, { sides: 18 }), { ...metal, at: [ - 1.98, - 0.33, 0 ], turn: [ 0, Math.PI * 0.5, 0 ] })
-    kit.add('tailLights', box(0.04, 0.16, 0.08), { at: [ - 2.0, - 0.55, 0 ] })
-    kit.add('stopLights', box(0.03, 0.42, 0.025), { at: [ - 2.225, 0.14, 0.66 ], mirror: true })
-    kit.add('backLights', box(0.04, 0.05, 0.2), { at: [ - 2.0, - 0.68, 0 ] })
-    kit.add('headLights', box(0.05, 0.035, 0.16), { color: '#e8f1ff', at: [ 2.13, - 0.6, 0 ] })
+    // Tail: coil, square lamps, one fat pipe, fins under the floor
+    kit.add('detail', block(0.3, 0.38, 0.52), { at: [ - 1.76, - 0.44, 0 ] })
+    addCoil(kit, [ - 1.92, - 0.52, 0 ], { height: 0.15, width: 0.4, ribs: 5, frame: 0.04 })
+    kit.add('detail', drum(0.09, 0.3, { sides: 8 }), { ...GREY, at: [ - 1.98, - 0.33, 0 ], turn: [ Math.PI / 2, 0, 0 ] })
+    kit.add('detail', drum(0.065, 0.04, { sides: 8 }), { ...SHADE, at: [ - 2.12, - 0.33, 0 ], turn: [ Math.PI / 2, 0, 0 ] })
+    addLamp(kit, 'tailLights', [ - 1.98, - 0.58, 0.44 ], [ 0.14, 0.18 ], { back: true })
+    addLamp(kit, 'stopLights', [ - 2.24, 0.16, 0.705 ], [ 0.34, 0.03 ], { back: true, housing: 0 })
+    addLamp(kit, 'backLights', [ - 1.98, - 0.72, 0 ], [ 0.06, 0.2 ], { back: true, mirror: false })
+    addSlats(kit, 6, [ - 1.62, - 0.8, - 0.56 ], [ - 1.62, - 0.8, 0.56 ], [ 0.5, 0.18, 0.04 ], { mirror: false, turn: [ 0, 0, - 0.3 ] })
 
     // Arms of the suspension
-    for(const [ x, inner, lean ] of [ [ wheels.front, 0.2, 0.3 ], [ wheels.back, 0.18, 0.34 ] ])
-        for(const [ y, end ] of [ [ - 0.42, wheels.y + 0.14 ], [ - 0.64, wheels.y - 0.1 ] ])
+    for(const [ x, inner, lean ] of [ [ wheels.front, 0.22, 0.32 ], [ wheels.back, 0.24, 0.34 ] ])
+    {
+        for(const [ y, end ] of [ [ - 0.42, wheels.y + 0.14 ], [ - 0.66, wheels.y - 0.1 ] ])
             for(const side of [ - 1, 1 ])
-                kit.add('detail', rod([ x + side * lean, y, inner ], [ x, end, wheels.z - wheels.width * 0.45 ], 0.02, { sides: 6 }), { ...carbon, mirror: true })
+                kit.add('detail', bar([ [ x + side * lean, y, inner ], [ x + side * 0.04, end, wheels.z - wheels.width * 0.4 ] ], 0.055, 0.045), { mirror: true })
+        kit.add('detail', bar([ [ x, - 0.36, inner - 0.02 ], [ x, wheels.y - 0.06, wheels.z - wheels.width * 0.4 ] ], 0.05, 0.05), { ...GREY, mirror: true })
+    }
 
-    // Mirrors
-    kit.add('detail', rod([ 0.42, - 0.28, 0.3 ], [ 0.42, - 0.12, 0.5 ], 0.014), { ...carbon, mirror: true })
-    kit.add('paint', box(0.08, 0.08, 0.17), { at: [ 0.42, - 0.1, 0.54 ], mirror: true })
+    addMirror(kit, [ 0.46, - 0.06, 0.38 ], 0.85)
 
-    kit.add('blinkerLeft', box(0.05, 0.03, 0.12), { at: [ 1.7, - 0.55, - 0.95 ] })
-    kit.add('blinkerRight', box(0.05, 0.03, 0.12), { at: [ 1.7, - 0.55, 0.95 ] })
+    addWheel(kit, vehicle, { ...wheels, rim: wheels.radius * 0.6 })
+    addAround(kit, 'wheel', 3, () => block(wheels.radius * 0.5, 0.11, 0.05), { ...GREY, radius: wheels.radius * 0.33, z: - wheels.width * 0.42 })
+    addAround(kit, 'wheel', 4, () => block(0.05, wheels.radius * 0.5, 0.02, { bevel: 0.006 }), { ...YELLOW, radius: wheels.radius * 0.79, z: - wheels.width * 0.488, turn: 0.4 })
 
-    addWheel(kit, { radius: wheels.radius, width: wheels.width, rim: wheels.radius * 0.6, spokes: 0, cover: true, color: '#30323a', metalness: 0.4, band: '#ffd23c', dish: 0.1 })
+    kit.add('blinkerLeft', block(0.05, 0.05, 0.12), { at: [ 2.12, - 0.56, - 0.72 ] })
+    kit.add('blinkerRight', block(0.05, 0.05, 0.12), { at: [ 2.12, - 0.56, 0.72 ] })
 }
