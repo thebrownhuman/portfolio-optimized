@@ -168,7 +168,7 @@ function buildGaps()
         const reach = radius + ROOM
         for(let j = Math.max(Math.ceil(z - reach + HALF), 0); j <= Math.min(Math.floor(z + reach + HALF), SIZE); j++)
             for(let i = Math.max(Math.ceil(x - reach + HALF), 0); i <= Math.min(Math.floor(x + reach + HALF), SIZE); i++)
-                gaps[j * count + i] = Math.min(gaps[j * count + i], Math.hypot(i - HALF - x, j - HALF - z) - radius)
+                gaps[j * count + i] = Math.min(gaps[j * count + i], Math.sqrt((i - HALF - x) ** 2 + (j - HALF - z) ** 2) - radius)
     }
 
     for(const { samples, half } of roads)

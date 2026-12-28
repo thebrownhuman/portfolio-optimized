@@ -12,6 +12,7 @@ export class Audio
         this.game = Game.getInstance()
 
         this.initiated = false
+        this.waiting = [] // Sounds that come once everything needed for the start is there
         this.groups = new Map()
         this.events = new Events()
 
@@ -40,6 +41,13 @@ export class Audio
                     item.play()
             }
         })
+    }
+
+    /** Gets the sounds, from now on right when they are registered */
+    fetch()
+    {
+        this.waiting?.forEach(item => item.howl.load())
+        this.waiting = null
     }
 
     register(options = {})
@@ -71,6 +79,7 @@ export class Audio
             this.groups.set(groupName, group)
         }
 
+        const isPreloaded = options.preload ?? true
         const item = {}
         item.howl = new Howl({
             src: [ options.path ],
@@ -78,7 +87,7 @@ export class Audio
             autoplay: (this.initiated && options.autoplay) ?? false,
             loop: options.loop ?? false,
             volume: options.volume ?? 0.5,
-            preload: options.preload ?? true,
+            preload: isPreloaded && !this.waiting,
             onloaderror: () =>
             {
                 console.error(`Audio > Load error > ${options.path}`, options)
@@ -98,7 +107,9 @@ export class Audio
         item.lastPlay = -Infinity
         item.onPlaying = options.onPlaying ?? null
         item.onPlay = options.onPlay ?? null
-        item.loaded = options.preload ?? true
+        item.loaded = isPreloaded
+        if(isPreloaded)
+            this.waiting?.push(item)
         item.autoplay = options.autoplay ?? false
         item.playing = (this.initiated && options.autoplay) ?? false
         item.id = group.items.length

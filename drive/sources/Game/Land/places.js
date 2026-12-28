@@ -39,8 +39,12 @@ export function scatter({ minX, maxX, minZ, maxZ, gap, seed = 1, tries = 14 }, a
         {
             for(let i = Math.max(column - 2, 0); i <= Math.min(column + 2, columns - 1); i++)
             {
-                const other = places[grid[j * columns + i]]
-                if(other && (other[0] - x) ** 2 + (other[1] - z) ** 2 < gap * gap)
+                const other = grid[j * columns + i]
+                if(other < 0)
+                    continue
+
+                const [ dx, dz ] = [ places[other][0] - x, places[other][1] - z ]
+                if(dx * dx + dz * dz < gap * gap)
                     return false
             }
         }

@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url'
 import wasm from 'vite-plugin-wasm'
-import { nodePolyfills } from 'vite-plugin-node-polyfills'
 import { defineConfig } from 'vitest/config'
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url))
@@ -25,7 +24,7 @@ const config = {
         target: 'esnext',
         chunkSizeWarningLimit: 2000,
     },
-    plugins: process.env.VITEST ? [] : [ wasm(), nodePolyfills() ], // Tests run in node, which needs neither
+    plugins: process.env.VITEST ? [] : [ wasm() ], // Tests run in node, which does not need it
     test:
     {
         root: here('.'),

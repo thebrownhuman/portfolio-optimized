@@ -232,6 +232,25 @@ export class Rendering
     }
 
     /**
+     * From now on new shaders get ready next to the game, several at once, instead of stopping it. Whatever needs
+     * one is left out of the picture until then, so pictures that are drawn only once have to be done before.
+     */
+    compileAside()
+    {
+        const { _pipelines: pipelines } = this.renderer
+
+        this.compiling = []
+        pipelines.updateForRender = renderObject => pipelines.getForRender(renderObject, this.compiling)
+    }
+
+    /** Waits for what the last frames have asked for */
+    async settle()
+    {
+        while(this.compiling.length > 0)
+            await Promise.allSettled(this.compiling.splice(0))
+    }
+
+    /**
      * Gets the shaders of the whole world ready, also of what is hidden or behind the camera, while the
      * start screen keeps moving. Without this the first look at anything new would stop the game.
      */

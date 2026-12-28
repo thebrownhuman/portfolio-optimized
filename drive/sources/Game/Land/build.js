@@ -43,8 +43,86 @@ export function heightsForPhysics(heights)
     return turned
 }
 
-/** Calls back for every node of a grid closer than `range` to a segment of the curve, if wanted only between two rows */
-function eachNear(samples, closed, range, count, step, callback, from = 0, to = count)
+/**
+ * Calls back once for every node of a grid closer than `range` to the curve, with the segment closest to it, if wanted
+ * only between two rows. Millions of distances, so the loop inside has no calls and makes no objects
+ */
+function eachNearest(samples, closed, range, count, step, callback, from = 0, to = count)
+{
+    const rangeSquared = range * range
+    const segments = closed ? samples.length : samples.length - 1
+    const low = (value) => Math.ceil((value - range + HALF) / step)
+    const high = (value) => Math.floor((value + range + HALF) / step)
+
+    // The part of the grid around the whole curve
+    let [ lowX, highX, lowZ, highZ ] = [ Infinity, - Infinity, Infinity, - Infinity ]
+    for(const [ x, z ] of samples)
+    {
+        lowX = Math.min(lowX, x)
+        highX = Math.max(highX, x)
+        lowZ = Math.min(lowZ, z)
+        highZ = Math.max(highZ, z)
+    }
+    const [ left, right ] = [ Math.max(0, low(lowX)), Math.min(count - 1, high(highX)) ]
+    const [ top, bottom ] = [ Math.max(from, low(lowZ)), Math.min(to - 1, high(highZ)) ]
+    const width = right - left + 1
+    if(width <= 0 || bottom < top)
+        return
+
+    const best = new Float64Array(width * (bottom - top + 1)).fill(Infinity)
+    const nearest = new Int32Array(best.length)
+    const ratios = new Float64Array(best.length)
+
+    for(let i = 0; i < segments; i++)
+    {
+        const a = samples[i]
+        const b = samples[(i + 1) % samples.length]
+        const [ aX, aZ ] = [ a[0], a[1] ]
+        const abX = b[0] - aX
+        const abZ = b[1] - aZ
+        const lengthSquared = abX * abX + abZ * abZ
+        const minX = Math.max(left, low(Math.min(aX, b[0])))
+        const maxX = Math.min(right, high(Math.max(aX, b[0])))
+        const minZ = Math.max(top, low(Math.min(aZ, b[1])))
+        const maxZ = Math.min(bottom, high(Math.max(aZ, b[1])))
+
+        for(let iZ = minZ; iZ <= maxZ; iZ++)
+        {
+            const z = iZ * step - HALF - aZ
+            const row = (iZ - top) * width - left
+
+            for(let iX = minX; iX <= maxX; iX++)
+            {
+                const x = iX * step - HALF - aX
+                let ratio = lengthSquared === 0 ? 0 : (x * abX + z * abZ) / lengthSquared
+                ratio = ratio < 0 ? 0 : ratio > 1 ? 1 : ratio
+                const deltaX = x - abX * ratio
+                const deltaZ = z - abZ * ratio
+                const squared = deltaX * deltaX + deltaZ * deltaZ
+
+                if(squared < best[row + iX])
+                {
+                    best[row + iX] = squared
+                    nearest[row + iX] = i
+                    ratios[row + iX] = ratio
+                }
+            }
+        }
+    }
+
+    for(let iZ = top; iZ <= bottom; iZ++)
+    {
+        for(let iX = left; iX <= right; iX++)
+        {
+            const at = (iZ - top) * width + iX - left
+            if(best[at] <= rangeSquared)
+                callback(iZ * count + iX, Math.sqrt(best[at]), nearest[at], ratios[at])
+        }
+    }
+}
+
+/** Calls back for every node of a grid closer than `range` to a segment of the curve, so several times for most of them */
+function eachNear(samples, closed, range, count, step, callback)
 {
     const out = { squared: 0, ratio: 0 }
     const rangeSquared = range * range
@@ -56,8 +134,8 @@ function eachNear(samples, closed, range, count, step, callback, from = 0, to = 
         const b = samples[(i + 1) % samples.length]
         const minX = Math.max(0, Math.ceil((Math.min(a[0], b[0]) - range + HALF) / step))
         const maxX = Math.min(count - 1, Math.floor((Math.max(a[0], b[0]) + range + HALF) / step))
-        const minZ = Math.max(from, Math.ceil((Math.min(a[1], b[1]) - range + HALF) / step))
-        const maxZ = Math.min(to - 1, Math.floor((Math.max(a[1], b[1]) + range + HALF) / step))
+        const minZ = Math.max(0, Math.ceil((Math.min(a[1], b[1]) - range + HALF) / step))
+        const maxZ = Math.min(count - 1, Math.floor((Math.max(a[1], b[1]) + range + HALF) / step))
 
         for(let iZ = minZ; iZ <= maxZ; iZ++)
         {
@@ -77,11 +155,7 @@ function outlineField(samples, range)
 {
     const field = new Float32Array(FINE_COUNT * FINE_COUNT).fill(FAR)
 
-    eachNear(samples, true, range, FINE_COUNT, FINE_STEP, (index, distance) =>
-    {
-        if(distance < field[index])
-            field[index] = distance
-    })
+    eachNearest(samples, true, range, FINE_COUNT, FINE_STEP, (index, distance) => { field[index] = distance })
 
     for(let iZ = 0; iZ < FINE_COUNT; iZ++)
     {
@@ -127,7 +201,7 @@ function buildShores()
             land[i] += (fbm(x * 0.07 + 3, z * 0.07 + 60, 3) - 0.5) * 8
     }
 
-    const add = (samples, half) => eachNear(samples, false, half + 12, FINE_COUNT, FINE_STEP, (index, distance) =>
+    const add = (samples, half) => eachNearest(samples, false, half + 12, FINE_COUNT, FINE_STEP, (index, distance) =>
     {
         land[index] = Math.max(land[index], half - distance)
     })
@@ -168,7 +242,7 @@ function naturalHeight(x, z, land)
         smoothstep(MEDINA.radius, MEDINA.radius + 14, span(x - MEDINA.x, z - MEDINA.z)),
         smoothstep(34, 48, span(x - 18, z - 14))
     )
-    let height = Math.max(0, fbm(x * 0.045, z * 0.045, 3) - 0.38) * 2.2 * calm
+    let height = calm === 0 ? 0 : Math.max(0, fbm(x * 0.045, z * 0.045, 3) - 0.38) * 2.2 * calm
 
     // Dunes: long waves, steep on the side away from the wind
     for(const dune of DUNES)
@@ -185,6 +259,9 @@ function naturalHeight(x, z, land)
     // Mountains
     for(const mountain of [ MOUNTAIN, SECOND_MOUNTAIN ])
     {
+        if(span(x - mountain.x, z - mountain.z) > mountain.radius * 1.2)
+            continue
+
         const wobble = 0.82 + 0.36 * fbm(x * 0.06 + 40, z * 0.06, 3)
         const ratio = span(x - mountain.x, z - mountain.z) / (mountain.radius * wobble)
         if(ratio < 1)
@@ -299,7 +376,7 @@ function carveWater(heights, shores)
 
     // Shallow place where the dirt track crosses the river
     const track = roads.find(road => road.name === 'wadiTrack')
-    eachNear(track.samples, false, 5, FINE_COUNT, FINE_STEP, (index, distance) =>
+    eachNearest(track.samples, false, 5, FINE_COUNT, FINE_STEP, (index, distance) =>
     {
         if(shores.river[index] < 3)
             heights[index] = Math.max(heights[index], mix(-0.52, WATER_DEPTH, smoothstep(track.half, 5, distance)))
@@ -440,19 +517,18 @@ export function buildMaps({ fine, shores }, from = 0, to = MAP_RESOLUTION)
     const middle = new Float32Array(size).fill(ROAD_RANGE)
     const edge = new Float32Array(size).fill(- ROAD_RANGE)
     const second = new Float32Array(size).fill(- ROAD_RANGE)
-    const owner = new Uint8Array(size).fill(255)
     const dash = new Float32Array(size).fill(-1)
     const kind = new Float32Array(size)
     const sidewalk = new Float32Array(size).fill(- ROAD_RANGE)
 
-    roads.forEach((road, roadIndex) =>
+    for(const road of roads)
     {
         // Whole number of dashes on closed roads
         const wanted = road.kind === 'race' ? 2.4 : 5
         const dashLength = road.total / Math.round(road.total / wanted)
         const hasSidewalk = [ 'boulevard', 'palmGate', 'crescent' ].includes(road.name)
 
-        eachNear(road.samples, road.closed, road.half + ROAD_RANGE, count, step, (node, distance, i, ratio) =>
+        eachNearest(road.samples, road.closed, road.half + ROAD_RANGE, count, step, (node, distance, i, ratio) =>
         {
             const index = node - first
             const inside = road.half - distance
@@ -463,10 +539,7 @@ export function buildMaps({ fine, shores }, from = 0, to = MAP_RESOLUTION)
 
             if(inside > edge[index])
             {
-                if(owner[index] !== roadIndex)
-                    second[index] = edge[index]
-
-                owner[index] = roadIndex
+                second[index] = edge[index]
                 edge[index] = inside
                 // Signed, so the middle line stays sharp between two pixels
                 const a = road.samples[i]
@@ -477,12 +550,12 @@ export function buildMaps({ fine, shores }, from = 0, to = MAP_RESOLUTION)
                 kind[index] = KINDS[road.kind]
                 dash[index] = Math.cos(mix(road.lengths[i], next, ratio) / dashLength * Math.PI * 2)
             }
-            else if(owner[index] !== roadIndex && inside > second[index])
+            else if(inside > second[index])
             {
                 second[index] = inside
             }
         }, from, to)
-    })
+    }
 
     const pads = Object.values(PADS).filter(pad => pad.paved)
     const byte = (value) => clamp(Math.round(value * 255), 0, 255)
@@ -517,8 +590,8 @@ export function buildMaps({ fine, shores }, from = 0, to = MAP_RESOLUTION)
             const wet = Math.min(river, lake)
 
             // Paved
-            const townDistance = span(x - MEDINA.x, z - MEDINA.z) - MEDINA.radius + (fbm(x * 0.12, z * 0.12, 2) - 0.5) * 9
-            const town = smoothstep(1.5, -1.5, townDistance)
+            const outside = span(x - MEDINA.x, z - MEDINA.z) - MEDINA.radius
+            const town = Math.abs(outside) > 6 ? Number(outside < 0) : smoothstep(1.5, -1.5, outside + (fbm(x * 0.12, z * 0.12, 2) - 0.5) * 9)
             let paved = Math.max(town, smoothstep(-0.15, 0.15, sidewalk[index]))
             for(const pad of pads)
                 paved = Math.max(paved, smoothstep(0.2, -0.2, span(x - pad.x, z - pad.z) - pad.radius))
@@ -526,15 +599,21 @@ export function buildMaps({ fine, shores }, from = 0, to = MAP_RESOLUTION)
             paved *= smoothstep(-0.28, -0.1, height)
 
             // Grass: near fresh water and in the parks, never in the desert
-            const patches = fbm(x * 0.075 + 20, z * 0.075 + 4, 3)
-            const desert = smoothstep(52, 82, x + fbm(x * 0.03, z * 0.03, 2) * 24 - 12) * smoothstep(-62, -40, z)
-            const moist = Math.max(smoothstep(15, 3, wet), smoothstep(0.42, 0.6, patches) * (1 - desert))
-            let grass = moist * smoothstep(3.5, 7.5, land) * smoothstep(0.35, 1.3, wet)
-            grass *= smoothstep(6.5, 3.5, height) * (1 - paved) * smoothstep(-0.35, -1.5, edge[index])
-            if(land < 40 && x < -36 && z > -20)
-                grass = Math.max(grass, smoothstep(2.6, 3.4, land) * smoothstep(0.4, 0.5, patches) * smoothstep(-0.4, -1, edge[index]) * (1 - paved))
-            if(grass > 0)
-                grass *= 1 - worn(x, z, patches)
+            let grass = 0
+            if(land > 2.6 && paved < 1 && edge[index] < -0.35)
+            {
+                const patches = fbm(x * 0.075 + 20, z * 0.075 + 4, 3)
+                const room = smoothstep(3.5, 7.5, land) * smoothstep(0.35, 1.3, wet) * smoothstep(6.5, 3.5, height) * (1 - paved) * smoothstep(-0.35, -1.5, edge[index])
+                if(room > 0)
+                {
+                    const desert = smoothstep(52, 82, x + fbm(x * 0.03, z * 0.03, 2) * 24 - 12) * smoothstep(-62, -40, z)
+                    grass = room * Math.max(smoothstep(15, 3, wet), smoothstep(0.42, 0.6, patches) * (1 - desert))
+                }
+                if(land < 40 && x < -36 && z > -20)
+                    grass = Math.max(grass, smoothstep(2.6, 3.4, land) * smoothstep(0.4, 0.5, patches) * smoothstep(-0.4, -1, edge[index]) * (1 - paved))
+                if(grass > 0)
+                    grass *= 1 - worn(x, z, patches)
+            }
 
             const at = index * 4
             surface[at] = byte(paved)
@@ -578,7 +657,6 @@ function buildFlow(shores)
     const count = FLOW_RESOLUTION
     const step = SIZE / count
     const flow = new Uint8Array(count * count * 4)
-    const nearest = new Float32Array(count * count).fill(FAR)
 
     for(let i = 0; i < count * count; i++)
     {
@@ -587,12 +665,8 @@ function buildFlow(shores)
         flow.set([ 128, 128, 0, clamp(shore / 20, 0, 1) * 255 ], i * 4)
     }
 
-    eachNear(coast.river, false, 9, count, step, (index, distance, i, ratio) =>
+    eachNearest(coast.river, false, 9, count, step, (index, distance, i, ratio) =>
     {
-        if(distance >= nearest[index])
-            return
-
-        nearest[index] = distance
         const a = coast.river[i]
         const b = coast.river[i + 1]
         const length = span(b[0] - a[0], b[1] - a[1]) || 1
