@@ -1,5 +1,5 @@
 import { bar, block, createArch, GREY, Hull, prism, SHADE } from '../carKit.js'
-import { addAround, addCells, addCladding, addCoil, addLamp, addMirror, addPane, addSlats, addStrip, addWheel } from './parts.js'
+import { addAround, addBed, addCells, addCladding, addCoil, addLamp, addMirror, addPane, addSlats, addStrip, addWheel } from './parts.js'
 
 /**
  * Hypercar: a wedge with its engine behind the seats, out in the open
@@ -44,13 +44,14 @@ export function buildBijli(kit, { wheels, vehicle })
     // Air for the engine, over the roof
     kit.add('detail', block(0.62, 0.16, 0.44, { taperX: 0.8, taperZ: 0.75, lean: - 0.06 }), { at: [ - 0.24, 0.45, 0 ] })
     kit.add('detail', block(0.04, 0.09, 0.3), { ...SHADE, at: [ 0.05, 0.45, 0 ] })
-    kit.add('detail', bar([ [ - 0.5, 0.46, 0 ], [ - 1.0, 0.3, 0 ], [ - 1.45, 0.06, 0 ] ], 0.07, 0.1), {})
+    kit.add('detail', bar([ [ - 0.5, 0.46, 0 ], [ - 0.6, 0.38, 0 ] ], 0.07, 0.3), {})
 
     // Engine bay: black frame, three cells
-    kit.add('detail', block(0.74, 0.04, 1.02), { ...SHADE, at: [ - 1.2, 0.07, 0 ] })
+    addBed(kit, [ - 1.2, 0.09, 0 ], [ 0.78, 1.06 ])
     kit.add('detail', bar([ [ - 0.56, 0.36, 0.45 ], [ - 1.0, 0.2, 0.53 ], [ - 1.62, 0.08, 0.55 ] ], 0.09, 0.08), { mirror: true })
     kit.add('detail', bar([ [ - 1.62, 0.09, - 0.58 ], [ - 1.62, 0.09, 0.58 ] ], 0.09, 0.09), {})
-    addCells(kit, vehicle, [ [ - 1.12, 0.05, - 0.3 ], [ - 1.34, 0.05, 0 ], [ - 1.12, 0.05, 0.3 ] ], { scale: 0.85 })
+    addCells(kit, [ - 0.33, 0, 0.33 ].map((z) => [ - 1.04, 0.09, z ]), { size: 0.25, bus: - 1.36, end: - 1.58 })
+    addStrip(kit, [ - 1.42, 0.05, 0.75 ], [ 0.36, 0.05, 0.05 ], { rim: 0.02, up: true })
 
     // Bonnet
     kit.add('detail', prism([ [ 0.86, - 0.1 ], [ 1.38, - 0.18 ], [ 1.34, - 0.09 ], [ 1.2, - 0.05 ], [ 0.9, - 0.02 ] ], - 0.24, 0.24), {})
@@ -71,6 +72,9 @@ export function buildBijli(kit, { wheels, vehicle })
 
     // Doors, and what the engine breathes through behind them
     kit.add('detail', block(0.14, 0.04, 0.03), { at: [ - 0.12, - 0.17, 0.85 ], mirror: true })
+    for(const [ high, low ] of [ [ - 0.22, - 0.3 ], [ 0.56, 0.5 ] ])
+        kit.add('detail', bar([ [ high, - 0.1, 0.81 ], [ high, - 0.5, 0.88 ], [ low, - 0.76, 0.855 ] ], 0.02, 0.02, { up: [ 1, 0, 0 ] }), { ...SHADE, mirror: true })
+    kit.add('detail', bar([ [ - 0.2, - 0.42, 0.875 ], [ 0.54, - 0.42, 0.875 ] ], 0.05, 0.03), { mirror: true })
     kit.add('detail', prism([ [ - 0.86, - 0.4 ], [ - 0.56, - 0.44 ], [ - 0.3, - 0.12 ], [ - 0.4, - 0.02 ], [ - 0.78, 0 ] ], 0.8, 0.95, 0.03), { mirror: true })
     addSlats(kit, 3, [ - 0.7, - 0.13, 0.95 ], [ - 0.6, - 0.31, 0.95 ], [ 0.24, 0.045, 0.04 ], { look: SHADE })
     addStrip(kit, [ 0.02, - 0.76, 0.93 ], [ 0.6, 0.05, 0.1 ])

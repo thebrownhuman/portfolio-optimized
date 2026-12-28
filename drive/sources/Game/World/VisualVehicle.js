@@ -4,6 +4,7 @@ import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
 import { getSuspensionScale, getWheelY } from '../../data/cars.js'
+import { CELL_RISE } from '../Cars/carKit.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
 import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
 import { mix, uniform, vec4 } from 'three/tsl'
@@ -327,7 +328,7 @@ export class VisualVehicle
         // Grey as long as it is off, on every car
         if(!this.boostAnimation.material)
         {
-            const emissiveOuput = this.game.materials.getFromName('emissivePurpleRadialGradient').outputNode
+            const emissiveOuput = this.game.materials.list.get('carEnergy').outputNode
             const defaultOutput = this.game.cars.getEnergyMaterial().outputNode
 
             this.boostAnimation.material = new THREE.MeshLambertNodeMaterial()
@@ -467,9 +468,9 @@ export class VisualVehicle
         this.boostAnimation.mixUniform.value = 1 - Math.pow(1 - this.boostAnimation.mix, 7)
         if(this.parts.cell1)
         {
-            this.parts.cell1.position.y = remapClamp(this.boostAnimation.mix, 0, 0.6, 0.2, 0)
-            this.parts.cell3.position.y = remapClamp(this.boostAnimation.mix, 0.2, 0.8, 0.2, 0)
-            this.parts.cell2.position.y = remapClamp(this.boostAnimation.mix, 0.4, 1, 0.2, 0)
+            this.parts.cell1.position.y = remapClamp(this.boostAnimation.mix, 0, 0.6, CELL_RISE, 0)
+            this.parts.cell3.position.y = remapClamp(this.boostAnimation.mix, 0.2, 0.8, CELL_RISE, 0)
+            this.parts.cell2.position.y = remapClamp(this.boostAnimation.mix, 0.4, 1, CELL_RISE, 0)
         }
 
         // Screen position

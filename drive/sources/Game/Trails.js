@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
-import { attribute, cross, dot, float, Fn, mat3, modelViewMatrix, positionGeometry, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, color, cross, dot, float, Fn, mat3, mix, modelViewMatrix, positionGeometry, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 
 const getRotationMatrix = Fn(([u, v]) =>
 {
@@ -38,7 +38,7 @@ export class Trails
         this.subdivisions = 32
         this.texel = 1 / this.subdivisions
         this.distanceThrottle = 0.4
-        this.emissiveMultiplier = uniform(5)
+        this.emissiveMultiplier = uniform(3.5)
         this.fresnelOffset = uniform(0.25)
         this.decay = 0.2
         this.items = []
@@ -121,11 +121,9 @@ export class Trails
         {
             const fresnel = customNormal.dot(vec3(0, 0, 1)).abs().oneMinus()
 
-            const gradientUv = vec2(
-                0.5,
-                ratio.oneMinus().sub(fresnel.oneMinus().mul(this.fresnelOffset))
-            )
-            const baseColor = texture(this.game.materials.gradientTexture, gradientUv).rgb.mul(this.emissiveMultiplier)
+            // Bright where it leaves the car and along its edges, like the power cells
+            const heat = ratio.oneMinus().sub(fresnel.oneMinus().mul(this.fresnelOffset)).clamp(0, 1)
+            const baseColor = mix(color('#0a4dff'), color('#5fd8ff'), heat).mul(this.emissiveMultiplier)
             
             return vec4(vec3(baseColor), ratio.oneMinus().mul(alpha))
         })()

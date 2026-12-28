@@ -91,7 +91,7 @@ export class Cars
             else
             {
                 model = this.game.resources.vehicle.scene.clone(true)
-                findByName(model, 'chassis').add(assembleExtras(layers))
+                assembleExtras(model, layers)
             }
 
             this.models.set(car.id, model)

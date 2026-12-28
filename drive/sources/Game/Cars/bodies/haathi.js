@@ -1,5 +1,5 @@
 import { bar, block, box, createArch, drum, GREY, Hull, prism, SHADE } from '../carKit.js'
-import { addAround, addCells, addCladding, addCoil, addLamp, addLugs, addMirror, addPane, addSlats, addStrip, addWheel } from './parts.js'
+import { addAround, addBed, addCells, addCladding, addCoil, addLamp, addLugs, addMirror, addPane, addSlats, addStrip, addWheel } from './parts.js'
 
 const IVORY = { color: '#e6d3ae', roughness: 0.6 }
 
@@ -45,17 +45,18 @@ export function buildHaathi(kit, { wheels, vehicle })
     kit.add('detail', block(0.4, 0.03, 0.7), { at: [ - 0.06, 1.1, 0 ] })
 
     // Bed: its floor lies deep, the cells stand in it
-    kit.add('detail', block(1.14, 0.04, 1.24), { ...SHADE, at: [ - 1.18, 0.59, 0 ] })
-    kit.add('paint', block(1.24, 0.17, 0.12), { at: [ - 1.2, 0.62, 0.72 ], mirror: true })
-    kit.add('paint', block(0.1, 0.17, 1.5), { at: [ - 1.8, 0.62, 0 ] })
-    kit.add('detail', block(1.3, 0.05, 0.16), { at: [ - 1.2, 0.72, 0.72 ], mirror: true })
-    addCells(kit, vehicle, [ [ - 0.95, 0.58, - 0.34 ], [ - 1.36, 0.58, 0 ], [ - 0.95, 0.58, 0.34 ] ], { scale: 1.35 })
+    addBed(kit, [ - 1.18, 0.61, 0 ], [ 1.16, 1.34 ])
+    kit.add('paint', block(1.24, 0.27, 0.12), { at: [ - 1.2, 0.67, 0.72 ], mirror: true })
+    kit.add('paint', block(0.12, 0.38, 1.56), { at: [ - 1.82, 0.615, 0 ] })
+    kit.add('detail', block(1.3, 0.05, 0.16), { at: [ - 1.2, 0.82, 0.72 ], mirror: true })
+    kit.add('detail', block(0.14, 0.05, 1.5), { at: [ - 1.8, 0.82, 0 ] })
+    addStrip(kit, [ - 1.8, 0.835, 0.38 ], [ 0.36, 0.06, 0.05 ], { rim: 0.02, up: true, turn: [ 0, Math.PI / 2, 0 ] })
+    addCells(kit, [ - 0.42, 0, 0.42 ].map((z) => [ - 0.98, 0.61, z ]), { size: 0.32, bus: - 1.44, end: - 1.76 })
 
     // Cage over the bed and the cabin, with lamps on the roof
-    kit.add('detail', bar([ [ 0.92, 0.55, 0.78 ], [ 0.38, 1.11, 0.66 ], [ - 0.56, 1.11, 0.66 ], [ - 1.76, 0.74, 0.72 ] ], 0.11, 0.11), { mirror: true })
+    kit.add('detail', bar([ [ 0.92, 0.55, 0.78 ], [ 0.38, 1.11, 0.66 ], [ - 0.56, 1.11, 0.66 ], [ - 1.76, 0.86, 0.72 ] ], 0.11, 0.11), { mirror: true })
     kit.add('detail', bar([ [ - 0.56, 1.11, 0.66 ], [ - 0.66, 0.72, 0.72 ] ], 0.1, 0.1, { up: [ 1, 0, 0 ] }), { mirror: true })
-    kit.add('detail', bar([ [ - 1.14, 0.93, 0.69 ], [ - 1.2, 0.72, 0.72 ] ], 0.08, 0.08, { up: [ 1, 0, 0 ] }), { mirror: true })
-    for(const [ x, y ] of [ [ 0.36, 1.12 ], [ - 0.56, 1.12 ], [ - 1.14, 0.95 ] ])
+    for(const [ x, y ] of [ [ 0.36, 1.12 ], [ - 0.56, 1.12 ] ])
         kit.add('detail', bar([ [ x, y, - 0.7 ], [ x, y, 0.7 ] ], 0.1, 0.09), {})
     kit.add('detail', block(0.2, 0.08, 1.3), { at: [ 0.34, 1.19, 0 ] })
     for(const z of [ 0.17, 0.49 ])

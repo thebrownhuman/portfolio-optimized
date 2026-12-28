@@ -1,5 +1,5 @@
 import { bar, block, createArch, GREY, Hull, prism, SHADE } from '../carKit.js'
-import { addAround, addCells, addCladding, addCoil, addLamp, addLugs, addMirror, addPane, addSlats, addStrip, addWheel } from './parts.js'
+import { addAround, addBed, addCells, addCladding, addCoil, addLamp, addLugs, addMirror, addPane, addSlats, addStrip, addWheel } from './parts.js'
 
 /**
  * Super SUV: a tall square house on wide arches, with a rack on its roof
@@ -46,8 +46,9 @@ export function buildSherni(kit, { wheels, vehicle })
     kit.add('detail', bar([ [ 0.78, 0.08, 0.83 ], [ 0.14, 0.67, 0.68 ], [ - 1.36, 0.67, 0.68 ], [ - 1.84, 0.12, 0.8 ] ], 0.09, 0.09), { mirror: true })
     for(const x of [ 0.08, - 0.5, - 1.32 ])
         kit.add('detail', bar([ [ x, 0.72, - 0.7 ], [ x, 0.72, 0.7 ] ], 0.09, 0.07), {})
-    kit.add('detail', block(0.74, 0.03, 1.1), { ...SHADE, at: [ - 0.92, 0.7, 0 ] })
-    addCells(kit, vehicle, [ [ - 0.76, 0.7, - 0.32 ], [ - 1.06, 0.7, 0 ], [ - 0.76, 0.7, 0.32 ] ], { scale: 0.95 })
+    addBed(kit, [ - 0.91, 0.72, 0 ], [ 0.76, 1.24 ])
+    addCells(kit, [ - 0.38, 0, 0.38 ].map((z) => [ - 0.76, 0.72, z ]), { size: 0.29, bus: - 1.1, end: - 1.3 })
+    addStrip(kit, [ - 1.02, 0.72, 0.68 ], [ 0.4, 0.05, 0.05 ], { rim: 0.02, up: true })
     kit.add('detail', block(0.2, 0.1, 1.24), { at: [ 0.1, 0.79, 0 ] })
     for(const z of [ 0.17, 0.48 ])
         addLamp(kit, 'headLights', [ 0.2, 0.83, z ], [ 0.13, 0.17 ], { housing: 0.04, depth: 0.16 })
@@ -71,10 +72,11 @@ export function buildSherni(kit, { wheels, vehicle })
     kit.add('detail', block(0.12, 0.08, 0.05), { ...GREY, at: [ 2.12, - 0.6, 0.5 ], mirror: true })
     addLamp(kit, 'headLights', [ 2.11, - 0.62, 0.64 ], [ 0.07, 0.11 ], { housing: 0 })
 
-    // Doors: handles, a line between them, a step
+    // Doors: handles, the lines of the front one, a step
     for(const x of [ - 0.76, 0.02 ])
         kit.add('detail', block(0.15, 0.045, 0.04), { at: [ x, - 0.06, 0.885 ], mirror: true })
-    kit.add('detail', block(0.02, 0.62, 0.02), { ...SHADE, at: [ - 0.36, - 0.33, 0.893 ], mirror: true })
+    for(const [ high, low ] of [ [ - 0.36, - 0.4 ], [ 0.56, 0.46 ] ])
+        kit.add('detail', bar([ [ high, 0.06, 0.862 ], [ high, - 0.43, 0.9 ], [ low, - 0.76, 0.855 ] ], 0.02, 0.022, { up: [ 1, 0, 0 ] }), { ...SHADE, mirror: true })
     kit.add('detail', block(0.62, 0.07, 0.02), { at: [ 0, - 0.5, 0.905 ], mirror: true })
     kit.add('detail', block(1.0, 0.06, 0.16), { at: [ 0, - 0.88, 1.0 ], mirror: true })
     addStrip(kit, [ 0, - 0.79, 1.0 ], [ 0.66, 0.05, 0.08 ])

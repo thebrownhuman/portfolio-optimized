@@ -12,6 +12,9 @@ export const GREY = { color: '#575a5e' }
 export const GLASS = { color: '#4a413c', roughness: 0.35 }
 export const SHADE = { color: '#1d1a13', roughness: 0.95 } // Where no light gets in
 
+/** How far the power cells stand out of their sockets until the boost pulls them in */
+export const CELL_RISE = 0.2
+
 const SHINES = /Lights?\d?$|^energy|^blinker/
 
 const lerp = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t)

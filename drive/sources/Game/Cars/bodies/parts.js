@@ -1,5 +1,5 @@
-import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three'
-import { bar, BLACK, block, GLASS, GREY, plate, prism, warp } from '../carKit.js'
+import { BufferAttribute, BufferGeometry, Matrix4 } from 'three'
+import { bar, BLACK, block, CELL_RISE, facets, GLASS, GREY, plate, prism, SHADE, warp } from '../carKit.js'
 
 /** The palette of the first car with the light out of it. See getRubber in Cars.js */
 export const RUBBER = { color: '#241f14', roughness: 0.95 }
@@ -20,7 +20,7 @@ function borrow(vehicle, name, until)
     for(let child = mesh; !until.test(child.name); child = child.parent)
     {
         child.updateMatrix()
-        if(!/^(cell\d|wheelCylinder)/.test(child.name)) // These move
+        if(!child.name.startsWith('wheelCylinder')) // This one turns
             matrix.premultiply(child.matrix)
     }
 
@@ -84,28 +84,71 @@ export function addLugs(kit, { radius, width }, { count = 16, height = 0.07 } = 
     }
 }
 
-/** The three cells the first car carries. They light up and sink into their places with the boost */
-export function addCells(kit, vehicle, places, { scale = 1, turn = [ 0, 0, 0 ] } = {})
+/** Grey floor for the cells, screwed down at its corners. `y` is its upper side */
+export function addBed(kit, [ x, y, z ], [ length, width ])
 {
-    const [ cage, light ] = [ /^cellsCage/, /^cellsEnergy/ ].map((name) => borrow(vehicle, name, /^chassis/))
+    kit.add('detail', block(length, 0.04, width, { bevel: 0.01 }), { ...GREY, at: [ x, y - 0.02, z ] })
+    for(const [ a, b ] of [ [ 1, 1 ], [ 1, - 1 ], [ - 1, 1 ], [ - 1, - 1 ] ])
+        kit.add('detail', block(0.05, 0.03, 0.05, { bevel: 0.008 }), { at: [ x + a * (length / 2 - 0.06), y, z + b * (width / 2 - 0.06) ] })
+}
 
-    // All of them stand around their own foot
-    const middle = new Vector3()
-    const foot = new Vector3()
-    light[0][0].computeBoundingBox()
-    light[0][0].boundingBox.getCenter(middle)
-    foot.set(middle.x, light[0][0].boundingBox.min.y, middle.z)
+/** Square with cut corners, from one `[ size, y ]` to the next: up on the outside, then over to the middle */
+function squares(profile, cut = 0.74)
+{
+    return facets(profile.map(([ size, y ]) =>
+    {
+        const [ far, near ] = [ size / 2, size / 2 * cut ]
+        const corners = [ [ far, - near ], [ far, near ], [ near, far ], [ - near, far ], [ - far, near ], [ - far, - near ], [ - near, - far ], [ near, - far ], [ far, - near ] ]
+        return corners.map(([ x, z ]) => [ x, y, z ])
+    }))
+}
 
+/**
+ * The three power cells every car carries on its floor. They stand on a column of light and sink into their
+ * sockets with the boost, one after the other, while the sockets and what is behind them light up.
+ * @param {number[][]} places Middle of each of them on the floor
+ * @param {number} bus Where the light of all three comes together, to the back of them
+ * @param {number} end Where it leaves the floor from there
+ */
+export function addCells(kit, places, { size = 0.36, bus = null, end = bus } = {})
+{
     places.forEach((at, i) =>
     {
-        for(const [ parts, layer ] of [ [ cage, 'cellCage' ], [ light, 'cellLight' ] ])
-            for(const [ geometry, isGrey ] of parts)
-            {
-                const piece = geometry.clone().translate(- foot.x, - foot.y, - foot.z)
-                piece.userData.hasUVs = true
-                kit.add(`${layer}${i + 1}`, piece, { ...(isGrey ? GREY : BLACK), at, turn, scale })
-            }
+        // Socket, a bit higher than the cell once that is down
+        kit.add('detail', squares([ [ 1.26 * size, - 0.02 ], [ 1.26 * size, 0.035 ], [ 1.2 * size, 0.05 ], [ 1.13 * size, 0.05 ], [ 1.09 * size, 0.04 ], [ 1.09 * size, 0 ] ]), { at })
+        kit.add('energy', squares([ [ 1.1 * size, 0.022 ], [ 0.86 * size, 0.022 ] ]), { at })
+        kit.add('detail', squares([ [ 0.87 * size, 0.024 ], [ 0, 0.024 ] ]), { ...SHADE, at })
+
+        // Head: a thick frame, a ring of light and a cap with a spot in the middle
+        const [ cage, light ] = [ `cellCage${i + 1}`, `cellLight${i + 1}` ]
+        kit.add(cage, squares([ [ 0.3 * size, - 0.01 ], [ 0.94 * size, - 0.01 ], [ size, 0.005 ], [ size, 0.045 ], [ 0.92 * size, 0.07 ], [ 0.74 * size, 0.07 ], [ 0.7 * size, 0.045 ] ]), { at })
+        kit.add(light, squares([ [ 0.72 * size, 0.055 ], [ 0.46 * size, 0.055 ] ]), { at })
+        kit.add(cage, squares([ [ 0.48 * size, 0.045 ], [ 0.48 * size, 0.06 ], [ 0.4 * size, 0.074 ], [ 0.16 * size, 0.074 ] ]), { at })
+        kit.add(light, squares([ [ 0.18 * size, 0.076 ], [ 0, 0.076 ] ]), { at })
+
+        // What it stands on
+        const [ x, y, z ] = at
+        kit.add(light, squares([ [ 0.36 * size, - CELL_RISE ], [ 0.36 * size, 0 ] ]), { at })
+        kit.add(cage, squares([ [ 0.36 * size, - 0.115 ], [ 0.48 * size, - 0.115 ], [ 0.48 * size, - 0.075 ], [ 0.36 * size, - 0.075 ] ]), { ...GREY, at })
+        for(const [ a, b ] of [ [ 1, 1 ], [ 1, - 1 ], [ - 1, 1 ], [ - 1, - 1 ] ])
+            kit.add(cage, block(0.16 * size, CELL_RISE, 0.16 * size), { at: [ x + a * size * 0.33, y - CELL_RISE / 2, z + b * size * 0.33 ] })
     })
+
+    if(bus === null)
+        return
+
+    // Channels in the floor
+    const channel = (from, to, z, turn = 0) =>
+    {
+        const [ long, at ] = [ Math.abs(to - from), turn ? [ z, places[0][1], (from + to) / 2 ] : [ (from + to) / 2, places[0][1], z ] ]
+        kit.add('detail', block(long + 0.03, 0.05, 0.075, { bevel: 0.01 }), { at, turn: [ 0, turn, 0 ] })
+        kit.add('energy', block(long, 0.05, 0.03, { bevel: 0.006 }), { at: [ at[0], at[1] + 0.006, at[2] ], turn: [ 0, turn, 0 ] })
+    }
+    for(const [ x, , z ] of places)
+        channel(bus, x - size * 0.66, z)
+    channel(Math.min(...places.map(([ , , z ]) => z)), Math.max(...places.map(([ , , z ]) => z)), bus, Math.PI * 0.5)
+    if(end !== bus)
+        channel(end, bus, 0)
 }
 
 /** Ribs side by side that glow with the boost, in a black frame. They look to -x */
@@ -122,11 +165,11 @@ export function addCoil(kit, [ x, y, z = 0 ], { height, width, ribs = 7, frame =
     kit.add('detail', bar(corners.map((corner) => place(...corner)), depth + 0.05, f, { up: [ 1, 0, 0 ] }))
 }
 
-/** Strip that glows with the boost, in a black block */
-export function addStrip(kit, at, [ length, height, depth ], { turn = [ 0, 0, 0 ], rim = 0.03 } = {})
+/** Strip that glows with the boost, in a black block. It looks to the side, or up */
+export function addStrip(kit, at, [ length, height, depth ], { turn = [ 0, 0, 0 ], rim = 0.03, up = false } = {})
 {
-    kit.add('detail', block(length + rim * 2, height + rim * 2, depth), { at, turn, mirror: true })
-    kit.add('energy', block(length, height, depth + 0.02, { bevel: 0.01 }), { at, turn, mirror: true })
+    kit.add('detail', block(length + rim * 2, height + (up ? 0 : rim * 2), depth + (up ? rim * 2 : 0)), { at, turn, mirror: true })
+    kit.add('energy', block(length, height + (up ? 0.02 : 0), depth + (up ? 0 : 0.02), { bevel: 0.01 }), { at, turn, mirror: true })
 }
 
 /**

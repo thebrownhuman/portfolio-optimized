@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BoxGeometry, CylinderGeometry, Group, Mesh, Vector3 } from 'three'
-import { bar, block, CarKit, prism } from '../sources/Game/Cars/carKit.js'
+import { BoxGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+import { bar, block, CarKit, CELL_RISE, prism } from '../sources/Game/Cars/carKit.js'
 import { cars, getCar, getWheelY } from '../sources/data/cars.js'
 import { GARAGE } from '../sources/Game/Land/content.js'
 import { PADS, RESPAWNS } from '../sources/Game/Land/layout.js'
@@ -108,11 +108,6 @@ const createVehicle = () =>
     }
 
     const vehicle = new Group()
-    const chassis = create('chassis', vehicle, new BoxGeometry())
-    const cell = create('cell1', chassis, new BoxGeometry())
-    create('cellsCage003', cell, new BoxGeometry(0.3, 0.3, 0.3))
-    create('cellsEnergy003', cell, new BoxGeometry(0.1, 0.2, 0.1))
-
     const container = create('wheelContainer', vehicle, new BoxGeometry())
     const cylinder = new Group()
     cylinder.name = 'wheelCylinder'
@@ -136,16 +131,55 @@ describe('blocks of the bodies', () =>
     })
 })
 
+const getLayers = async (car) =>
+{
+    const kit = new CarKit()
+    const build = await (car.build ?? car.extras)()
+    build(kit, { wheels: { ...car.wheels, y: getWheelY(car.wheels) }, vehicle: createVehicle() })
+    return kit.build()
+}
+
 describe('bodies', () =>
 {
     const built = cars.filter(({ build }) => build)
 
+    it.each(cars.map((car) => [ car.id, car ]))('%s shows its cells from above, up and down', async (id, car) =>
+    {
+        const layers = await getLayers(car)
+        const down = new Vector3(0, - 1, 0)
+
+        for(const rise of [ 0, CELL_RISE ])
+        {
+            const meshes = [ ...layers ].filter(([ layer ]) => !/^(wheel|hub|axle|suspension)/.test(layer)).map(([ layer, geometry ]) =>
+            {
+                const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
+                mesh.name = layer
+                mesh.position.y = layer.startsWith('cell') ? rise : 0
+                mesh.updateMatrixWorld()
+                return mesh
+            })
+
+            for(const i of [ 1, 2, 3 ])
+            {
+                const geometry = layers.get(`cellLight${i}`)
+                geometry.computeBoundingBox()
+                const { min, max } = geometry.boundingBox
+                const middle = min.clone().add(max).multiplyScalar(0.5)
+                const reach = (max.x - min.x) * 0.45
+
+                // The spot in the middle and the ring around it
+                for(const [ x, z ] of [ [ 0, 0 ], [ 1, 0 ], [ - 1, 0 ], [ 0, 1 ], [ 0, - 1 ] ])
+                {
+                    const [ hit ] = new Raycaster(new Vector3(middle.x + x * reach, 5, middle.z + z * reach), down).intersectObjects(meshes)
+                    expect(hit.object.name, `${id} ${rise} ${x} ${z}`).toBe(`cellLight${i}`)
+                }
+            }
+        }
+    })
+
     it.each(built.map((car) => [ car.id, car ]))('%s has all that the first car has', async (id, car) =>
     {
-        const kit = new CarKit()
-        const build = await car.build()
-        build(kit, { wheels: { ...car.wheels, y: getWheelY(car.wheels) }, vehicle: createVehicle() })
-        const layers = kit.build()
+        const layers = await getLayers(car)
 
         for(const layer of [ 'paint', 'detail', 'wheel', 'wheelPaint', 'headLights', 'tailLights', 'stopLights', 'backLights', 'blinkerLeft', 'blinkerRight', 'energy' ])
             expect(layers.has(layer), layer).toBe(true)

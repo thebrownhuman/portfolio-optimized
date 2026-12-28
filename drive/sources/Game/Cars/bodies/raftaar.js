@@ -67,12 +67,12 @@ export function buildRaftaar(kit, { wheels, vehicle })
     kit.add('detail', block(0.1, 0.3, 0.38, { taperZ: 0.8 }), { at: [ - 0.35, 0.28, 0 ] })
     kit.add('detail', block(0.04, 0.17, 0.22), { ...SHADE, at: [ - 0.3, 0.29, 0 ] })
     kit.add('detail', prism([ [ - 1.68, - 0.2 ], [ - 0.8, 0.3 ], [ - 0.8, 0.4 ], [ - 1.2, 0.36 ], [ - 1.68, 0.12 ] ], - 0.03, 0.03, 0.012), {})
-    kit.add('detail', block(0.1, 0.07, 0.16), { ...YELLOW, at: [ - 0.5, 0.45, 0 ] })
     addSlats(kit, 3, [ - 1.2, - 0.12, 0.2 ], [ - 0.94, - 0.02, 0.23 ], [ 0.05, 0.16, 0.04 ], { turn: [ 0, 0, 0.3 ] })
 
-    // Cells: one on each pod, one over the gearbox
-    addCells(kit, vehicle, [ [ - 0.24, - 0.31, 0.56 ], [ - 1.42, - 0.2, 0 ], [ - 0.24, - 0.31, - 0.56 ] ], { scale: 0.75 })
-    kit.add('detail', block(0.3, 0.06, 0.32), { at: [ - 0.24, - 0.27, 0.56 ], mirror: true })
+    // Cells: one on each pod, one behind the head
+    addCells(kit, [ [ - 0.24, - 0.23, 0.58 ], [ - 0.62, 0.4, 0 ], [ - 0.24, - 0.23, - 0.58 ] ], { size: 0.27 })
+    kit.add('detail', block(0.4, 0.09, 0.4), { ...GREY, at: [ - 0.24, - 0.275, 0.58 ], mirror: true })
+    kit.add('detail', block(0.36, 0.08, 0.36), { ...GREY, at: [ - 0.62, 0.36, 0 ] })
 
     // Front wing: blades, and the plates at their ends
     kit.add('detail', prism([ [ 1.76, - 0.84 ], [ 2.24, - 0.86 ], [ 2.26, - 0.82 ], [ 1.8, - 0.78 ] ], - 0.98, 0.98, 0.012), {})
