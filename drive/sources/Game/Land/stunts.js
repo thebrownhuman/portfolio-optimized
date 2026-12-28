@@ -11,8 +11,8 @@ export const RAMPS = [
     { x: - 2.5, z: - 17, angle: PI + 0.2, width: 4.4, length: 5.6, rise: 1.25 }, // And back
     { x: - 68.6, z: - 13.8, angle: PI * 0.5, width: 4, length: 5.2, rise: 1.3 }, // From the crescent of the palm to the coast
     { x: 58.6, z: - 30, angle: PI * 0.5, width: 4.6, length: 6, rise: 1.7 }, // Over the ridge of the dunes
-    { ...along('circuit', 0.215, - 2.4), width: 3.4, length: 5, rise: 0.9 }, // Half of the straight
-    { ...along('circuit', 0.69, 2.4), width: 3.4, length: 5, rise: 0.9 }, // And of the one on the other side
+    { ...along('circuit', 0.215, - 3.3), width: 3.4, length: 5, rise: 0.9 }, // Half of the straight
+    { ...along('circuit', 0.69, 3.3), width: 3.4, length: 5, rise: 0.9 }, // And of the one on the other side
 ]
 
 export const CRATE_SIZE = 1
