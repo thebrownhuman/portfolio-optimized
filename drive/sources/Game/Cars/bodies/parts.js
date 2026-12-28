@@ -104,8 +104,8 @@ function squares(profile, cut = 0.74)
 }
 
 /**
- * The three power cells every car carries on its floor. They stand on a column of light and sink into their
- * sockets with the boost, one after the other, while the sockets and what is behind them light up.
+ * The three power cells every car carries on its floor. They stand on a column of light and sink down to
+ * their sockets with the boost, one after the other, while the sockets and what is behind them light up.
  * @param {number[][]} places Middle of each of them on the floor
  * @param {number} bus Where the light of all three comes together, to the back of them
  * @param {number} end Where it leaves the floor from there
@@ -119,9 +119,10 @@ export function addCells(kit, places, { size = 0.36, bus = null, end = bus } = {
         kit.add('energy', squares([ [ 1.1 * size, 0.022 ], [ 0.86 * size, 0.022 ] ]), { at })
         kit.add('detail', squares([ [ 0.87 * size, 0.024 ], [ 0, 0.024 ] ]), { ...SHADE, at })
 
-        // Head: a thick frame, a ring of light and a cap with a spot in the middle
+        // Head: a thick frame with a line of light around it, a ring of light and a cap with a spot in the middle
         const [ cage, light ] = [ `cellCage${i + 1}`, `cellLight${i + 1}` ]
         kit.add(cage, squares([ [ 0.3 * size, - 0.01 ], [ 0.94 * size, - 0.01 ], [ size, 0.005 ], [ size, 0.045 ], [ 0.92 * size, 0.07 ], [ 0.74 * size, 0.07 ], [ 0.7 * size, 0.045 ] ]), { at })
+        kit.add(light, squares([ [ 1.012 * size, 0.01 ], [ 1.012 * size, 0.038 ] ]), { at })
         kit.add(light, squares([ [ 0.72 * size, 0.055 ], [ 0.46 * size, 0.055 ] ]), { at })
         kit.add(cage, squares([ [ 0.48 * size, 0.045 ], [ 0.48 * size, 0.06 ], [ 0.4 * size, 0.074 ], [ 0.16 * size, 0.074 ] ]), { at })
         kit.add(light, squares([ [ 0.18 * size, 0.076 ], [ 0, 0.076 ] ]), { at })

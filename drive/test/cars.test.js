@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BoxGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
-import { bar, block, CarKit, CELL_RISE, prism } from '../sources/Game/Cars/carKit.js'
+import { bar, block, CarKit, CELL_REST, CELL_RISE, prism } from '../sources/Game/Cars/carKit.js'
+import { addCells } from '../sources/Game/Cars/bodies/parts.js'
 import { cars, getCar, getWheelY } from '../sources/data/cars.js'
 import { GARAGE } from '../sources/Game/Land/content.js'
 import { PADS, RESPAWNS } from '../sources/Game/Land/layout.js'
@@ -148,7 +149,7 @@ describe('bodies', () =>
         const layers = await getLayers(car)
         const down = new Vector3(0, - 1, 0)
 
-        for(const rise of [ 0, CELL_RISE ])
+        for(const rise of [ CELL_REST, CELL_RISE ])
         {
             const meshes = [ ...layers ].filter(([ layer ]) => !/^(wheel|hub|axle|suspension)/.test(layer)).map(([ layer, geometry ]) =>
             {
@@ -165,7 +166,7 @@ describe('bodies', () =>
                 geometry.computeBoundingBox()
                 const { min, max } = geometry.boundingBox
                 const middle = min.clone().add(max).multiplyScalar(0.5)
-                const reach = (max.x - min.x) * 0.45
+                const reach = (max.x - min.x) * 0.3
 
                 // The spot in the middle and the ring around it
                 for(const [ x, z ] of [ [ 0, 0 ], [ 1, 0 ], [ - 1, 0 ], [ 0, 1 ], [ 0, - 1 ] ])
@@ -173,6 +174,32 @@ describe('bodies', () =>
                     const [ hit ] = new Raycaster(new Vector3(middle.x + x * reach, 5, middle.z + z * reach), down).intersectObjects(meshes)
                     expect(hit.object.name, `${id} ${rise} ${x} ${z}`).toBe(`cellLight${i}`)
                 }
+            }
+        }
+    })
+
+    it('show the light of a cell from the side too, up and down', () =>
+    {
+        const kit = new CarKit()
+        addCells(kit, [ [ 0, 0, 0 ] ], { size: 0.27 })
+
+        for(const rise of [ CELL_REST, CELL_RISE ])
+        {
+            const meshes = [ ...kit.build() ].map(([ layer, geometry ]) =>
+            {
+                const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
+                mesh.name = layer
+                mesh.position.y = layer.startsWith('cell') ? rise : 0
+                mesh.updateMatrixWorld()
+                return mesh
+            })
+
+            for(const angle of [ 0, 1, 2, 3 ].map((side) => side * Math.PI / 2))
+            {
+                const away = new Vector3(Math.cos(angle), 0.18, Math.sin(angle))
+                const line = new Vector3(Math.cos(angle) * 0.137, rise + 0.024, Math.sin(angle) * 0.137)
+                const [ hit ] = new Raycaster(line.add(away), away.clone().negate().normalize()).intersectObjects(meshes)
+                expect(hit?.object.name, `${rise} ${angle}`).toBe('cellLight1')
             }
         }
     })

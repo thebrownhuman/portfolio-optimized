@@ -14,6 +14,7 @@ export const SHADE = { color: '#1d1a13', roughness: 0.95 } // Where no light get
 
 /** How far the power cells stand out of their sockets until the boost pulls them in */
 export const CELL_RISE = 0.2
+export const CELL_REST = 0.05 // Not all the way, or their light is gone when the car is seen from the side
 
 const SHINES = /Lights?\d?$|^energy|^blinker/
 
