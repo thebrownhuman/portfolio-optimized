@@ -4,6 +4,7 @@ import { remapClamp, smallestAngle } from './utilities/maths.js'
 import * as THREE from 'three/webgpu'
 import { Inputs } from './Inputs/Inputs.js'
 import { clamp } from 'three/src/math/MathUtils.js'
+import { EngineSound } from './Cars/EngineSound.js'
 import { DriftScore } from './Physics/DriftScore.js'
 import { Events } from './Events.js'
 import { DRIFT_GOAL } from '../data/achievements.js'
@@ -163,6 +164,7 @@ export class Player
         // Engine and speed
         {
             // Engine
+            const engine = new EngineSound()
             this.game.audio.register({
                 path: 'sounds/vehicle/engine/muscle car engine loop idle.mp3',
                 autoplay: true,
@@ -170,19 +172,16 @@ export class Player
                 volume: 0,
                 onPlaying: (item) =>
                 {
-                    const accelerating = Math.abs(this.game.player.accelerating) * 0.5
-                    const boosting = this.game.player.boosting + 1
-                    const { low, high, volume: loudness } = this.game.cars.current.sound
-                    const { flood } = this.game.physicalVehicle
-                    const alive = flood.failed ? 0 : 1 - flood.level * (0.3 + 0.3 * Math.sin(this.game.ticker.elapsed * 34)) // Coughs
-                    const volume = Math.max(0.05, accelerating * boosting * 0.8) * loudness * alive
-                    const delta = volume - item.volume
-                    const easing = delta > 0 ? 10 : 2.5
-                    
-                    item.volume += delta * this.game.ticker.deltaScaled * easing
-
-                    const rate = flood.failed ? 0.3 : remapClamp(accelerating * boosting, 0, 1, low, high)
-                    item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
+                    const { xzSpeed, nitro, flood } = this.game.physicalVehicle
+                    const { volume, rate } = engine.update(this.game.ticker.deltaScaled, {
+                        car: this.game.cars.current,
+                        speed: xzSpeed,
+                        throttle: this.game.player.accelerating,
+                        isBurning: nitro.burning,
+                        flood,
+                    })
+                    item.volume = volume
+                    item.rate = rate
                 }
             })
 
@@ -207,7 +206,7 @@ export class Player
             })
         }
 
-        // Tyres and nitro, loaded the first time they are heard
+        // Tyres and water, loaded the first time they are heard
         {
             const ease = (item, volume, rate, easing) =>
             {
@@ -227,17 +226,6 @@ export class Player
                     ease(item, slide * dry * 0.35, remapClamp(this.game.physicalVehicle.xzSpeed, 3, 25, 0.8, 1.2), 8)
                 }
             })
-            this.sounds.nitro = this.game.audio.register({
-                path: 'sounds/vehicle/nitro/nitro-loop.wav',
-                loop: true,
-                volume: 0,
-                preload: false,
-                onPlaying: (item) =>
-                {
-                    const { burning } = this.game.physicalVehicle.nitro
-                    ease(item, burning ? 0.55 : 0, burning ? 1.15 : 0.7, burning ? 8 : 4)
-                }
-            })
             this.sounds.water = this.game.audio.register({
                 path: 'sounds/vehicle/water/water-loop.wav',
                 loop: true,
@@ -255,13 +243,6 @@ export class Player
                 volume: 0.5,
                 preload: false,
                 antiSpam: 0.4
-            })
-            this.sounds.nitroStart = this.game.audio.register({
-                path: 'sounds/fire/ignite-1.mp3',
-                loop: false,
-                volume: 0.5,
-                preload: false,
-                antiSpam: 0.3
             })
         }
 
@@ -690,10 +671,6 @@ export class Player
         {
             this.game.view.roll.kick(1.5)
             this.game.view.kickBack()
-            this.sounds.nitroStart.play()
-
-            if(!this.sounds.nitro.playing)
-                this.sounds.nitro.play()
         })
     }
 
