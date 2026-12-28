@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
 import { uniform, color, float, Fn, vec3 } from 'three/tsl'
 import { HeadLights } from './Cars/effects/HeadLights.js'
+import { getShadowOffset, softShadow } from './utilities/softShadow.js'
 
 export class Lighting
 {
@@ -24,9 +25,7 @@ export class Lighting
         this.mapSize = this.game.quality.level === 0 ? 2048 : 512
         this.shadowAmplitude = this.game.view.optimalArea.radius
         this.depth = this.game.view.optimalArea.radius * 2
-        this.shadowBias = -0.001
-        this.shadowNormalBias = 0.1
-        this.shadowRadius = this.game.quality.level === 0 ? 3 : 2
+        this.shadowBias = - 0.0004
 
         if(this.game.debug.active)
         {
@@ -67,8 +66,6 @@ export class Lighting
             this.debugPanel.addBinding(this, 'depth', { min: 0.1, max: 100, step: 0.1 }).on('change', () => this.updateShadow())
             this.debugPanel.addBinding(this, 'shadowAmplitude', { min: 1, max: 50 }).on('change', () => this.updateShadow())
             this.debugPanel.addBinding(this, 'shadowBias', { min: -0.02, max: 0.02 }).on('change', () => this.updateShadow())
-            this.debugPanel.addBinding(this, 'shadowNormalBias', { min: -0.3, max: 0.3 }).on('change', () => this.updateShadow())
-            this.debugPanel.addBinding(this, 'shadowRadius', { min: 0, max: 10 }).on('change', () => this.updateShadow())
 
             const mapSizes = {}
             for(let i = 0; i < 12; i++)
@@ -123,6 +120,7 @@ export class Lighting
         this.light = new THREE.DirectionalLight(0xffffff, 5)
         this.light.position.setFromSpherical(this.spherical)
         this.light.castShadow = true
+        this.light.shadow.filterNode = softShadow
 
         this.game.scene.add(this.light)
         this.game.scene.add(this.light.target)
@@ -177,6 +175,7 @@ export class Lighting
         this.light.shadow.camera.near = this.near
         this.light.shadow.camera.far = this.near + this.depth * grown
         this.light.shadow.camera.updateProjectionMatrix()
+        this.light.shadow.normalBias = getShadowOffset(amplitude, this.mapSize)
 
         this.spherical.radius = this.game.view.optimalArea.radius * grown
     }
@@ -185,8 +184,6 @@ export class Lighting
     {
         this.fitShadow()
         this.light.shadow.bias = this.shadowBias
-        this.light.shadow.normalBias = this.shadowNormalBias
-        this.light.shadow.radius = this.shadowRadius
 
         this.light.shadow.mapSize.set(this.mapSize, this.mapSize)
 
@@ -194,6 +191,7 @@ export class Lighting
         {
             this.mapSize = this.game.quality.level === 0 ? 2048 : 512
             this.light.shadow.mapSize.set(this.mapSize, this.mapSize)
+            this.fitShadow()
         })
     }
 
