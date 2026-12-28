@@ -84,7 +84,7 @@ class Lattice
     cell(x, y, period)
     {
         let best = 9
-        this.eachCell(x, y, period, (offsetX, offsetY, a, b) => { best = Math.min(best, Math.hypot(offsetX + a, offsetY + b)) })
+        this.eachCell(x, y, period, (offsetX, offsetY, a, b) => { best = Math.min(best, Math.sqrt((offsetX + a) ** 2 + (offsetY + b) ** 2)) })
         return Math.min(1, best)
     }
 
@@ -96,7 +96,7 @@ class Lattice
 
         this.eachCell(x, y, period, (offsetX, offsetY, a, b) =>
         {
-            const distance = Math.hypot(offsetX + 0.1 + a * 0.8, offsetY + 0.1 + b * 0.8)
+            const distance = Math.sqrt((offsetX + 0.1 + a * 0.8) ** 2 + (offsetY + 0.1 + b * 0.8) ** 2)
 
             if(distance < first)
             {

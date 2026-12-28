@@ -132,6 +132,30 @@ describe('land', () =>
         }
     })
 
+    it('has a race track that is long, wide and round enough to drive fast, over a hill', () =>
+    {
+        const { half, samples } = roads.find(road => road.name === 'circuit')
+        const { total } = measure(samples, true)
+        const count = Math.floor(total)
+        const places = Array.from({ length: count }, (_, i) => along('circuit', i / count))
+        const heights = places.map(({ x, z }) => heightAt(land.heights, x, z))
+
+        expect(total).toBeGreaterThan(500)
+        expect(half).toBeGreaterThanOrEqual(5)
+        expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(3)
+
+        for(let i = 0; i < count; i++)
+        {
+            // Turn over ten metres: no bend is tighter than the road is wide
+            const turn = places[(i + 10) % count].angle - places[i].angle
+            expect(Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))).toBeLessThan(10 / 8)
+
+            // Room between two parts of it for the kerbs and tyres of both
+            for(let j = i + 45; j < count - Math.max(0, 45 - i); j++)
+                expect(Math.hypot(places[i].x - places[j].x, places[i].z - places[j].z)).toBeGreaterThan(half * 2 + 6)
+        }
+    })
+
     it('has room for the car at the end of every frond', () =>
     {
         for(let i = 0; i < PALM.frondRoots.length * 2; i++)

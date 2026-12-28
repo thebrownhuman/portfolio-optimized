@@ -2,7 +2,7 @@ import { clamp } from 'three/src/math/MathUtils.js'
 import { Game } from './Game.js'
 
 /** What the pictures static/ui/map/*.webp show: a square of the world from straight above */
-const PHOTO = { x: - 6, z: 0, size: 276 }
+const PHOTO = { x: 2, z: 12, size: 304 }
 
 export class Map
 {

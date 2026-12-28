@@ -1,4 +1,4 @@
-import { sampleCurve, measure, clamp } from './curves.js'
+import { clamp, measure, roundCorners, sampleCurve } from './curves.js'
 
 /**
  * The whole map in numbers: a Gulf coast with a palm shaped island in the west, a Moroccan old town in
@@ -6,7 +6,7 @@ import { sampleCurve, measure, clamp } from './curves.js'
  * x goes east, z goes south, one unit is about a meter. Everything is a smooth curve.
  */
 
-export const SIZE = 256
+export const SIZE = 320
 export const HALF = SIZE / 2
 
 export const WATER_LEVEL = -0.3
@@ -14,8 +14,9 @@ export const WATER_DEPTH = -1.5
 
 /** Outline of the main land, clockwise from the north west */
 const MAINLAND = [
-    [ -62, -100 ], [ -30, -113 ], [ 10, -115 ], [ 55, -114 ], [ 93, -108 ], [ 114, -82 ], [ 112, -40 ], [ 116, 5 ], [ 112, 50 ],
-    [ 107, 90 ], [ 78, 113 ], [ 25, 115 ], [ -8, 106 ], [ -26, 84 ], [ -29, 62 ], [ -40, 44 ], [ -38, 20 ], [ -45, -3 ],
+    [ -62, -100 ], [ -30, -113 ], [ 10, -115 ], [ 55, -114 ], [ 93, -108 ], [ 114, -82 ], [ 112, -40 ], [ 116, 5 ], [ 118, 38 ],
+    [ 136, 58 ], [ 143, 88 ], [ 137, 120 ], [ 122, 145 ], [ 90, 150 ], [ 50, 151 ], [ 10, 150 ], [ -26, 149 ], [ -38, 132 ],
+    [ -35, 104 ], [ -34, 78 ], [ -32, 60 ], [ -40, 44 ], [ -38, 20 ], [ -45, -3 ],
     [ -62, -24 ], [ -78, -50 ], [ -80, -78 ],
 ]
 
@@ -53,6 +54,15 @@ export const PROVING = {
     strip: { from: - 9, to: 43, z: - 57.3, half: 4.5 },
     park: { islands: [ 12.5, 25.5 ], z: - 73.5, radius: 14 },
 }
+
+/**
+ * Corners of the race track, clockwise from the end of the lap: [ x, z, radius of the bend there ]. The start is on
+ * the long straight in the north, from the third corner to the seventh it goes over the hill and back twice
+ */
+const CORNERS = [
+    [ -21, 75, 16 ], [ 60, 71, 200 ], [ 130, 75, 14 ], [ 129, 99, 10 ], [ 62, 92, 10.5 ], [ 64, 114, 10.5 ], [ 114, 116, 10.5 ], [ 109, 138, 10.5 ],
+    [ 62, 136, 60 ], [ 26, 141, 13 ], [ 32, 107, 14 ], [ 0, 107, 14 ], [ 3, 138, 11 ], [ -24, 138, 11.5 ], [ -17, 104, 60 ],
+]
 
 /** The road around both islands, so wide that nothing is left in the middle */
 const PARK_LINE = 6
@@ -121,11 +131,8 @@ const ROADS = [
         ],
     },
     {
-        name: 'circuit', kind: 'race', half: 3.8, closed: true,
-        points: [
-            [ 22, 73 ], [ 42, 68 ], [ 64, 66 ], [ 84, 70 ], [ 97, 80 ], [ 92, 94 ], [ 79, 93 ], [ 70, 83 ], [ 57, 80 ],
-            [ 48, 89 ], [ 52, 101 ], [ 38, 107 ], [ 16, 101 ], [ 10, 86 ],
-        ],
+        name: 'circuit', kind: 'race', half: 5, closed: true,
+        points: roundCorners(CORNERS),
     },
     { name: 'testStrip', kind: 'race', half: PROVING.strip.half, points: [ [ PROVING.strip.from, PROVING.strip.z ], [ 16, PROVING.strip.z ], [ PROVING.strip.to, PROVING.strip.z ] ] },
     { name: 'driftPark', kind: 'race', half: PROVING.park.radius - PARK_LINE, closed: true, points: parkPoints() },
@@ -145,6 +152,9 @@ export const MOUNTAIN = { x: 76, z: -84, radius: 40, height: 27 }
 
 export const SECOND_MOUNTAIN = { x: 60, z: -80, radius: 24, height: 13 }
 
+/** The race track goes over it */
+export const HILL = { x: 104, z: 108, radius: 37, height: 5 }
+
 /** Pool on the mountain that feeds the waterfall, the edge it falls from and where it lands */
 export const FALL = { pool: [ 64.5, -72, 3.4 ], lip: [ 63.38, -68.79 ], foot: [ 62.6, -66.55 ], height: 8, level: 7.92 }
 
@@ -157,10 +167,10 @@ export const PADS = {
     lab: { x: -28, z: -73, radius: 9, paved: 1 },
     summit: { x: 69, z: -85, radius: 6, height: 12.4, paved: 0 },
     bowling: { x: 74, z: 32, radius: 15, paved: 0 },
-    paddock: { x: 33, z: 80, radius: 11, paved: 1 },
+    paddock: { x: 39, z: 90, radius: 11, paved: 1 },
     marina: { x: -22, z: -13, radius: 9, paved: 1 },
     cookie: { x: 6, z: 48, radius: 5, paved: 0 },
-    achievements: { x: 0, z: 73, radius: 7, paved: 0 },
+    achievements: { x: 2, z: 91, radius: 7, paved: 0 },
     altar: { x: 66, z: -40, radius: 8, height: 0.8, paved: 0, middle: 0 },
     garage: { x: 50, z: 39, radius: 9.6, paved: 1 },
 }
@@ -232,9 +242,9 @@ export const RESPAWNS = {
     social: onRoad('palmGate', 0.3, 1.5),
     marina: { x: -19, z: -10, angle: Math.PI * 0.75 },
     bowling: { x: 82, z: 40, angle: Math.PI * 0.75 },
-    circuit: onRoad('circuit', 0.03),
+    circuit: onRoad('circuit', 0.1),
     cookie: { x: 4, z: 48, angle: Math.PI * 0.75 },
-    achievements: { x: 1, z: 81.5, angle: Math.PI * 0.75 },
+    achievements: { x: 12, z: 90, angle: Math.PI * 0.75 },
     altar: { x: 68.5, z: -30.5, angle: Math.PI * 0.58 },
     dunes: onRoad('desertRoad', 0.55),
     garage: { x: 54, z: 43, angle: Math.PI * 0.75 },

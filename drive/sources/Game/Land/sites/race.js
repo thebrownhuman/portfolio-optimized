@@ -2,6 +2,8 @@ import { FACING, TRACK } from '../content.js'
 import { along, PADS, road } from '../layout.js'
 import { billboard } from './places.js'
 
+const STANDS = 6
+
 /** Everything around the race track */
 export function buildRace(site)
 {
@@ -26,46 +28,37 @@ export function buildRace(site)
     for(const { x, z } of [ ...TRACK.dancers, TRACK.button ])
         site.take(x, z, FACING, 2, 2)
 
-    // Stands wherever a straight leaves room for them
+    for(const part of TRACK.arches)
+        arch(site, part)
+
+    paintGrid(site)
+
+    const { pits: pit } = TRACK
+    site.take(pit.x, pit.z, 0, pit.bays * pit.bay + 1.4, pit.depth + 2)
+    kit.at(pit.x, height(pit.x, pit.z), pit.z, Math.PI, () => pits(kit, pit))
+
+    // Stands wherever a straight leaves room for them, the first ones look at the start
     let stands = 0
-    for(let part = 0.9; part < 1.9 && stands < 3; part += 0.012)
+    for(let part = TRACK.line - 0.03; part < TRACK.line + 0.97 && stands < STANDS; part += 3 / total)
     {
-        for(const side of [ 1, - 1 ])
+        const middle = along('circuit', part)
+        for(const side of [ - 1, 1 ])
         {
             const { x, z, angle } = along('circuit', part, (half + 4.6) * side)
             const ry = angle + side * Math.PI / 2
-            if(stands < 3 && site.fits(x, z, ry, 12, 5.4, 0.9))
+            // The camera looks from +x and +z: a stand on that side would hide the cars
+            const isBetween = x - middle.x + z - middle.z > 2
+            if(stands < STANDS && !isBetween && site.fits(x, z, ry, 12, 5.4, 0.9))
             {
                 site.take(x, z, ry, 12, 5.4)
                 kit.at(x, height(x, z), z, ry, () => stand(kit))
                 stands++
-                part += 0.07
+                part += 13 / total
             }
         }
     }
 
-    // Stacks of tyres on the outside of the bends
-    const count = Math.floor(total / 1.25)
-    for(let i = 0; i < count; i++)
-    {
-        const part = i / count
-        const [ before, here, after ] = [ part - 0.025, part, part + 0.025 ].map(p => along('circuit', p))
-        const bend = Math.atan2(Math.sin(after.angle - before.angle), Math.cos(after.angle - before.angle))
-        if(Math.abs(bend) < 0.42)
-            continue
-
-        const side = bend > 0 ? 1 : - 1
-        const { x, z } = along('circuit', part, (half + 1.5) * side)
-        if(!site.fits(x, z, here.angle, 0.9, 0.9, 0.2))
-            continue
-
-        site.take(x, z, here.angle, 0.9, 0.9)
-        kit.at(x, height(x, z), z, here.angle, () =>
-        {
-            tyres(kit, 0, 0, 0, Math.floor(i / 3) % 2 ? '#c9c7c1' : '#b3221c')
-            kit.post(0, 0, 0, 0.5, 0.95)
-        })
-    }
+    protectBends(site)
 
     // Flags at the paddock
     const { x, z, radius } = PADS.paddock
@@ -75,6 +68,168 @@ export function buildRace(site)
         const [ fx, fz ] = [ x + Math.cos(angle) * (radius - 0.6), z + Math.sin(angle) * (radius - 0.6) ]
         kit.at(fx, height(fx, fz), fz, 0.6, () => flag(kit, [ '#1f7a4d', '#c0392b', '#1f5fa8', '#e0a02a' ][i % 4]))
     }
+}
+
+/** Start and finish are not the only arches */
+function arch(site, part)
+{
+    const { half } = road('circuit')
+    const { x, z, angle } = along('circuit', part)
+    const pillars = [ - 1, 1 ].map(side => along('circuit', part, (half + 1.1) * side))
+    if(!pillars.every(pillar => site.clear(pillar.x, pillar.z, 1.2)))
+        return
+
+    for(const pillar of pillars)
+        site.take(pillar.x, pillar.z, angle, 1.2, 1.2)
+    site.kit.at(x, site.height(x, z), z, angle, () => gantry(site.kit, half, false))
+}
+
+/** How much the track turns around a place, to the left above 0 */
+const getBend = (part) =>
+{
+    const reach = 6 / road('circuit').total
+    const [ before, after ] = [ part - reach, part + reach ].map(at => along('circuit', at).angle)
+    return Math.atan2(Math.sin(after - before), Math.cos(after - before))
+}
+
+/** Stacks of tyres on the outside of the bends, boards with arrows behind them */
+function protectBends(site)
+{
+    const { kit, height } = site
+    const { half, total } = road('circuit')
+    const count = Math.floor(total / 1.25)
+
+    for(let i = 0; i < count; i++)
+    {
+        const part = i / count
+        const bend = getBend(part)
+        if(Math.abs(bend) < 0.42)
+            continue
+
+        const side = Math.sign(bend)
+        const { x, z, angle } = along('circuit', part, (half + 1.5) * side)
+        if(site.fits(x, z, angle, 0.9, 0.9, 0.2))
+        {
+            site.take(x, z, angle, 0.9, 0.9)
+            kit.at(x, height(x, z), z, angle, () =>
+            {
+                tyres(kit, 0, 0, 0, Math.floor(i / 3) % 2 ? '#c9c7c1' : '#b3221c')
+                kit.post(0, 0, 0, 0.5, 0.95)
+            })
+        }
+
+        // Every fourth stack or so has a board behind it
+        const board = along('circuit', part, (half + 2.8) * side)
+        const ry = board.angle + side * Math.PI / 2
+        if(i % 4 === 0 && site.fits(board.x, board.z, ry, 2.9, 0.5, 0.3))
+        {
+            site.take(board.x, board.z, ry, 2.9, 0.7)
+            kit.at(board.x, height(board.x, board.z), board.z, ry, () => arrows(kit, - side))
+        }
+    }
+}
+
+/** Board that says where the bend goes, `way`: 1 to its right, - 1 to its left. Its front, to local +z, looks at the track */
+function arrows(kit, way)
+{
+    kit.box(0, 0.75, 0, 2.7, 1, 0.1, '#15181b', 'plain', { bottom: true })
+    for(const x of [ - 1, 1 ])
+        kit.cylinder(x, - 0.4, - 0.1, 0.05, 0.05, 1.9, '#9aa0a6', 'metal', { sides: 6 })
+    for(let i = - 1; i <= 1; i++)
+    {
+        // Two strokes that meet at the tip
+        const [ tip, tail, wide ] = [ (i * 0.85 + 0.24) * way, (i * 0.85 - 0.2) * way, 0.3 * way ]
+        for(const up of [ 0.42, - 0.42 ])
+        {
+            const corners = [ [ tail - wide / 2, 1.25 + up, 0.06 ], [ tail + wide / 2, 1.25 + up, 0.06 ], [ tip + wide / 2, 1.25, 0.06 ], [ tip - wide / 2, 1.25, 0.06 ] ]
+            kit.start(i === 0 ? '#f2f2ee' : '#d8281c', 'plain')
+            kit.quad(...((up > 0) === (way > 0) ? corners.reverse() : corners))
+        }
+    }
+    kit.block(0, 0, 0, 2.7, 1.7, 0.3)
+}
+
+/** A stripe on the road, `from` to `to` in meters after the start, `left` to `right` in meters off the middle */
+function paint({ kit, height }, from, to, left, right, color = '#f2f2ee')
+{
+    const { total } = road('circuit')
+    const [ rows, columns ] = [ to - from, right - left ].map(size => Math.max(1, Math.ceil(size)))
+    kit.surface(rows, columns, (u, v) =>
+    {
+        const { x, z } = along('circuit', TRACK.line + (to + (from - to) * u) / total, left + (right - left) * v)
+        return [ x, height(x, z) + 0.025, z ]
+    }, color, 'plain')
+}
+
+/** Checkered line, and boxes for ten cars behind it */
+function paintGrid(site)
+{
+    const wide = road('circuit').half - 0.9
+    const tile = 0.5
+    const count = Math.floor(wide * 2 / tile)
+
+    for(let i = 0; i < 3; i++)
+        for(let j = i % 2; j < count; j += 2)
+            paint(site, i * tile, (i + 1) * tile, (j - count / 2) * tile, (j + 1 - count / 2) * tile)
+
+    for(let i = 0; i < 10; i++)
+    {
+        const [ front, side ] = [ - 3 - i * 3.6, i % 2 ? 2.1 : - 2.1 ]
+        paint(site, front - 0.14, front, side - 1.3, side + 1.3)
+        for(const edge of [ - 1.3, 1.3 - 0.12 ])
+            paint(site, front - 1.5, front - 0.14, side + edge, side + edge + 0.12)
+    }
+}
+
+/** Garages of the teams to drive through, with a lounge on the roof */
+function pits(kit, { bays, bay, depth })
+{
+    const wide = bays * bay
+    const colors = [ '#1f5fa8', '#d8281c', '#e0a02a', '#1f7a4d', '#7a3fa0' ]
+    const x = (i) => (i - bays / 2) * bay
+
+    kit.box(0, - 0.6, 0, wide + 1, 0.66, depth + 1.4, '#9a968d', 'plain')
+    for(let i = 0; i <= bays; i++)
+    {
+        kit.box(x(i), 0, 0, 0.3, 3.3, depth, '#e4e1d9', 'plain')
+        kit.block(x(i), 0, 0, 0.4, 3.3, depth)
+    }
+    for(let i = 0; i < bays; i++)
+    {
+        const [ middle, color ] = [ x(i + 0.5), colors[i % colors.length] ]
+        // Its colour above the way in, on the floor and along a wall
+        for(const front of [ - 1, 1 ])
+        {
+            kit.box(middle, 3, front * (depth / 2 + 0.06), bay - 0.3, 0.62, 0.14, color, 'plain', { bottom: true })
+            kit.box(middle, 3.24, front * (depth / 2 + 0.15), 1.7, 0.14, 0.05, '#fff4dd', 'glow', { bottom: true })
+        }
+        for(const stripe of [ - 1, 1 ])
+            kit.box(middle + stripe * 1.5, 0.06, 0, 0.16, 0.02, depth + 0.4, color, 'plain')
+        kit.box(x(i) + 0.42, 0.06, - 0.6, 0.5, 0.95, 1.6, color, 'metal')
+        kit.box(x(i) + 0.42, 1.01, - 0.6, 0.54, 0.05, 1.7, '#2a2c2f', 'plain')
+        kit.box(middle, 3.18, 0, 2.6, 0.06, 0.22, '#fff4dd', 'glow', { bottom: true })
+        kit.lamp(middle, 2.6, 0, 6, '#ffe9c4', 1)
+        tyres(kit, x(i + 1) - 0.72, 0.06, - 1.5, color)
+    }
+
+    // Roof, rail and lounge
+    kit.box(0, 3.3, 0, wide + 0.9, 0.34, depth + 1.6, '#f1efe9', 'plain', { bottom: true })
+    kit.block(0, 3.2, 0, wide + 0.9, 0.44, depth + 1.6)
+    const [ railX, railZ ] = [ wide / 2 + 0.3, depth / 2 + 0.65 ]
+    for(const y of [ 3.98, 4.34 ])
+        kit.tube([ [ - railX, y, - railZ ], [ railX, y, - railZ ], [ railX, y, railZ ], [ - railX, y, railZ ], [ - railX, y, - railZ ] ], 0.03, '#c9ced2', 'metal', 4)
+    for(let i = 0; i <= bays * 2; i++)
+        for(const front of [ - 1, 1 ])
+            kit.cylinder(- railX + i * railX / bays, 3.6, railZ * front, 0.03, 0.03, 0.76, '#c9ced2', 'metal', { sides: 4 })
+
+    const lounge = wide * 0.62
+    kit.box(0, 3.64, 0, lounge, 1.75, depth - 1.6, '#27465a', 'glass')
+    for(let i = 0; i <= 6; i++)
+        for(const front of [ - 1, 1 ])
+            kit.box((i / 6 - 0.5) * lounge, 3.64, front * (depth / 2 - 0.8), 0.14, 1.75, 0.14, '#e4e1d9', 'plain')
+    kit.box(0, 5.39, 0, lounge + 1.8, 0.24, depth + 0.4, '#f4f3ee', 'plain', { bottom: true })
+    kit.box(0, 5.63, 0, lounge * 0.5, 0.3, depth - 2.4, '#d8281c', 'plain')
+    kit.lamp(0, 4.4, 2, 8, '#ffd9a0', 0.9)
 }
 
 /** Three on top of each other, the uppermost painted */

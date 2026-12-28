@@ -76,7 +76,7 @@ export class Nature
 
     setNodes()
     {
-        /** What stands between the camera and the car opens up around it: 0 or 1 for each pixel, in a fine pattern */
+        /** What stands between the camera and the car opens up around it: 0 or 1 for each pixel. Only the edge is a fine pattern, no dots stay behind in the middle */
         this.openNode = Fn(() =>
         {
             const toCar = screenUV.sub(this.carOnScreen.xy).mul(vec2(screenSize.x.div(screenSize.y), 1)).length()
@@ -85,7 +85,7 @@ export class Nature
                 .mul(step(this.carOnScreen.w.add(0.35), positionWorld.y))
             const dither = fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189))
 
-            return step(hides.mul(0.96), dither)
+            return step(hides.mul(1.5).sub(0.25), dither)
         })
 
         this.greyNode = Fn(([ sky ]) => mix(sky, vec3(0.9, 0.96, 1.06).mul(luminance(sky).mul(0.72)), this.overcast.mul(0.8)))

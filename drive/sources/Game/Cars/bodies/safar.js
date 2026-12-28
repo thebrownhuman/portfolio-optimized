@@ -1,23 +1,26 @@
-import { box, rod, tube } from '../carKit.js'
-
-const BLACK = { color: '#191714', roughness: 0.8 }
-const STEEL = { color: '#8d8a86', roughness: 0.32, metalness: 0.85 }
+import { bar, BLACK, block, GREY, SHADE } from '../carKit.js'
+import { addCells, addSlats } from './parts.js'
 
 /**
- * What Safar needs to go through deep water: a snorkel for the air of the engine. It lies along the pillar of
- * the windscreen, like on every off-roader, and its head is a hand above the roof.
+ * What Safar gets on top of its model: power cells, and what it needs to go through deep water, a snorkel for the
+ * air of the engine. That one is made like the rest of the car, square and in the same black, and lies on the body all
+ * the way from the wing up the pillar of the windscreen.
  */
 export function buildSafarExtras(kit)
 {
-    // From the wing up along the pillar
-    kit.add('detail', box(0.2, 0.1, 0.05, { taper: 0.8 }), { ...BLACK, at: [ 0.95, 0.2, 0.83 ] })
-    kit.add('detail', tube([ [ 0.96, 0.2, 0.85 ], [ 0.8, 0.25, 0.86 ], [ 0.62, 0.36, 0.83 ], [ 0.45, 0.53, 0.77 ], [ 0.36, 0.64, 0.74 ], [ 0.34, 0.74, 0.735 ] ], 0.042, { sides: 8, steps: 22 }), BLACK)
+    // Out of the wing, then up along the pillar
+    kit.add('detail', block(0.3, 0.13, 0.09), { ...BLACK, at: [ 0.88, 0.16, 0.8 ] })
+    kit.add('detail', bar([ [ 0.9, 0.19, 0.79 ], [ 0.68, 0.26, 0.79 ], [ 0.36, 0.62, 0.7 ], [ 0.34, 0.72, 0.7 ] ], 0.085, 0.085, { up: [ 0, 0, 1 ] }), BLACK)
 
     // Its head looks ahead
-    kit.add('detail', box(0.13, 0.12, 0.11, { taperX: 0.75, taperZ: 0.85, lean: - 0.01 }), { ...BLACK, at: [ 0.355, 0.78, 0.735 ] })
-    for(const y of [ 0.75, 0.78, 0.81 ])
-        kit.add('detail', box(0.012, 0.01, 0.08), { ...STEEL, at: [ 0.42 - (y - 0.75) * 0.25, y, 0.735 ] })
+    kit.add('detail', block(0.19, 0.17, 0.16), { ...BLACK, at: [ 0.35, 0.78, 0.7 ] })
+    kit.add('detail', block(0.02, 0.11, 0.11, { bevel: 0.004 }), { ...SHADE, at: [ 0.445, 0.78, 0.7 ] })
+    addSlats(kit, 3, [ 0.45, 0.745, 0.7 ], [ 0.45, 0.815, 0.7 ], [ 0.02, 0.014, 0.11 ], { mirror: false, look: GREY })
+
+    // Power cells in the bed, side by side
+    addCells(kit, [ - 0.34, 0, 0.34 ].map((z) => [ - 0.76, 0.156, z ]), { size: 0.265, bus: - 1.06, end: - 1.14 })
 
     // Exhausts under the back
-    kit.add('detail', rod([ - 1.1, - 0.3, 0.42 ], [ - 1.44, - 0.31, 0.42 ], 0.045, { sides: 10 }), { ...STEEL, mirror: true })
+    kit.add('detail', block(0.4, 0.11, 0.13), { ...GREY, at: [ - 1.24, - 0.3, 0.42 ], mirror: true })
+    kit.add('detail', block(0.02, 0.06, 0.08, { bevel: 0.004 }), { ...SHADE, at: [ - 1.44, - 0.3, 0.42 ], mirror: true })
 }

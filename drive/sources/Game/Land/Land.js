@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, pavedAt, slopeAt } from './build.js'
 import { cloudPicture, rockPicture } from './pictures.js'
 import { SIZE } from './layout.js'
+import { orderLand } from './orders.js'
 import { coastGap } from './places.js'
 import { buildTown, GLOW_RESOLUTION } from './town.js'
 
@@ -40,10 +41,9 @@ export class Land
     {
         try
         {
-            const orders = [ { part: 'ground' }, { part: 'town' }, { part: 'maps', from: 0, to: 0.5 }, { part: 'maps', from: 0.5, to: 1 } ]
-            const [ ground, town, ...maps ] = await Promise.all(orders.map(order => this.order(order).then((data) =>
+            const [ ground, town, ...maps ] = await Promise.all(orderLand().map((part, _, { length }) => part.then((data) =>
             {
-                this.progress += 1 / orders.length
+                this.progress += 1 / length
                 return data
             })))
 
@@ -58,19 +58,6 @@ export class Land
             this.progress = 1
             return { ...land, town: buildTown(land), clouds: cloudPicture(), rock: rockPicture() }
         }
-    }
-
-    /** One part of the work, done in a worker of its own */
-    order(order)
-    {
-        const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
-
-        return new Promise((resolve, reject) =>
-        {
-            worker.addEventListener('message', event => resolve(event.data))
-            worker.addEventListener('error', event => reject(event.message))
-            worker.postMessage(order)
-        }).finally(() => worker.terminate())
     }
 
     /** Puts the pictures back together that came in strips */

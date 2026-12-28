@@ -4,10 +4,10 @@ import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
 import { getSuspensionScale, getWheelY } from '../../data/cars.js'
+import { CELL_REST, CELL_RISE } from '../Cars/carKit.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
-import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
-import { float, luminance, mix, texture, uniform, vec4 } from 'three/tsl'
+import { mix, uniform, vec4 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
 import gsap from 'gsap'
 
@@ -148,30 +148,7 @@ export class VisualVehicle
 
         // Loaded models come with names in place of materials
         if(!this.car.build)
-        {
-            this.game.materials.updateObject(this.parts.chassis)
-            this.game.materials.updateObject(this.parts.wheelContainer)
-
-            this.parts.wheelContainer.traverse((child) =>
-            {
-                if(child.isMesh && child.material === this.game.materials.list.get('palette') && !child.name.match(/^wheel(Guard|Suspension)/))
-                    child.material = this.getRubber()
-            })
-        }
-    }
-
-    /** The dark parts of the palette, a lot darker */
-    getRubber()
-    {
-        const { list } = this.game.materials
-
-        if(!list.has('carRubber'))
-        {
-            const { rgb } = texture(this.game.resources.paletteTexture)
-            this.game.materials.save('carRubber', new MeshDefaultMaterial({ colorNode: mix(rgb.mul(0.16), rgb, luminance(rgb).smoothstep(0.06, 0.2)), roughnessNode: float(0.95) }))
-        }
-
-        return list.get('carRubber')
+            this.game.cars.dress(this.parts.chassis, this.parts.wheelContainer)
     }
 
     setPaint()
@@ -218,6 +195,8 @@ export class VisualVehicle
                     wheel.cylinder = child
                 if(child.name.match(/^wheelPainted/))
                     wheel.painted = child
+                if(child.name.match(/^wheelAxle/))
+                    wheel.axle = child
             })
             
             // Cylinder (actual wheel)
@@ -346,10 +325,11 @@ export class VisualVehicle
         if(!this.parts.energy)
             return
 
+        // Grey as long as it is off, on every car
         if(!this.boostAnimation.material)
         {
-            const emissiveOuput = this.game.materials.getFromName('emissivePurpleRadialGradient').outputNode
-            const defaultOutput = this.parts.energy.material.outputNode
+            const emissiveOuput = this.game.materials.list.get('carEnergy').outputNode
+            const defaultOutput = this.game.cars.getEnergyMaterial().outputNode
 
             this.boostAnimation.material = new THREE.MeshLambertNodeMaterial()
             this.boostAnimation.material.outputNode = mix(defaultOutput, emissiveOuput, this.boostAnimation.mixUniform)
@@ -404,6 +384,14 @@ export class VisualVehicle
             visualWheel.container.position.x = physicalWheel.basePosition.x
             visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * Math.min(1, 25 * this.game.ticker.deltaScaled)
             visualWheel.container.position.z = physicalWheel.basePosition.z
+
+            // An axle stays under the car, and its two halves meet in the middle
+            if(visualWheel.axle)
+            {
+                const other = this.wheels.items[i ^ 1].container.position.y
+                visualWheel.axle.rotation.y = i < 2 ? - this.wheels.steering : 0
+                visualWheel.axle.rotation.x = Math.atan2(visualWheel.container.position.y - other, Math.abs(physicalWheel.basePosition.z) * 2)
+            }
 
             if(visualWheel.suspension)
                 visualWheel.suspension.scale.y = getSuspensionScale(this.car, visualWheel.container.position.y)
@@ -473,15 +461,16 @@ export class VisualVehicle
         this.boostTrails.right.alpha = trailAlpha
 
         // Boost animation
-        this.boostAnimation.mix += (this.game.player.boosting ? 1 : - 1) * this.game.ticker.deltaScaled * this.boostAnimation.speed
+        const boosting = this.game.player.boosting || physicalVehicle.nitro.burning
+        this.boostAnimation.mix += (boosting ? 1 : - 1) * this.game.ticker.deltaScaled * this.boostAnimation.speed
         this.boostAnimation.mix = clamp(this.boostAnimation.mix, 0, 1)
         // this.boostAnimation.mixUniform.value = remapClamp(this.boostAnimation.mix, 0, 0.2, 0, 1)
         this.boostAnimation.mixUniform.value = 1 - Math.pow(1 - this.boostAnimation.mix, 7)
-        if(this.parts.energy)
+        if(this.parts.cell1)
         {
-            this.parts.cell1.position.y = remapClamp(this.boostAnimation.mix, 0, 0.6, 0.2, 0)
-            this.parts.cell3.position.y = remapClamp(this.boostAnimation.mix, 0.2, 0.8, 0.2, 0)
-            this.parts.cell2.position.y = remapClamp(this.boostAnimation.mix, 0.4, 1, 0.2, 0)
+            this.parts.cell1.position.y = remapClamp(this.boostAnimation.mix, 0, 0.6, CELL_RISE, CELL_REST)
+            this.parts.cell3.position.y = remapClamp(this.boostAnimation.mix, 0.2, 0.8, CELL_RISE, CELL_REST)
+            this.parts.cell2.position.y = remapClamp(this.boostAnimation.mix, 0.4, 1, CELL_RISE, CELL_REST)
         }
 
         // Screen position

@@ -1,6 +1,7 @@
 import { buildBase, buildGround, buildMaps, MAP_RESOLUTION } from './build.js'
 import { cloudPicture, rockPicture } from './pictures.js'
 import { buildTown } from './town.js'
+import { getKept, keep } from './keep.js'
 
 /** Working out the land takes seconds, so several workers share it. Each works out the base for itself */
 const PARTS = {
@@ -9,10 +10,15 @@ const PARTS = {
     maps: ({ from, to }) => ({ from, ...buildMaps(buildBase(), from * MAP_RESOLUTION, to * MAP_RESOLUTION) }),
 }
 
-self.addEventListener('message', ({ data: order }) =>
+self.addEventListener('message', async ({ data: order }) =>
 {
-    const data = PARTS[order.part](order)
+    const kept = await getKept(order)
+    const data = kept ?? PARTS[order.part](order)
+    const isKept = kept ? null : keep(order, data)
     self.postMessage(data, buffersOf(data))
+
+    await isKept
+    self.postMessage({ isDone: true })
 })
 
 function buffersOf(value)

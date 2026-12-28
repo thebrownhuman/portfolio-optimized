@@ -179,6 +179,10 @@ function plantWild(site)
     const oasis = (x, z) => Math.max(0, 1 - Math.hypot(x - 18, (z + 66) * 0.9) / 34)
     const inTown = (x, z) => Math.hypot(x - MEDINA.x, z - MEDINA.z) < MEDINA.radius + 1
 
+    // Nobody can race behind a tree: none stands between the track and the camera, which looks from +x and +z
+    const { samples, half } = road('circuit')
+    const hidesRace = (x, z) => samples.some(([ sx, sz ]) => [ 0, 4, 8 ].some(away => Math.hypot(x - away * Math.SQRT1_2 - sx, z - away * Math.SQRT1_2 - sz) < half + 2))
+
     const put = (name, x, z, scale, reach, trunk = 0) =>
     {
         const y = height(x, z)
@@ -212,7 +216,11 @@ function plantWild(site)
                 put('pine', x, z, kit.between(0.8, 1.35), 2, 0.22)
         }
         else if(dry < 0.2 && kit.random() < 0.55)
-            put('tree', x, z, kit.between(0.8, 1.2), 2.4, 0.24)
+        {
+            const scale = kit.between(0.8, 1.2)
+            if(!hidesRace(x, z))
+                put('tree', x, z, scale, 2.4, 0.24)
+        }
     }
 
     for(const [ x, z ] of scatter({ ...all, gap: 5.5, seed: 47 }))

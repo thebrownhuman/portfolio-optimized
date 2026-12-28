@@ -82,12 +82,14 @@ export class Game
         this.canvasElement = this.domElement.querySelector('.js-canvas')
         document.documentElement.classList.add('is-started')
 
-        // Takes a second in a worker, so it starts before anything else
         this.land = new Land()
+        const rapierPromise = import('@dimforge/rapier3d')
 
         // First batch for intro
         this.scene = new THREE.Scene()
         this.debug = new Debug()
+        if(this.debug.active)
+            await this.debug.load()
         this.resourcesLoader = new ResourcesLoader()
         this.quality = new Quality()
         this.server = new Server()
@@ -111,38 +113,13 @@ export class Game
         const compressedTextureExtension = compressed ? 'ktx' : 'png'
 
         const cb = '?cb=1'
-        this.resources = await this.resourcesLoader.load([
+        const introResourcesPromise = this.resourcesLoader.load([
             [ 'behindTheSceneStarsTexture', `behindTheScene/stars.${compressedTextureExtension}${cb}`,      compressedTextureFormat, (resource) => { resource.colorSpace = THREE.SRGBColorSpace; resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.wrapS = THREE.RepeatWrapping; resource.wrapT = THREE.RepeatWrapping; } ],
             [ 'paletteTexture',             `palette.${compressedTextureExtension}${cb}`,                   compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; resource.colorSpace = THREE.SRGBColorSpace; } ],
-
         ])
-        this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'landing')
-        this.view = new View()
-        this.options = new Options()
-        this.rendering.setPostprocessing()
-        this.rendering.start()
-        this.reveal = new Reveal()
-        this.noises = new Noises()
-        this.weather = new Weather()
-        this.wind = new Wind()
-        this.tracks = new Tracks()
-        this.lighting = new Lighting()
-        this.fog = new Fog()
-        this.atmosphere = new Atmosphere()
-        this.nature = new Nature()
-        this.water = new Water()
-        this.materials = new Materials()
-        this.objects = new Objects()
-        this.explosions = new Explosions()
-        this.cars = new Cars()
-        this.world = new World()
 
-        const { intro } = this.world
-
-        // Load and init RAPIER
-        const rapierPromise = import('@dimforge/rapier3d')
-
-        // Load rest of resources
+        // The rest loads while the start screen is being built
+        let files = 0
         const resourcesPromise = this.resourcesLoader.load(
             [
                 [ 'foliageTexture',                        `foliage/foliageSDF.${compressedTextureExtension}${cb}`,                              compressedTextureFormat, (resource) => { resource.minFilter = THREE.NearestFilter; resource.magFilter = THREE.NearestFilter; resource.generateMipmaps = false; } ],
@@ -164,9 +141,36 @@ export class Game
             ],
             (toLoad, total) =>
             {
-                intro.updateProgress('files', 1 - toLoad / total)
+                files = 1 - toLoad / total
+                this.world?.intro.updateProgress('files', files)
             }
         )
+
+        this.resources = await introResourcesPromise
+        this.respawns = new Respawns(import.meta.env.VITE_PLAYER_SPAWN || 'landing')
+        this.view = new View()
+        this.options = new Options()
+        this.rendering.setPostprocessing()
+        this.rendering.start()
+        this.reveal = new Reveal()
+        this.noises = new Noises()
+        this.rendering.compileAside()
+        this.weather = new Weather()
+        this.wind = new Wind()
+        this.tracks = new Tracks()
+        this.lighting = new Lighting()
+        this.fog = new Fog()
+        this.atmosphere = new Atmosphere()
+        this.nature = new Nature()
+        this.water = new Water()
+        this.materials = new Materials()
+        this.objects = new Objects()
+        this.explosions = new Explosions()
+        this.cars = new Cars()
+        this.world = new World()
+
+        const { intro } = this.world
+        intro.updateProgress('files', files)
 
         const [ newResources, RAPIER ] = await Promise.all([ resourcesPromise, rapierPromise, this.land.promise, this.cars.promise ])
         this.RAPIER = RAPIER
@@ -193,6 +197,7 @@ export class Game
         this.title = new Title()
         this.hud = new Hud()
         this.cars.setPaints()
+        await this.cars.load(this.cars.current)
         await this.world.build(progress => intro.updateProgress('world', progress))
         this.overlay = new Overlay()
 
@@ -202,11 +207,14 @@ export class Game
             new Promise(resolve => setTimeout(resolve, 20000)),
         ])
 
+        this.audio.fetch()
         this.view.camera.layers.set(0)
         this.ticker.isBuilding = false
 
-        this.ticker.wait(3, () =>
+        // The first frames of the whole world ask for the last shaders, those of the shadows
+        this.ticker.wait(3, async () =>
         {
+            await this.rendering.settle()
             this.reveal.updateStep(0)
         })
 

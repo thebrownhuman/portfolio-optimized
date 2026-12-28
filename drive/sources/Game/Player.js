@@ -4,6 +4,7 @@ import { remapClamp, smallestAngle } from './utilities/maths.js'
 import * as THREE from 'three/webgpu'
 import { Inputs } from './Inputs/Inputs.js'
 import { clamp } from 'three/src/math/MathUtils.js'
+import { EngineSound } from './Cars/EngineSound.js'
 import { DriftScore } from './Physics/DriftScore.js'
 import { Events } from './Events.js'
 import { DRIFT_GOAL } from '../data/achievements.js'
@@ -115,99 +116,31 @@ export class Player
             }
         })
 
-        // Wheels on floor
+        // Engine
         {
-            // Default pebbles
+            const engine = new EngineSound()
             this.game.audio.register({
-                group: 'wheelsOnFloor',
-                path: 'sounds/vehicle/floor/wheels-on-pebbles-road.mp3',
+                path: 'sounds/vehicle/engine/engine-loop.wav',
                 autoplay: true,
                 loop: true,
                 volume: 0,
                 onPlaying: (item) =>
                 {
-                    const defaultElevation = 1.08
-                    const inAirEffect = remapClamp(Math.abs(this.game.physicalVehicle.position.y - defaultElevation), 0, 2, 1, 0)
-                    const speedEffect = Math.min(1, this.game.physicalVehicle.xzSpeed * 0.1)
-                    item.volume = inAirEffect * speedEffect * 0.25
-                }
-            })
-
-            // Brake pebbles
-            this.game.audio.register({
-                group: 'wheelsOnFloor',
-                path: 'sounds/vehicle/floor/Source Stone Loop Small Rubbing Pebbles On Concrete 02.mp3',
-                autoplay: true,
-                loop: true,
-                volume: 0,
-                onPlaying: (item) =>
-                {
-                    const directionRatio = (1 - Math.abs(this.game.physicalVehicle.forwardRatio)) * 0.6
-                    
-                    let brakeEffect = Math.max(directionRatio, this.game.player.braking) * this.game.physicalVehicle.xzSpeed * 0.15 * this.game.physicalVehicle.wheels.inContactCount / 4
-                    brakeEffect = clamp(brakeEffect, 0, 1)
-
-                    const volume = brakeEffect * 0.4
-                    const delta = volume - item.volume
-
-                    if(delta > 0)
-                        item.volume += delta * Math.min(1, this.game.ticker.deltaScaled * 20)
-                    else
-                        item.volume += delta * this.game.ticker.deltaScaled * 5
-                    
-                    item.rate = 0.8
+                    const { xzSpeed, nitro, flood } = this.game.physicalVehicle
+                    const { volume, rate } = engine.update(this.game.ticker.deltaScaled, {
+                        car: this.game.cars.current,
+                        speed: xzSpeed,
+                        throttle: this.game.player.accelerating,
+                        isBurning: nitro.burning,
+                        flood,
+                    })
+                    item.volume = volume
+                    item.rate = rate
                 }
             })
         }
 
-        // Engine and speed
-        {
-            // Engine
-            this.game.audio.register({
-                path: 'sounds/vehicle/engine/muscle car engine loop idle.mp3',
-                autoplay: true,
-                loop: true,
-                volume: 0,
-                onPlaying: (item) =>
-                {
-                    const accelerating = Math.abs(this.game.player.accelerating) * 0.5
-                    const boosting = this.game.player.boosting + 1
-                    const { low, high, volume: loudness } = this.game.cars.current.sound
-                    const { flood } = this.game.physicalVehicle
-                    const alive = flood.failed ? 0 : 1 - flood.level * (0.3 + 0.3 * Math.sin(this.game.ticker.elapsed * 34)) // Coughs
-                    const volume = Math.max(0.05, accelerating * boosting * 0.8) * loudness * alive
-                    const delta = volume - item.volume
-                    const easing = delta > 0 ? 10 : 2.5
-                    
-                    item.volume += delta * this.game.ticker.deltaScaled * easing
-
-                    const rate = flood.failed ? 0.3 : remapClamp(accelerating * boosting, 0, 1, low, high)
-                    item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
-                }
-            })
-
-            // Spin and wind
-            this.game.audio.register({
-                path: 'sounds/vehicle/spin/41051 Glass stone turning loop 09-full.mp3',
-                autoplay: true,
-                loop: true,
-                volume: 0,
-                onPlaying: (item) =>
-                {
-                    const speedEffect = clamp(this.game.physicalVehicle.xzSpeed * 0.1, 0, 1)
-                    const volume = speedEffect * 0.3
-                    const delta = volume - item.volume
-                    const easing = delta > 0 ? 10 : 2.5
-                    
-                    item.volume += delta * this.game.ticker.deltaScaled * easing
-
-                    const rate = remapClamp(speedEffect, 0, 1, 1, 2)
-                    item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
-                }
-            })
-        }
-
-        // Tyres and nitro, loaded the first time they are heard
+        // Tyres and water, loaded the first time they are heard
         {
             const ease = (item, volume, rate, easing) =>
             {
@@ -225,17 +158,6 @@ export class Player
                     const { slide } = this.game.world.visualVehicle.effects
                     const dry = 1 - this.game.physicalVehicle.water.soaked
                     ease(item, slide * dry * 0.35, remapClamp(this.game.physicalVehicle.xzSpeed, 3, 25, 0.8, 1.2), 8)
-                }
-            })
-            this.sounds.nitro = this.game.audio.register({
-                path: 'sounds/vehicle/nitro/nitro-loop.wav',
-                loop: true,
-                volume: 0,
-                preload: false,
-                onPlaying: (item) =>
-                {
-                    const { burning } = this.game.physicalVehicle.nitro
-                    ease(item, burning ? 0.55 : 0, burning ? 1.15 : 0.7, burning ? 8 : 4)
                 }
             })
             this.sounds.water = this.game.audio.register({
@@ -256,13 +178,6 @@ export class Player
                 preload: false,
                 antiSpam: 0.4
             })
-            this.sounds.nitroStart = this.game.audio.register({
-                path: 'sounds/fire/ignite-1.mp3',
-                loop: false,
-                volume: 0.5,
-                preload: false,
-                antiSpam: 0.3
-            })
         }
 
         // Boost
@@ -281,7 +196,7 @@ export class Player
                 
                 item.volume += delta * this.game.ticker.deltaScaled * easing
 
-                const rate = 0.95 + Math.abs(this.game.player.accelerating) * 2
+                const rate = 0.8 + Math.abs(this.game.player.accelerating) * 0.35
                 item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
             }
         })
@@ -690,10 +605,6 @@ export class Player
         {
             this.game.view.roll.kick(1.5)
             this.game.view.kickBack()
-            this.sounds.nitroStart.play()
-
-            if(!this.sounds.nitro.playing)
-                this.sounds.nitro.play()
         })
     }
 

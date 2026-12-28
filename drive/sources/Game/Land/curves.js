@@ -15,6 +15,44 @@ export const smoothstep = (from, to, value) =>
 }
 
 /**
+ * Points for a closed curve of straights and round bends, close enough to each other to keep the straights straight.
+ * Every corner is [ x, z, radius ]
+ */
+export function roundCorners(corners, gap = 6)
+{
+    const unit = (x, z) => [ x / Math.hypot(x, z), z / Math.hypot(x, z) ]
+    const points = []
+
+    corners.forEach(([ x, z, radius ], i) =>
+    {
+        const [ before, after ] = [ corners[(i + corners.length - 1) % corners.length], corners[(i + 1) % corners.length] ]
+        const [ back, ahead ] = [ unit(before[0] - x, before[1] - z), unit(after[0] - x, after[1] - z) ]
+        const half = Math.acos(back[0] * ahead[0] + back[1] * ahead[1]) / 2
+        const inwards = unit(back[0] + ahead[0], back[1] + ahead[1])
+        const middle = [ 0, 1 ].map(axis => corners[i][axis] + inwards[axis] * radius / Math.sin(half))
+        const [ from, to ] = [ back, ahead ].map(way =>
+            Math.atan2(z + way[1] * radius / Math.tan(half) - middle[1], x + way[0] * radius / Math.tan(half) - middle[0]))
+        const turn = Math.atan2(Math.sin(to - from), Math.cos(to - from))
+        const count = Math.max(1, Math.ceil(Math.abs(turn) * radius / gap))
+
+        for(let k = 0; k <= count; k++)
+            points.push([ middle[0] + Math.cos(from + turn * k / count) * radius, middle[1] + Math.sin(from + turn * k / count) * radius ])
+    })
+
+    // The straights between the bends
+    return points.flatMap((point, i) =>
+    {
+        const next = points[(i + 1) % points.length]
+        const length = Math.hypot(next[0] - point[0], next[1] - point[1])
+        if(length < gap / 3)
+            return []
+
+        const count = Math.round(length / gap) || 1
+        return Array.from({ length: count }, (_, k) => [ 0, 1 ].map(axis => point[axis] + (next[axis] - point[axis]) * k / count))
+    })
+}
+
+/**
  * Centripetal-like Catmull-Rom through the points, sampled every `step` meters or so.
  * Points are [ x, z, ...more ], everything gets interpolated.
  */

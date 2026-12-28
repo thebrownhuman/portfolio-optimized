@@ -1,13 +1,6 @@
-import './threejs-override.js'
-import { Game } from './Game/Game.js'
-import consoleLog from './data/consoleLog.js'
+import { orderLand } from './Game/Land/orders.js'
 
-if(import.meta.env.VITE_LOG)
-    console.log(
-        ...consoleLog
-    )
+// The land takes seconds to work out, so it begins before the game has even arrived
+Promise.allSettled(orderLand())
 
-if(import.meta.env.VITE_GAME_PUBLIC)
-    window.game = new Game()
-else
-    new Game()
+import('./main.js')

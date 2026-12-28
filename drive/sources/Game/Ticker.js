@@ -78,13 +78,14 @@ export class Ticker
     /** For long work in small parts: lets the page draw a frame when the last one is a while ago */
     async breathe(budget = 12)
     {
-        if(performance.now() - this.lastBreath < budget)
+        // Hidden pages draw nothing
+        if(document.hidden || performance.now() - this.lastBreath < budget)
             return
 
-        // Hidden pages get no frames, but go on loading
+        // No frame comes while the graphics card is busy with shaders, so there is no point in waiting for it
         await new Promise((resolve) =>
         {
-            const timeout = setTimeout(resolve, 100)
+            const timeout = setTimeout(resolve, 30)
             requestAnimationFrame(() =>
             {
                 clearTimeout(timeout)

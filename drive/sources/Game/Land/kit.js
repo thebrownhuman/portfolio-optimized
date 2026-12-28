@@ -79,11 +79,16 @@ class List
         }
     }
 
-    push(...values)
+    /** Three or four numbers */
+    push(a, b, c, d)
     {
-        this.reserve(values.length)
-        for(const value of values)
-            this.array[this.length++] = value
+        this.reserve(4)
+        const { array } = this
+        array[this.length++] = a
+        array[this.length++] = b
+        array[this.length++] = c
+        if(d !== undefined)
+            array[this.length++] = d
     }
 
     done()
@@ -172,7 +177,7 @@ export class Kit
             Math.round((m[2] * nx + m[5] * ny + m[8] * nz) * 127),
             0
         )
-        cell.tint.push(...this.color, 255)
+        cell.tint.push(this.color[0], this.color[1], this.color[2], 255)
         cell.stuff.push(this.stuff, this.chance, 0, 0)
         cell.skin.push(u, v, halfU, halfV)
 
@@ -617,8 +622,8 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [ a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] ]
 const unit = (a) =>
 {
-    const size = Math.hypot(...a) || 1
-    return a.map(part => part / size)
+    const size = Math.hypot(a[0], a[1], a[2]) || 1
+    return [ a[0] / size, a[1] / size, a[2] / size ]
 }
 
 /** Where a surface faces at u, v */

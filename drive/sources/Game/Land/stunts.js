@@ -11,7 +11,8 @@ export const RAMPS = [
     { x: - 2.5, z: - 17, angle: PI + 0.2, width: 4.4, length: 5.6, rise: 1.25 }, // And back
     { x: - 68.6, z: - 13.8, angle: PI * 0.5, width: 4, length: 5.2, rise: 1.3 }, // From the crescent of the palm to the coast
     { x: 58.6, z: - 30, angle: PI * 0.5, width: 4.6, length: 6, rise: 1.7 }, // Over the ridge of the dunes
-    { ...along('circuit', 0.105, 1.9), width: 3.2, length: 5, rise: 0.9 }, // Half of the straight
+    { ...along('circuit', 0.215, - 3.3), width: 3.4, length: 5, rise: 0.9 }, // Half of the straight
+    { ...along('circuit', 0.69, 3.3), width: 3.4, length: 5, rise: 0.9 }, // And of the one on the other side
 ]
 
 export const CRATE_SIZE = 1
@@ -22,7 +23,7 @@ export const CRATE_SIZE = 1
 const HEAPS = [
     { x: 78, z: - 25.5, angle: PI * 0.5, rows: [ 3, 2, 1 ] },
     { x: 55.5, z: - 17, angle: 0.4, rows: [ 2, 1 ] },
-    { x: 66, z: 104, angle: 0.1, rows: [ 3, 2 ] },
+    { x: 46, z: 117, angle: 0.1, rows: [ 3, 2, 1 ] },
     { x: - 66.5, z: 55.5, angle: 1.2, rows: [ 2, 1 ] },
     { x: - 52, z: - 18.4, angle: 0.9, rows: [ 1 ] },
     { x: 25, z: - 51, angle: 0.7, rows: [ 2 ] },
@@ -37,7 +38,7 @@ export const BRICK = [ 0.5625, 0.375, 0.75 ]
 /** Low walls across the way */
 const WALLS = [
     { x: - 13.5, z: - 2.5, angle: 0, columns: 3, rows: 4 },
-    { x: 60, z: 103, angle: PI * 0.5, columns: 4, rows: 4 },
+    { x: 50, z: 127, angle: PI * 0.5, columns: 5, rows: 4 },
     { x: - 2.5, z: 51.5, angle: 0.3, columns: 4, rows: 4 },
     { x: - 50, z: - 13.8, angle: PI * 0.5, columns: 3, rows: 4 },
     { x: 42.4, z: - 55.1, angle: PI * 0.5, columns: 3, rows: 4 }, // Behind the finish of the test strip, on one half of it

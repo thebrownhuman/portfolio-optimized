@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { float, luminance, mix, texture } from 'three/tsl'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
 import { cars, getCar, getSuspensionScale, getWheelY } from '../../data/cars.js'
@@ -6,6 +7,7 @@ import { CarPaints } from './CarPaints.js'
 import { CarKit } from './carKit.js'
 import { assembleCar, assembleExtras } from './assembleCar.js'
 import { readTunings, tuneCar } from './tuning.js'
+import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
 
 // Loaded models have numbers after their names
@@ -41,7 +43,7 @@ export class Cars
         this.group = new THREE.Group()
 
         // Only the body of the car in use has to be there at the start
-        this.promise = this.load(this.current)
+        this.promise = this.fetch(this.current)
     }
 
     /**
@@ -52,20 +54,25 @@ export class Cars
         this.paints = new CarPaints()
     }
 
+    /**
+     * The function that makes the body of a car
+     */
+    fetch(car)
+    {
+        return (car.build ?? car.extras)?.()
+    }
+
+    /**
+     * Makes the body of a car. Needs the model of the first one, which lends its tyres
+     */
     async load(car)
     {
-        const load = car.build ?? car.extras
-        if(!load || this.layers.has(car.id))
-            return
-
-        const build = await load()
-
-        // Asked twice in the meantime
-        if(this.layers.has(car.id))
+        const build = await this.fetch(car)
+        if(!build || this.layers.has(car.id))
             return
 
         const kit = new CarKit()
-        build(kit, { wheels: { ...car.wheels, y: getWheelY(car.wheels) } })
+        build(kit, { wheels: { ...car.wheels, y: getWheelY(car.wheels) }, vehicle: this.game.resources.vehicle.scene })
         this.layers.set(car.id, kit.build())
     }
 
@@ -84,13 +91,52 @@ export class Cars
             else
             {
                 model = this.game.resources.vehicle.scene.clone(true)
-                findByName(model, 'chassis').add(assembleExtras(layers))
+                assembleExtras(model, layers)
             }
 
             this.models.set(car.id, model)
         }
 
         return this.models.get(car.id).clone(true)
+    }
+
+    /**
+     * Gives a loaded model its materials, with darker tyres
+     */
+    dress(chassis, container)
+    {
+        const { materials } = this.game
+        materials.updateObject(chassis)
+        materials.updateObject(container)
+
+        container.traverse((child) =>
+        {
+            if(child.isMesh && child.material === materials.list.get('palette') && !child.name.match(/^wheel(Guard|Suspension)/))
+                child.material = this.getRubber()
+        })
+    }
+
+    /** The dark parts of the palette, a lot darker */
+    getRubber()
+    {
+        const { list } = this.game.materials
+
+        if(!list.has('carRubber'))
+        {
+            const { rgb } = texture(this.game.resources.paletteTexture)
+            this.game.materials.save('carRubber', new MeshDefaultMaterial({ colorNode: mix(rgb.mul(0.16), rgb, luminance(rgb).smoothstep(0.06, 0.2)), roughnessNode: float(0.95) }))
+        }
+
+        return list.get('carRubber')
+    }
+
+    /**
+     * What glows with the boost, while it does not
+     */
+    getEnergyMaterial()
+    {
+        const { material } = findByName(this.game.resources.vehicle.scene, 'energy')
+        return this.game.materials.getFromName(material.name, material)
     }
 
     /**
@@ -137,10 +183,7 @@ export class Cars
         const suspensions = []
 
         if(!car.build)
-        {
-            this.game.materials.updateObject(chassis)
-            this.game.materials.updateObject(container)
-        }
+            this.dress(chassis, container)
 
         for(const x of [ front, back ])
             for(const side of [ - 1, 1 ])
