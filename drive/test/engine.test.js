@@ -73,9 +73,9 @@ describe('the engine', () =>
         for(const speed of [ - 6, 0, top, top * 2 ])
         {
             const { volume, rate } = settle(new EngineSound(), { speed, throttle: Math.sign(speed), isBurning: true })
-            expect(rate).toBeLessThanOrEqual(car.sound.high * 1.15 + 1e-6)
+            expect(rate).toBeLessThanOrEqual(car.sound.high * 1.08 + 1e-6)
             expect(rate).toBeGreaterThanOrEqual(car.sound.low - 1e-6)
-            expect(volume).toBeLessThanOrEqual(0.75)
+            expect(volume).toBeLessThanOrEqual(0.8)
         }
     })
 

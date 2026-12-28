@@ -4,6 +4,7 @@ import { Game } from './Game.js'
 import { remap, remapClamp, clamp } from './utilities/maths.js'
 import gsap from 'gsap'
 import { Events } from './Events.js'
+import { getLevel } from '../data/mix.js'
 
 export class Audio
 {
@@ -86,7 +87,7 @@ export class Audio
             pool: 2,
             autoplay: (this.initiated && options.autoplay) ?? false,
             loop: options.loop ?? false,
-            volume: options.volume ?? 0.5,
+            volume: (options.volume ?? 0.5) * getLevel(options.path),
             preload: isPreloaded && !this.waiting,
             onloaderror: () =>
             {
@@ -103,6 +104,7 @@ export class Audio
         item.distanceFade = options.distanceFade ?? null
         item.rate = options.rate ?? 1
         item.volume = options.volume ?? 0.5
+        item.level = getLevel(options.path)
         item.antiSpam = options.antiSpam ?? 0.1
         item.lastPlay = -Infinity
         item.onPlaying = options.onPlaying ?? null
@@ -764,9 +766,9 @@ export class Audio
                 apply(item, 'rate', clamp(item.rate * this.globalRate, 0.5, 4), 0.004)
 
                 // Volume
-                const volume = item.volume * distanceFadeMultiplier
+                const volume = item.volume * item.level * distanceFadeMultiplier
                 apply(item, 'volume', volume, 0.003)
-                apply(item, 'mute', volume < 0.01)
+                apply(item, 'mute', volume < 0.004)
             }
         })
     }

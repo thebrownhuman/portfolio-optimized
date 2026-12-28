@@ -116,57 +116,11 @@ export class Player
             }
         })
 
-        // Wheels on floor
+        // Engine
         {
-            // Default pebbles
-            this.game.audio.register({
-                group: 'wheelsOnFloor',
-                path: 'sounds/vehicle/floor/wheels-on-pebbles-road.mp3',
-                autoplay: true,
-                loop: true,
-                volume: 0,
-                onPlaying: (item) =>
-                {
-                    const defaultElevation = 1.08
-                    const inAirEffect = remapClamp(Math.abs(this.game.physicalVehicle.position.y - defaultElevation), 0, 2, 1, 0)
-                    const speedEffect = Math.min(1, this.game.physicalVehicle.xzSpeed * 0.1)
-                    item.volume = inAirEffect * speedEffect * 0.25
-                }
-            })
-
-            // Brake pebbles
-            this.game.audio.register({
-                group: 'wheelsOnFloor',
-                path: 'sounds/vehicle/floor/Source Stone Loop Small Rubbing Pebbles On Concrete 02.mp3',
-                autoplay: true,
-                loop: true,
-                volume: 0,
-                onPlaying: (item) =>
-                {
-                    const directionRatio = (1 - Math.abs(this.game.physicalVehicle.forwardRatio)) * 0.6
-                    
-                    let brakeEffect = Math.max(directionRatio, this.game.player.braking) * this.game.physicalVehicle.xzSpeed * 0.15 * this.game.physicalVehicle.wheels.inContactCount / 4
-                    brakeEffect = clamp(brakeEffect, 0, 1)
-
-                    const volume = brakeEffect * 0.4
-                    const delta = volume - item.volume
-
-                    if(delta > 0)
-                        item.volume += delta * Math.min(1, this.game.ticker.deltaScaled * 20)
-                    else
-                        item.volume += delta * this.game.ticker.deltaScaled * 5
-                    
-                    item.rate = 0.8
-                }
-            })
-        }
-
-        // Engine and speed
-        {
-            // Engine
             const engine = new EngineSound()
             this.game.audio.register({
-                path: 'sounds/vehicle/engine/muscle car engine loop idle.mp3',
+                path: 'sounds/vehicle/engine/engine-loop.wav',
                 autoplay: true,
                 loop: true,
                 volume: 0,
@@ -182,26 +136,6 @@ export class Player
                     })
                     item.volume = volume
                     item.rate = rate
-                }
-            })
-
-            // Spin and wind
-            this.game.audio.register({
-                path: 'sounds/vehicle/spin/41051 Glass stone turning loop 09-full.mp3',
-                autoplay: true,
-                loop: true,
-                volume: 0,
-                onPlaying: (item) =>
-                {
-                    const speedEffect = clamp(this.game.physicalVehicle.xzSpeed * 0.1, 0, 1)
-                    const volume = speedEffect * 0.3
-                    const delta = volume - item.volume
-                    const easing = delta > 0 ? 10 : 2.5
-                    
-                    item.volume += delta * this.game.ticker.deltaScaled * easing
-
-                    const rate = remapClamp(speedEffect, 0, 1, 1, 2)
-                    item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
                 }
             })
         }
@@ -262,7 +196,7 @@ export class Player
                 
                 item.volume += delta * this.game.ticker.deltaScaled * easing
 
-                const rate = 0.95 + Math.abs(this.game.player.accelerating) * 2
+                const rate = 0.8 + Math.abs(this.game.player.accelerating) * 0.35
                 item.rate += (rate - item.rate) * this.game.ticker.deltaScaled * 5
             }
         })

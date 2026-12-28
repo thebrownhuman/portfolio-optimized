@@ -47,9 +47,9 @@ export class EngineSound
 
         const { low, high, volume: loudness } = car.sound
         const alive = flood.failed ? 0 : 1 - flood.level * (0.3 + 0.3 * Math.sin(this.time * 34)) // Coughs
-        const volume = Math.min(0.75, (0.18 + load * 0.2 + this.revs * 0.24 + (isBurning ? 0.06 : 0)) * loudness) * alive
+        const volume = Math.min(0.8, (0.24 + load * 0.16 + this.revs * 0.28) * loudness) * alive
         this.volume = damp(this.volume, volume, volume > this.volume ? 10 : 4, delta)
-        this.nitro = damp(this.nitro, isBurning ? 0.15 : 0, 4, delta)
+        this.nitro = damp(this.nitro, isBurning ? 0.08 : 0, 4, delta)
 
         this.rate = flood.failed ? low : lerp(low, high, this.revs) * (1 + this.nitro)
 
