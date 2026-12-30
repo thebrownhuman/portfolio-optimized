@@ -85,11 +85,11 @@ nitro and engine sound. The choice is kept for the next visit.
 
 | Car | Is |
 |---|---|
-| Safar | the off-roader of folio-2025, in blue, with a snorkel (`bodies/safar.js`): it can stay in the sea |
-| Bijli | a hypercar |
-| Sherni | a super SUV |
-| Haathi | a monster truck: its engine is higher than the sea is deep, so it can stay in the sea as well |
-| Raftaar | a racer |
+| Root Access (`safar`) | the off-roader of folio-2025, in blue, with a snorkel (`bodies/safar.js`): it can stay in the sea |
+| Overclock (`bijli`) | a hypercar |
+| Full Stack (`sherni`) | a super SUV |
+| Monolith (`haathi`) | a monster truck: its engine is higher than the sea is deep, so it can stay in the sea as well |
+| Hotfix (`raftaar`) | a racer |
 
 - `sources/data/cars.js`: **everything that makes a car drive the way it does.** Add a car here.
 - `sources/Game/Cars/bodies/`: their shapes, made by code with `carKit.js`. They use the paint and

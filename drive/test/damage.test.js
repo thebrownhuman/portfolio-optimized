@@ -119,6 +119,16 @@ describe('SheetMetal', () =>
         expect(point).toEqual([ 1, 0, 1 ])
     })
 
+    it('loses paint where something scratches along it, without being bent much', () =>
+    {
+        const metal = sheet()
+        metal.dent([ 0, 0, 0 ], [ 0, - 1, 0 ], 0.012, 0.5, 0.75)
+        expect(Math.max(...metal.wear)).toBeGreaterThan(0.6)
+        expect(Math.max(...metal.wear)).toBeLessThanOrEqual(0.75)
+        for(let i = 0; i < metal.position.length; i += 3)
+            expect(Math.hypot(...[ 0, 1, 2 ].map((k) => metal.position[i + k] - metal.made.position[i + k]))).toBeLessThan(0.03)
+    })
+
     it('is like new after a repair', () =>
     {
         const metal = sheet()

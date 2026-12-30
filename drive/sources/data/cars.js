@@ -53,9 +53,9 @@ export const cars = [
     {
         ...base,
         id: 'safar',
-        name: 'Safar',
+        name: 'Root Access',
         kind: 'Off-roader',
-        text: 'The one you came with. Goes anywhere, with its snorkel even into the sea.',
+        text: 'The one you came with. No place is off limits, with its snorkel not even the sea.',
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
         eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
         extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
@@ -83,9 +83,9 @@ export const cars = [
     {
         ...base,
         id: 'bijli',
-        name: 'Bijli',
+        name: 'Overclock',
         kind: 'Hypercar',
-        text: 'Lightning. The fastest thing on the island, and it knows.',
+        text: 'Runs far above its limits. The fastest thing on the island, and it knows.',
         stats: { speed: 1, power: 0.95, grip: 0.8, drift: 0.75 },
         paint: [ '#3ff0dc', '#0b5fa8' ],
         build: () => import('../Game/Cars/bodies/index.js').then((bodies) => bodies.buildBijli),
@@ -120,9 +120,9 @@ export const cars = [
     {
         ...base,
         id: 'sherni',
-        name: 'Sherni',
+        name: 'Full Stack',
         kind: 'Super SUV',
-        text: 'Lioness. Takes the whole family over a dune, sideways.',
+        text: 'Does a bit of everything, all of it well. Also over a dune, sideways.',
         stats: { speed: 0.75, power: 0.8, grip: 0.9, drift: 0.7 },
         paint: [ '#ffd23a', '#e8720c' ],
         shot: { ...base.shot, side: - 1 }, // The monster truck would hide it
@@ -158,9 +158,9 @@ export const cars = [
     {
         ...base,
         id: 'haathi',
-        name: 'Haathi',
+        name: 'Monolith',
         kind: 'Monster truck',
-        text: 'Elephant. Does not go around things, not even around the sea.',
+        text: 'One huge block. Does not go around things, not even around the sea.',
         stats: { speed: 0.4, power: 1, grip: 0.7, drift: 0.55 },
         paint: [ '#a4ec4a', '#0f7a52' ],
         shot: { distance: 11.5, height: 3.4, look: 0.7 },
@@ -199,9 +199,9 @@ export const cars = [
     {
         ...base,
         id: 'raftaar',
-        name: 'Raftaar',
+        name: 'Hotfix',
         kind: 'Racer',
-        text: 'Speed. Glued to the track, lost without one.',
+        text: 'In and out before anyone notices. Glued to the track, lost without one.',
         stats: { speed: 0.9, power: 0.9, grip: 1, drift: 0.85 },
         paint: [ '#ff4a38', '#a80f34' ],
         build: () => import('../Game/Cars/bodies/index.js').then((bodies) => bodies.buildRaftaar),

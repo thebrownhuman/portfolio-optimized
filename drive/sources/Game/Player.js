@@ -496,7 +496,7 @@ export class Player
 
         events.on('engineFailure', () =>
         {
-            show('Engine failed', 'The sea won. A tow truck brings you back to land. Safar has a snorkel and Haathi a high engine: those two can stay in.', 'engine-failure')
+            show('Engine failed', 'The sea won. A tow truck brings you back to land. Root Access has a snorkel and Monolith a high engine: those two can stay in.', 'engine-failure')
             this.state = Player.STATE_LOCKED
 
             gsap.delayedCall(3, () =>

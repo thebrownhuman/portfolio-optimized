@@ -205,21 +205,25 @@ export class Damage
         if(Math.random() < physicalVehicle.xzSpeed / 18)
             this.addSpark(effects.bits, hit.point, out, 0.5)
 
-        if(ticker.elapsed - this.scratchTime < 0.2)
+        if(ticker.elapsed - this.scratchTime < 0.1)
             return
         this.scratchTime = ticker.elapsed
-        this.dent(this.getNearest(place), push, { depth: 0.012, radius: 0.4 })
-        this.level = Math.min(1, this.level + 0.004)
+
+        // What it touches runs along the whole side of the car, against the way it drives
+        const [ x, y, z ] = place
+        const behind = x - Math.random() * 2 * Math.sign(physicalVehicle.forwardSpeed)
+        this.dent(this.getNearest([ behind, y, z ]), push, { depth: 0.012, radius: 0.5, rub: 0.75 })
+        this.level = Math.min(1, this.level + 0.002)
         this.setDirty()
     }
 
-    dent(point, push, { depth, radius })
+    dent(point, push, { depth, radius, rub })
     {
         // Rather in than up or down
         const direction = [ push[0], push[1] * 0.4, push[2] ]
         for(const sheet of this.sheets)
         {
-            if(sheet.metal.dent(point, direction, depth, radius))
+            if(sheet.metal.dent(point, direction, depth, radius, rub))
                 this.show(sheet)
         }
     }

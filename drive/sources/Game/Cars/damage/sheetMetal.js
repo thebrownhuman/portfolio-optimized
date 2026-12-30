@@ -173,7 +173,7 @@ export class SheetMetal
      * @param {number[]} push Direction, of any length
      * @returns {boolean} Whether there was any
      */
-    dent(point, push, depth, radius)
+    dent(point, push, depth, radius, rub = 0)
     {
         if(!this.isNear(point, radius))
             return false
@@ -205,7 +205,7 @@ export class SheetMetal
             position[i] = x + moved[0] * share
             position[i + 1] = y + moved[1] * share
             position[i + 2] = z + moved[2] * share
-            wear[i / 3] = Math.min(1, wear[i / 3] + near * near * (0.12 + depth * 4))
+            wear[i / 3] = Math.max(rub * near, Math.min(1, wear[i / 3] + near * near * (0.12 + depth * 4)))
             isHit = true
         }
 
