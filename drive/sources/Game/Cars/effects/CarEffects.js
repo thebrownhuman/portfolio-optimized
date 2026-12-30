@@ -235,13 +235,15 @@ export class CarEffects
         const kick = Math.max(0, throttle - this.effort)
         this.effort = lerp(this.effort, throttle, Math.min(1, delta * 4))
 
-        const { soot, size } = this.car.fumes
+        // Something in there is broken after a crash
+        const { size } = this.car.fumes
+        const soot = Math.max(this.car.fumes.soot, this.game.world.visualVehicle.damage.level * 0.9)
         const back = Math.cos(this.car.exhaustAngle)
         const up = Math.sin(this.car.exhaustAngle)
 
         for(const { mouth, rhythm } of this.exhausts)
         {
-            for(let i = rhythm.count(5 + effort * 9 + kick * 14, delta); i > 0; i--)
+            for(let i = rhythm.count(7 + effort * 11 + kick * 14, delta); i > 0; i--)
             {
                 const place = this.locate(...mouth)
                 const speed = 0.7 + effort + kick * 1.2
@@ -255,10 +257,10 @@ export class CarEffects
                     velocity.z * 0.25 - forward.z * speed * back + spread(0.12),
                 ], {
                     tone: lerp(lerp(STEAM, 0.45, soot), SOOT, Math.max(effort, kick) * soot * 0.9),
-                    size: (0.2 + Math.random() * 0.12) * (1 + effort * 0.7) * size,
-                    life: (0.7 + effort * 0.5) * Math.sqrt(size),
+                    size: (0.3 + Math.random() * 0.16) * (1 + effort * 0.6) * size,
+                    life: (0.95 + effort * 0.55) * Math.sqrt(size),
                     rise: 0.5,
-                    density: Math.min(0.9, (0.34 + effort * 0.3) * size),
+                    density: Math.min(0.85, 0.5 + effort * 0.25),
                 })
             }
         }

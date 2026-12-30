@@ -415,7 +415,7 @@ export class Damage
         }
     }
 
-    /** Smoke out of the bonnet, blacker the worse it is */
+    /** Smoke out of the bonnet, blacker the worse it is, and embers in the end */
     addSmoke(effects, delta)
     {
         if(this.level < CRASH.smoke)
@@ -423,7 +423,7 @@ export class Damage
 
         const share = (this.level - CRASH.smoke) / (1 - CRASH.smoke)
         const { velocity } = this.game.physicalVehicle
-        this.smokeDue = Math.min((this.smokeDue ?? 0) + (5 + share * 9) * delta, 3)
+        this.smokeDue = Math.min((this.smokeDue ?? 0) + (9 + share * 13) * delta, 3)
 
         for(; this.smokeDue >= 1; this.smokeDue--)
         {
@@ -431,11 +431,14 @@ export class Damage
             const place = effects.locate(x + spread(0.25), y + 0.2, spread(0.35))
             effects.puffs.add(place, [ velocity.x * 0.4 + spread(0.25), 0.8, velocity.z * 0.4 + spread(0.25) ], {
                 tone: STEAM + (SOOT - STEAM) * (0.35 + share * 0.65),
-                size: 0.4 + share * 0.35 + Math.random() * 0.25,
-                life: 1.3 + share * 0.6,
-                rise: 1.5,
-                density: 0.4 + share * 0.25,
+                size: 0.55 + share * 0.5 + Math.random() * 0.3,
+                life: 1.6 + share * 0.9,
+                rise: 1.7,
+                density: 0.6 + share * 0.28,
             })
+
+            if(Math.random() < share * 1.4 - 0.7)
+                effects.bits.add(place, [ velocity.x * 0.6 + spread(1.2), 2 + Math.random() * 2.5, velocity.z * 0.6 + spread(1.2) ], { kind: SPARK, size: 0.05, life: 0.5 + Math.random() * 0.4 })
         }
     }
 

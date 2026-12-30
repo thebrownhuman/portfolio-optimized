@@ -190,7 +190,7 @@ export const cars = [
         drift: { ...DRIFT, turnRates: [ 0.14, 0.6, 1.15 ], slipAngles: [ 0.13, 0.24, 0.38 ], keeps: [ 0.9, 0.82, 0.74 ] },
         exhausts: [ [ - 0.74, 1.26, 0.86 ], [ - 0.74, 1.26, - 0.86 ] ],
         exhaustAngle: 1,
-        fumes: { soot: 0.35, size: 2.2 },
+        fumes: { soot: 0.35, size: 1.35 },
         trails: [ - 1.96, 0.33, 0.63 ],
         lamps: { at: [ 1.92, 0.21, 0.63 ], roof: [ 0.48, 1.28, 0.33 ], color: '#ffc27a', reach: 42 },
         flame: 1.5,
