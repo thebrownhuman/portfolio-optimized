@@ -43,13 +43,17 @@ export class Physics
             all: 0b0000000000000001,
             object:  0b0000000000000010,
             bumper:  0b0000000000000100,
-            deck:    0b0000000000001000
+            deck:    0b0000000000001000,
+            scrap:   0b0000000000010000
         }
         this.categories = {
-            floor: (this.groups.all) << 16 | (this.groups.all),
+            floor: (this.groups.all) << 16 | (this.groups.all | this.groups.scrap),
             object: (this.groups.all | this.groups.object) << 16 | (this.groups.all | this.groups.bumper),
             bumper: (this.groups.bumper) << 16 | this.groups.object,
             deck: (this.groups.deck) << 16 | this.groups.deck, // Only wheels feel it
+            scrap: (this.groups.scrap) << 16 | this.groups.all, // Falls on the ground and through everything else
+            loose: (this.groups.scrap | this.groups.bumper) << 16 | (this.groups.all | this.groups.object), // The same, but bodywork pushes it around
+            wheel: (this.groups.all | this.groups.object | this.groups.deck) << 16 | (this.groups.all | this.groups.object | this.groups.deck), // What a wheel can stand on
         }
         this.frictionRules = {
             average: this.game.RAPIER.CoefficientCombineRule.Average,
@@ -165,6 +169,12 @@ export class Physics
         this.physicals.push(physical)
 
         return physical
+    }
+
+    remove(physical)
+    {
+        this.world.removeRigidBody(physical.body)
+        this.physicals.splice(this.physicals.indexOf(physical), 1)
     }
 
     /**
@@ -396,11 +406,36 @@ export class Physics
                 
                 const bodyPosition = (position1.x === 0 && position1.y === 0 && position1.z === 0) ? position2 : position1
 
+                const hit = {
+                    impulse: event.totalForceMagnitude() * this.world.timestep,
+                    getPlace: () => this.getPlace(event, collider1, collider2),
+                }
+
                 if(typeof callback1 === 'function')
-                    callback1(force, bodyPosition)
+                    callback1(force, bodyPosition, hit)
                 if(typeof callback2 === 'function')
-                    callback2(force, bodyPosition)
+                    callback2(force, bodyPosition, hit)
             }
         })
+    }
+
+    /**
+     * Where two colliders push each other, and along which line
+     */
+    getPlace(event, collider1, collider2)
+    {
+        const point = new THREE.Vector3()
+        let count = 0
+
+        this.world.contactPair(collider1, collider2, (manifold) =>
+        {
+            for(let i = 0; i < manifold.numSolverContacts(); i++)
+            {
+                point.add(manifold.solverContactPoint(i))
+                count++
+            }
+        })
+
+        return count === 0 ? null : { point: point.divideScalar(count), direction: new THREE.Vector3().copy(event.maxForceDirection()) }
     }
 }

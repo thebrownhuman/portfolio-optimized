@@ -8,6 +8,7 @@ import { Nitro } from './nitro.js'
 import { Flood, getEngineDepth, getFilled, getLift, getRighting, getSkim, getSkimLift, getSoaked, getWaterDrag, getWadingPower, WATER } from './wading.js'
 import { getBump, getDug, getFooting } from './surfaces.js'
 import { HARD } from '../Land/underfoot.js'
+import { CRASH } from '../Cars/damage/crash.js'
 import { getWheelY } from '../../data/cars.js'
 
 export class PhysicsVehicle
@@ -137,7 +138,12 @@ export class PhysicsVehicle
                 mass: i === 0 ? this.car.mass : 0,
                 ...(i === 0 && { centerOfMass: { x: 0, y: this.car.centerOfMass, z: 0 }, inertia: getInertia(this.car) }),
                 ...(bumper && { category: 'bumper' }),
-            }))
+            })),
+            onCollision: (force, position, hit) =>
+            {
+                this.game.audio.groups.get('hitDefault').playRandomNext(force, position)
+                this.reportCrash(hit)
+            }
         }
     }
 
@@ -150,15 +156,25 @@ export class PhysicsVehicle
             position: this.position,
             rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), Math.PI * 0),
             canSleep: false,
-            onCollision: (force, position) =>
-            {
-                this.game.audio.groups.get('hitDefault').playRandomNext(force, position)
-            }
         })
         this.chassis.physical = object.physical
         this.chassis.physical.hasOwnWater = true
         this.chassis.physical.body.enableCcd(true)
         this.chassis.mass = this.chassis.physical.body.mass()
+    }
+
+    /** What the bodywork feels: a crash, or something hard that scratches along it */
+    reportCrash(hit)
+    {
+        const jolt = hit.impulse / this.chassis.mass
+        const isCrash = jolt > CRASH.softest
+
+        if(!isCrash && this.xzSpeed < CRASH.scratching)
+            return
+
+        const place = hit.getPlace()
+        if(place)
+            this.events.trigger(isCrash ? 'crash' : 'scratch', [ { jolt, ...place } ])
     }
 
     setWheels()
@@ -472,7 +488,7 @@ export class PhysicsVehicle
                 forward: this.forward,
                 upward: this.upward,
             }, this.car.intake)
-            const event = this.flood.update(delta / ticker.scale, wet)
+            const event = this.flood.update(delta / ticker.defaultScale, wet)
             if(event)
                 this.events.trigger(event === 'failure' ? 'engineFailure' : 'engineWarning')
         }
@@ -866,6 +882,7 @@ export class PhysicsVehicle
 
         this.position.copy(position)
         this.flood.reset()
+        this.events.trigger('move')
     }
 
     /** Before each step of the physics, that lasts so many seconds of game time */
@@ -978,7 +995,7 @@ export class PhysicsVehicle
         const { y } = body.angvel()
 
         // The cars are tuned with a controller that runs in real time, slower than the rest of the physics
-        this.controller.updateVehicle(delta / this.game.ticker.scale)
+        this.controller.updateVehicle(delta / this.game.ticker.defaultScale, undefined, this.game.physics.categories.wheel)
 
         // All four wheels turn the car back at once, which is more than it was off if the car turns easily
         const angularVelocity = body.angvel()

@@ -12,7 +12,8 @@ export class Ticker
         this.elapsed = 0
         this.delta = 1 / 60
         this.maxDelta = 1 / 20 // Slower than that, the game slows down instead of jumping
-        this.scale = 2
+        this.defaultScale = 2 // Without slow motion, how much faster than real time the game runs
+        this.scale = this.defaultScale
         this.deltaScaled = this.delta * this.scale
         this.elapsedScaled = 0
         this.waits = []

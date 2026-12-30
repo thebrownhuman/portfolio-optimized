@@ -700,7 +700,7 @@ export class Audio
 
     update()
     {
-        this.globalRate = this.game.time.scale / this.game.time.defaultScale
+        this.globalRate = this.game.time.scale / this.game.ticker.defaultScale
 
         // Howler goes through every sound of the pool for each of these, so only when it can be heard
         const apply = (item, name, value, step) =>

@@ -94,6 +94,13 @@ export class Cars
                 assembleExtras(model, layers)
             }
 
+            // Nothing is scratched yet, see Damage. All of them have to have it, for the same shaders
+            model.traverse(({ isMesh, name, geometry }) =>
+            {
+                if(isMesh && /^(bodyPainted|wheelPainted)/.test(name) && !geometry.attributes.wear)
+                    geometry.setAttribute('wear', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count), 1))
+            })
+
             this.models.set(car.id, model)
         }
 

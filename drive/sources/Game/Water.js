@@ -60,14 +60,14 @@ export class Water
     /** How fast it goes up there, in metres per second of game time */
     getRise(x, z, { reach } = this.getFlow(x, z))
     {
-        return reach > 0 ? getWaveRise(x, z, this.time.value) * reach * this.swell.value / this.game.ticker.scale : 0
+        return reach > 0 ? getWaveRise(x, z, this.time.value) * reach * this.swell.value / this.game.ticker.defaultScale : 0
     }
 
     update()
     {
         const { ticker, weather, world } = this.game
 
-        this.time.value = ticker.elapsedScaled / ticker.scale
+        this.time.value = ticker.elapsedScaled / ticker.defaultScale
 
         // Under ice there are none
         this.swell.value = getSwell(weather?.wind.value ?? 0) * (1 - (world?.waterSurface?.iceRatio.value ?? 0))

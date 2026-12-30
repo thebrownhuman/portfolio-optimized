@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { cameraPosition, color, Fn, min, mix, normalWorld, positionWorld, screenCoordinate, texture, uniform, uv, vec2, vec4 } from 'three/tsl'
+import { attribute, cameraPosition, color, Fn, min, mix, normalWorld, positionLocal, positionWorld, screenCoordinate, texture, uniform, uv, vec2, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { CarDirt } from '../World/CarDirt.js'
@@ -15,12 +15,14 @@ export class CarPaints
         this.game = Game.getInstance()
 
         this.choices = {}
+        this.colors = {}
         this.dirt = new CarDirt()
 
         const createPaint = (name, colorA, colorB) =>
         {
             const debugPanel = this.game.materials.debugPanel?.addFolder({ title: `${name}Paint` })
-            this.choices[name] = this.game.materials.createGradient(`${name}Paint`, colorA, colorB, debugPanel, (node) => this.dirt.getNode(node), this.dirt.getRoughness(0.3))
+            this.colors[name] = colorA
+            this.choices[name] = this.game.materials.createGradient(`${name}Paint`, colorA, colorB, debugPanel, (node) => this.dirt.getNode(this.getScratched(node)), this.dirt.getRoughness(0.3))
         }
 
         // Colours the cars come with
@@ -123,14 +125,40 @@ export class CarPaints
         }
     }
 
+    /** Bare metal where a crash took the paint off, in long scratches */
+    getScratched(paintNode)
+    {
+        const { perlin } = this.game.noises
+        const wear = attribute('wear', 'float')
+        const place = positionLocal.zy.add(positionLocal.x.mul(vec2(0.83, 0.12)))
+        const long = texture(perlin, place.mul(vec2(0.42, 3.1))).r
+        const fine = texture(perlin, place.mul(vec2(1.7, 1.3))).r
+        const grain = long.mul(0.65).add(fine.mul(0.35))
+        const bare = grain.smoothstep(wear.oneMinus(), wear.oneMinus().add(0.08)).mul(wear.smoothstep(0.02, 0.1))
+
+        return mix(paintNode, mix(color('#4b454f'), color('#c9c3c4'), fine), bare.mul(0.9))
+    }
+
     /**
      * The default reward leaves each car in its own colours
      */
-    getMaterial(car, rewardName = 'blue')
+    getName(car, rewardName = 'blue')
     {
         if(rewardName === 'blue' && car.paint)
-            return this.choices[car.id]
+            return car.id
 
-        return this.choices[rewardName] ?? this.choices.blue
+        return this.choices[rewardName] ? rewardName : 'blue'
+    }
+
+    getMaterial(car, rewardName)
+    {
+        return this.choices[this.getName(car, rewardName)]
+    }
+
+    /** Of the splinters that fly off */
+    getColor(car, rewardName)
+    {
+        const name = this.getName(car, rewardName)
+        return this.colors[name] ?? { flames: '#ff3a3a', abyssal: '#6053ff' }[name]
     }
 }

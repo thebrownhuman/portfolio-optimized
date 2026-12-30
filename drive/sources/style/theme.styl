@@ -79,6 +79,19 @@
     &:active
         transform scale(0.96)
 
+    &.repair
+        display none
+        background var(--coral)
+        color #ffffff
+
+        html:not(.is-mode-touch) &:hover
+            background var(--coral)
+            filter brightness(1.08)
+
+        &.is-shown
+            display inline-flex
+            animation chip-in 0.35s var(--pop)
+
     html.is-audio-muted &.sound
         color var(--muted)
         text-decoration line-through
@@ -122,6 +135,11 @@
     &:focus-visible
         outline 3px solid var(--teal)
         outline-offset 3px
+
+@keyframes chip-in
+    from
+        opacity 0
+        transform scale(0.6)
 
 // A key of the keyboard
 .key

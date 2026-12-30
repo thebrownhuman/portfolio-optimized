@@ -11,6 +11,7 @@ export class Chips
 
         this.set('goals', () => this.game.menu.open('achievements'))
         this.set('sound', () => this.game.audio.mute.toggle())
+        this.set('repair', () => this.game.world.visualVehicle.damage.repairHere())
         this.set('garage', () =>
         {
             // Not in the middle of a race

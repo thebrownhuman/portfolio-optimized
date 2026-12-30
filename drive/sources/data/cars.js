@@ -27,6 +27,7 @@ const base = {
     build: null, // Loads the function that makes the body, or null for the model
     extras: null, // Loads the function that adds to the model
     fumes: { soot: 0.15, size: 1 }, // What comes out of the exhausts: pale air at 0, black smoke at 1
+    bonnet: [ 0, 0 ], // Where smoke comes out of a broken car, if that is not at the intake
     intake: [ 0, 0 ], // Where the engine is, or the end of its snorkel: forward and up. It fails with water above that place
     floats: true, // A closed body swims at first. Water runs through one that does not, and it stays on the ground
     offRoad: 0.9, // Grip on loose ground, compared to a road
@@ -59,6 +60,7 @@ export const cars = [
         eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
         extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
         intake: [ 0.36, 0.78 ], // The head of the snorkel
+        bonnet: [ 0.95, 0.1 ],
         floats: false,
         fumes: { soot: 0.7, size: 1 }, // Old diesel
         offRoad: 1,

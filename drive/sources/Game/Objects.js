@@ -279,6 +279,21 @@ export class Objects
         })
     }
 
+    /** For good */
+    remove(object)
+    {
+        for(const [ key, other ] of this.list)
+        {
+            if(other === object)
+                this.list.delete(key)
+        }
+
+        if(object.physical)
+            this.game.physics.remove(object.physical)
+
+        object.visual?.object3D.removeFromParent()
+    }
+
     disable(object)
     {
         if(object.physical)

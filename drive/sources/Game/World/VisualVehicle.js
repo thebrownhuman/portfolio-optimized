@@ -6,6 +6,7 @@ import { lerp, remapClamp } from '../utilities/maths.js'
 import { getSuspensionScale, getWheelY } from '../../data/cars.js'
 import { CELL_REST, CELL_RISE } from '../Cars/carKit.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
+import { Damage } from '../Cars/damage/Damage.js'
 import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
 import { mix, uniform, vec4 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
@@ -26,6 +27,7 @@ export class VisualVehicle
         this.setBoostTrails()
         this.setBoostAnimation()
         this.effects = new CarEffects()
+        this.damage = new Damage()
         this.setScreenPosition()
 
         this.setCar(model, car)
@@ -65,6 +67,9 @@ export class VisualVehicle
             if(child.isMesh)
                 child.material = getWadingMaterial(child.material)
         })
+
+        // Before lights and flames come on top of it
+        this.damage.setCar(car, this.parts.chassis)
 
         const [ x, y, z ] = car.trails
         this.boostTrails.leftReference.position.set(x, y, - z)
@@ -155,7 +160,10 @@ export class VisualVehicle
 
     setPaint()
     {
-        const material = getWadingMaterial(this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name))
+        const { paints } = this.game.cars
+        const { name } = this.game.achievements.rewards.current
+        const material = getWadingMaterial(paints.getMaterial(this.car, name))
+        this.effects.bits.paint.value.set(paints.getColor(this.car, name))
 
         for(const mesh of [ this.parts.bodyPainted, ...this.wheels.items.map((wheel) => wheel.painted) ])
         {
@@ -470,6 +478,7 @@ export class VisualVehicle
 
         this.game.lighting.headLights.update()
         this.effects.update()
+        this.damage.update(this.effects, this.game.ticker.deltaScaled)
 
         // Boost trails
         const trailAlpha = physicalVehicle.goingForward && this.game.player.boosting && this.game.player.accelerating > 0 ? 1 : 0
