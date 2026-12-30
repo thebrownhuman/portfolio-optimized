@@ -163,8 +163,8 @@ export class Nature
         this.overcast.value = this.game.atmosphere.overcast
 
         // On the road the camera is among the trees, and the car large
-        const { weight } = this.game.view.drive
-        this.opening.value.set(0.1 + weight * 0.45, 0.24 + weight * 0.66)
+        const { weight, hidden } = this.game.view.drive
+        this.opening.value.set(0.1 + weight * (0.45 + hidden * 0.9), 0.24 + weight * (0.66 + hidden * 1.1))
 
         const car = this.game.physicalVehicle?.position
         if(car)

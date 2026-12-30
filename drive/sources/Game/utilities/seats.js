@@ -1,4 +1,4 @@
-import { clamp, remapClamp } from './maths.js'
+import { clamp, remapClamp, smoothstep } from './maths.js'
 import { wrapAngle } from './viewAngle.js'
 
 /**
@@ -39,6 +39,30 @@ export function followAngle(angle, wanted, rate, delta)
 export function follow(value, wanted, rate, delta)
 {
     return value + (wanted - value) * (1 - Math.exp(- rate * delta))
+}
+
+/** The same with another pace upwards than downwards */
+export function followEither(value, wanted, up, down, delta)
+{
+    return follow(value, wanted, wanted > value ? up : down, delta)
+}
+
+/** How much the camera looks along the road, 0 to 1. Seen from the side a car has to stay as large as it is, at any speed */
+export function getAhead(look)
+{
+    return smoothstep(Math.cos(look), 0.45, 0.95)
+}
+
+/** The angle from above from which no hill is in the way: the wanted one or the next higher one */
+export function getClearPitch(wanted, highest, isClear)
+{
+    for(let phi = wanted; phi > highest; phi -= 0.05)
+    {
+        if(isClear(phi))
+            return phi
+    }
+
+    return highest
 }
 
 /** The faster, the wider the lens */
