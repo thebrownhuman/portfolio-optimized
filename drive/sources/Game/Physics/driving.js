@@ -94,7 +94,7 @@ export const AIR = {
     damping: 6,
     follow: 0.6,        // How much of the way up or down the nose goes along
     highest: 0.3,
-    rates: [ 2, 3.2 ],  // Whoever turns over faster than that is doing a flip
+    rates: [ 5, 8 ],    // Dunes and rocks kick a car into turns of 3 to 4. Faster ones, like from an explosion, go on
     flipRate: 6,        // Turns up to this fast while the player holds the front or the back up,
     flipPush: 12,       // and gets there by this much a second
 }

@@ -163,8 +163,8 @@ describe.each(cars)('$id at its limits', (car) =>
         // Not every try lands on four wheels, that is the fun of it
         for(const suspensions of [ [ 'low', 'low', 'mid', 'mid' ], [ 'mid', 'mid', 'low', 'low' ] ])
         {
-            const landed = [ 12, 18, 24, 32 ].filter(speed => jump(suspensions, speed).flips.length === 1)
-            expect(landed.length).toBeGreaterThan(1)
+            const landed = [ 12, 16, 20, 24, 28, 32 ].filter(speed => jump(suspensions, speed).flips.length === 1)
+            expect(landed.length).toBeGreaterThan(2)
         }
     })
 })

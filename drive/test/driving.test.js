@@ -161,9 +161,15 @@ describe('getAirHold', () =>
         expect(getAirHold({ ...level, climb: 1.5, pitch: AIR.highest }).pitch).toBeCloseTo(0)
     })
 
+    it('catches a car that a dune kicked', () =>
+    {
+        expect(getAirHold({ ...level, pitchRate: - 4 }).pitch).toBeGreaterThan(20)
+        expect(getAirHold({ ...level, rollRate: 3.5 }).roll).toBeLessThan(- 15)
+    })
+
     it('has no say in flips or for a car on its roof', () =>
     {
-        expect(Math.abs(getAirHold({ ...level, pitch: 0.4, pitchRate: 4 }).pitch)).toBe(0)
+        expect(Math.abs(getAirHold({ ...level, pitch: 0.4, pitchRate: AIR.rates[1] }).pitch)).toBe(0)
         expect(Math.abs(getAirHold({ ...level, roll: 0.4, up: - 1 }).roll)).toBe(0)
     })
 })
