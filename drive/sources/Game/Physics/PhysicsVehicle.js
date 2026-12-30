@@ -934,14 +934,16 @@ export class PhysicsVehicle
         this.controller.setWheelSteering(1, this.steer)
 
         const { waterSurface } = this.game.world
+        const { suspensions, twitch } = this.game.player
         this.wheels.iceRatio = 0
         this.updateFootings(delta)
 
         for(let i = 0; i < 4; i++)
         {
+            const suspension = i === twitch && suspensions[i] === 'low' ? 'mid' : suspensions[i]
             this.controller.setWheelBrake(i, brake)
             this.controller.setWheelEngineForce(i, engineForce)
-            this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[this.game.player.suspensions[i]])
+            this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[suspension])
 
             // Drift, loose ground and ice slip
             const wheel = this.wheels.items[i]
@@ -960,7 +962,7 @@ export class PhysicsVehicle
             // A wheel that sinks in is closer to the ground, stones lift it
             const bump = rough ? rough * getBump(wheel.contactPoint.x, wheel.contactPoint.z) : 0
             this.controller.setWheelRadius(i, this.wheels.settings.radius - sink)
-            this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]] + bump)
+            this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[suspension] + bump)
 
             // The controller takes this part of the sideways speed away in every step, however short that is
             this.controller.setWheelSideFrictionStiffness(i, this.wheels.settings.sideFrictionStiffness * delta / ENGINE_STEP)

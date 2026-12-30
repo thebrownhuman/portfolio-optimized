@@ -28,7 +28,8 @@ export class Player
         this.drifting = false
         this.nitro = false
         this.slidingInsteadOfJumping = false
-        this.suspensions = ['low', 'low', 'low', 'low']
+        this.suspensions = ['low', 'low', 'low', 'low'] // What the keys ask for
+        this.twitch = null // The wheel that jumps with the horn
 
         const respawn = this.game.respawns.getDefault()
 
@@ -549,16 +550,11 @@ export class Player
     honk()
     {
         // Suspensions
-        const randomWheelIndex = Math.floor(Math.random() * 4)
-        const previousState = this.suspensions[randomWheelIndex]
-        this.suspensions[ randomWheelIndex ] = 'mid'
-
-        gsap.delayedCall(0.15, () =>
+        this.twitch = Math.floor(Math.random() * 4)
+        this.twitchEnd?.kill()
+        this.twitchEnd = gsap.delayedCall(0.15, () =>
         {
-            if(this.suspensions[ randomWheelIndex ] === 'mid')
-            {
-                this.suspensions[ randomWheelIndex ] = previousState
-            }
+            this.twitch = null
         })
 
         // Achievement

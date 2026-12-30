@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cars } from '../sources/data/cars.js'
+import { Player } from '../sources/Game/Player.js'
 import { testDrive } from './helpers/testDrive.js'
 
 vi.mock('../sources/Game/Game.js', () => ({ Game: { getInstance: () => globalThis.testGame } }))
@@ -123,9 +124,11 @@ describe.each(cars)('$id at its limits', (car) =>
     })
 
     /** Drives off a ramp and holds the suspension keys from its edge on. Returns the frames and the flips */
-    const jump = (suspensions, speed = 24) =>
+    const jump = (suspensions, speed = 24, honks = false) =>
     {
         const { game, vehicle, drive } = testDrive(car)
+        game.achievements = { addProgress() {} }
+        let wanted = false
         const heights = Array.from({ length: 11 }, (_, i) => (i / 10) ** 1.7 * 1.7 - 0.02)
         game.physics.getPhysical({
             type: 'fixed',
@@ -145,9 +148,16 @@ describe.each(cars)('$id at its limits', (car) =>
         for(let i = 0; i < 200; i++)
         {
             const air = vehicle.position.x > 33 && i < 190
+            if(air && honks)
+            {
+                game.player.suspensions = suspensions
+                Player.prototype.honk.call(Object.assign(game.player, { game }))
+                honks = false
+            }
             frames.push(...drive(1 / 60, { ...full, suspensions: air ? suspensions : [ 'low', 'low', 'low', 'low' ] }))
+            wanted ||= vehicle.flip.wanted
         }
-        return { frames, flips }
+        return { frames, flips, wanted }
     }
 
     it('lands level after a ramp', () =>
@@ -156,6 +166,23 @@ describe.each(cars)('$id at its limits', (car) =>
         expect(Math.max(...frames.map(({ y }) => y))).toBeGreaterThan(2.5)
         expect(Math.min(...frames.map(({ up }) => up))).toBeGreaterThan(0.6)
         expect(flips).toHaveLength(0)
+    })
+
+    it('lands level when the horn sounds on the way', () =>
+    {
+        const { frames, wanted } = jump([ 'low', 'low', 'low', 'low' ], 24, true)
+        expect(wanted).toBe(false)
+        expect(Math.min(...frames.map(({ up }) => up))).toBeGreaterThan(0.6)
+    })
+
+    it('lifts one corner with the horn', () =>
+    {
+        const { game, vehicle, drive } = testDrive(car)
+        const lean = () => Math.abs(drive(1.5, { accelerating: 0 }).at(- 1).up)
+        const still = lean()
+        game.player.twitch = 1
+        expect(lean()).toBeLessThan(still)
+        expect(vehicle.flip.wanted).toBe(false)
     })
 
     it('does flips for those who hold the front or the back up', () =>
