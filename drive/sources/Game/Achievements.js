@@ -83,6 +83,7 @@ export class Achievements
         this.globalProgress.currentElement = this.globalProgress.element.querySelector('.js-current')
         this.globalProgress.totalElement = this.globalProgress.element.querySelector('.js-total')
         this.globalProgress.timeElement = this.globalProgress.element.querySelector('.js-time')
+        this.globalProgress.chipElement = this.game.domElement.querySelector('.js-goals')
         
         this.globalProgress.achieved = false
         this.globalProgress.achievedCount = 0
@@ -127,6 +128,7 @@ export class Achievements
             
             this.globalProgress.totalElement.textContent = this.globalProgress.totalCount
             this.globalProgress.currentElement.textContent = this.globalProgress.achievedCount
+            this.globalProgress.chipElement.textContent = `${this.globalProgress.achievedCount} / ${this.globalProgress.totalCount}`
             
             if(this.globalProgress.achievedCount === this.globalProgress.totalCount)
             {
@@ -406,14 +408,11 @@ export class Achievements
 
             // HTML
             const html = /* html */`
+                <div class="tick"></div>
                 <div class="title">${title}</div>
                 <div class="description">
                     <div class="text">${description}</div>
-                    <div class="progress">
-                        <div class="check-icon"></div>
-                        <span class="check"></span>
-                        <span class="current">${0}</span> / <span>${total}</span>
-                    </div>
+                    <div class="progress"><span class="current">${0}</span> / ${total}</div>
                 </div>
                 <div class="bar">
                     <div class="fill"></div>
@@ -453,17 +452,11 @@ export class Achievements
 
                     // Notification
                     const html = /* html */`
-                        <div class="top">
+                        <div class="tick"></div>
+                        <div class="words">
+                            <div class="progress">${total} / ${total}</div>
                             <div class="title">${title}</div>
-                            <div class="progress">
-                                <div class="check-icon"></div>
-                                <span class="check"></span>
-                                <span class="current">${total}</span> / <span>${total}</span>
-                            </div>
-                        </div>
-                        <div class="bottom">
                             <div class="description">${description}</div>
-                            <div class="open-icon"></div>
                         </div>
                     `
 

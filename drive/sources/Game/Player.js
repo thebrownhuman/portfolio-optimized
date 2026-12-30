@@ -474,10 +474,8 @@ export class Player
         const show = (title, description, id) =>
         {
             const html = /* html */`
-                <div class="top">
+                <div class="words">
                     <div class="title">${title}</div>
-                </div>
-                <div class="bottom">
                     <div class="description">${description}</div>
                 </div>
             `

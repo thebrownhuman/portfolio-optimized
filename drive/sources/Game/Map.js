@@ -135,10 +135,6 @@ export class Map
         {
             this.game.modals.open('map')
         })
-        element.addEventListener('keydown', (event) =>
-        {
-            event.preventDefault()
-        })
     }
 
     setInputs()

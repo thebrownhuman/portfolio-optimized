@@ -50,6 +50,7 @@ import { Hud } from './Hud.js'
 import { Options } from './Options.js'
 import gsap from 'gsap'
 import { Map } from './Map.js'
+import { Chips } from './Chips.js'
 import { Land } from './Land/Land.js'
 import { Nature } from './Land/Nature.js'
 
@@ -194,6 +195,7 @@ export class Game
         this.achievements = new Achievements()
         this.tornado = new Tornado()
         this.map = new Map()
+        this.chips = new Chips()
         this.title = new Title()
         this.hud = new Hud()
         this.cars.setPaints()

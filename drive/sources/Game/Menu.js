@@ -26,9 +26,11 @@ export class Menu
         this.setItems()
         this.setGamepad()
         
-        this.element.addEventListener('transitionend', () =>
+        this.element.addEventListener('transitionend', (event) =>
         {
-            this.onTransitionEnded()
+            // Not what moves inside of it
+            if(event.target === this.element)
+                this.onTransitionEnded()
         })
     }
 
@@ -62,10 +64,6 @@ export class Menu
                 this.open('circuit')
             else
                 this.open()
-        })
-        element.addEventListener('keydown', (event) =>
-        {
-            event.preventDefault()
         })
     }
 

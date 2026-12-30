@@ -61,9 +61,7 @@ export class Server
             if(this.game.ticker.elapsed > 10)
             {
                 const html = /* html */`
-                    <div class="top">
-                        <div class="title">Server connected</div>
-                    </div>
+                    <div class="words title">Server connected</div>
                 `
 
                 this.game.notifications.show(
@@ -84,9 +82,7 @@ export class Server
 
                 // Notification
                 const html = /* html */`
-                    <div class="top">
-                        <div class="title">Server disconnected</div>
-                    </div>
+                    <div class="words title">Server disconnected</div>
                 `
 
                 this.game.notifications.show(

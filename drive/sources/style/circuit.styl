@@ -1,43 +1,48 @@
 .circuit-content
     .leaderboard-container
-        display flex
-        justify-content center
-        align-items center
-        flex-direction column
-        margin-bottom 1.5em
+        margin-bottom 1em
 
         &.has-no-score
             .no-score
                 display block
 
         .leaderboard
+            width 100%
+            margin-bottom 12px
+            border-collapse collapse
+            font-size 17px
             font-weight 700
-            margin-top 20px
-            margin-bottom 20px
+            font-variant-numeric tabular-nums
 
-            tr
-                td
-                    &:nth-child(1)
-                        opacity 0.5
-                        padding-right 30px
-                        text-align center
+            tr:not(:last-child)
+                border-bottom 1px solid var(--line)
 
-                    &:nth-child(2)
-                        padding-right 30px
-                        
-                    &:nth-child(3)
-                        padding-right 30px
-                        
+            td
+                padding 6px 14px 4px 0
+
+                &:nth-child(1)
+                    width 40px
+                    color var(--teal)
+
         .no-score
-            margin-top 30px
             display none
+            padding 22px 20px 19px
+            margin-bottom 12px
+            border-radius 16px
+            background var(--sand)
             font-weight 700
-            
+            text-align center
+
+        .reset
+            font-size 16px
+            color var(--muted)
+
         .reset-time
             font-weight 700
 
     .racing-buttons
         display none
+        justify-content flex-start
 
         &.is-active
             display flex
