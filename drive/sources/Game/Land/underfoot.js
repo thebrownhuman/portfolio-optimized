@@ -119,6 +119,6 @@ export class Underfoot
             + hard * 0.03 - sand * 0.2 - grass * 0.3
         const brim = 0.66 - wetness * 0.085
 
-        return ramp(brim, brim + 0.02, hollow) * wetness
+        return ramp(brim, brim + 0.01, hollow) * wetness
     }
 }

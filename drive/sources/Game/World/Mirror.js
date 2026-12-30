@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { attribute, Discard, float, floor, Fn, fract, mix, positionWorld, screenUV, select, step, texture, varying, vec2, vec3, vec4 } from 'three/tsl'
+import { attribute, cameraProjectionMatrix, cameraViewMatrix, Discard, float, floor, Fn, fract, mix, positionWorld, screenUV, select, step, texture, varying, vec2, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { random } from '../Land/Nature.js'
 import { STUFF } from '../Land/kit.js'
 
 /**
- * Buildings and palms upside down in the water. They are drawn a second time from under the surface,
- * small and with a plain shader, and only while there is water on the screen.
+ * Buildings, palms and the car upside down in the water. They are drawn a second time from under the surface,
+ * small and with a plain shader, and only while there is water on the screen: the sea, or puddles after rain.
  */
 export class Mirror
 {
@@ -20,6 +20,7 @@ export class Mirror
         this.camera = new THREE.PerspectiveCamera()
         this.target = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType })
         this.empty = true
+        this.car = { model: null, meshes: [], materials: new WeakMap() }
 
         this.position = new THREE.Vector3()
         this.goal = new THREE.Vector3()
@@ -47,6 +48,78 @@ export class Mirror
         const seen = texture(this.target.texture, place).level(0)
 
         return sky.mul(seen.a.oneMinus()).add(seen.rgb)
+    }
+
+    /** The same for water that lies higher than the sea. From afar it is the same picture, moved by twice the height */
+    nodeAbove(sky, slope)
+    {
+        const lift = positionWorld.y.sub(this.level).mul(2)
+        const clip = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(positionWorld.sub(vec3(0, lift, 0)), 1))
+        const seen = clip.xy.div(clip.w).mul(vec2(- 0.5, - 0.5)).add(0.5)
+        const place = seen.add(slope.mul(vec2(0.035, 0.07)))
+        const image = texture(this.target.texture, place).level(0)
+
+        // Not in the picture
+        const inside = step(0, place.y).mul(step(place.y, 1)).mul(step(0, place.x)).mul(step(place.x, 1))
+
+        return sky.mul(image.a.mul(inside).oneMinus()).add(image.rgb.mul(inside))
+    }
+
+    /** Copies of what belongs to the body of a car. They share the shapes, so dents show too */
+    setCar(model)
+    {
+        const { lighting, cars } = this.game
+        const { car } = this
+
+        for(const { copy } of car.meshes)
+            copy.removeFromParent()
+
+        car.model = model
+        car.meshes = []
+
+        cars.group.traverse((mesh) =>
+        {
+            if(!mesh.isMesh || !mesh.castShadow)
+                return
+
+            let material = mesh.material
+            const tint = material._colorNode
+            if(tint)
+            {
+                if(!car.materials.has(material))
+                {
+                    const plain = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
+                    const light = lighting.colorUniform.mul(lighting.intensityUniform).mul(0.2).add(lighting.ambientColor.mul(lighting.ambientIntensity))
+                    plain.outputNode = vec4(vec3(tint).mul(light), 1)
+                    car.materials.set(material, plain)
+                }
+                material = car.materials.get(material)
+            }
+
+            const copy = new THREE.Mesh(mesh.geometry, material)
+            copy.matrixAutoUpdate = false
+            copy.frustumCulled = false
+            this.scene.add(copy)
+            car.meshes.push({ mesh, copy })
+        })
+    }
+
+    updateCar()
+    {
+        const { cars, world } = this.game
+        const { model } = world.visualVehicle
+
+        if(model !== this.car.model)
+            this.setCar(model)
+
+        cars.group.updateMatrixWorld()
+        for(const { mesh, copy } of this.car.meshes)
+        {
+            copy.visible = mesh.visible && mesh.parent.visible
+            copy.geometry = mesh.geometry
+            copy.matrix.copy(mesh.matrixWorld)
+            copy.matrixWorldNeedsUpdate = true
+        }
     }
 
     addTown(geometries)
@@ -140,11 +213,13 @@ export class Mirror
         const { renderer } = this.game.rendering
         const { camera } = this.game.view
 
-        const wanted = this.game.quality.level === 0 && this.seesWater()
+        const wanted = this.game.quality.level === 0 && (this.game.atmosphere.wetness.value > 0.05 || this.seesWater())
         if(!wanted && this.empty)
             return
 
         this.empty = !wanted
+        if(wanted)
+            this.updateCar()
 
         // The camera under the surface, looking up the way the real one looks down
         const flip = (vector) => vector.setY(this.level * 2 - vector.y)
