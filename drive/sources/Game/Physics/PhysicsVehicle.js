@@ -4,7 +4,7 @@ import { Events } from '../Events.js'
 import { clamp, lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
 import { AIR, ENGINE_STEP, getAirHold, getInertia, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
-import { NitroTank } from './nitro.js'
+import { Nitro } from './nitro.js'
 import { Flood, getEngineDepth, getFilled, getLift, getRighting, getSkim, getSkimLift, getSoaked, getWaterDrag, getWadingPower, WATER } from './wading.js'
 import { getBump, getDug, getFooting } from './surfaces.js'
 import { HARD } from '../Land/underfoot.js'
@@ -117,7 +117,7 @@ export class PhysicsVehicle
         this.wheels.readCar()
         this.wheels.updateSettings()
 
-        this.nitro.tank = new NitroTank(car.nitro.capacity)
+        this.nitro.charge = 0
         this.drift.strength = 0
         this.drift.side = 0
 
@@ -260,6 +260,7 @@ export class PhysicsVehicle
         this.drift.slipAngle = 0
         this.drift.side = 0
         this.drift.against = 0
+        this.drift.entrySpeed = 0
 
         this.drift.update = (delta) =>
         {
@@ -269,6 +270,10 @@ export class PhysicsVehicle
             // Not while going backward, unless the slide itself turned the car that far
             const slipAngle = getSlipAngle(this.forward, this.velocity)
             const canSlide = this.wheels.inContactCount >= 2 && this.xzSpeed > settings.minSpeed && Math.abs(slipAngle) < (this.drift.side ? 2.2 : 1.3)
+
+            // From one side to the other is still the same slide
+            if(this.drift.side === 0)
+                this.drift.entrySpeed = this.xzSpeed
 
             const holding = player.drifting && canSlide
             const { side, against } = getDriftSide(this.drift, { steering: player.steering, holding, slipAngle }, delta, settings)
@@ -291,8 +296,8 @@ export class PhysicsVehicle
             if(!canSlide)
                 return
 
-            const { steering, accelerating, boosting } = player
-            const { path, yaw, gain } = getDriftMotion({ side, steering, accelerating, boosting, slipAngle, speed: this.xzSpeed }, settings)
+            const { steering, accelerating } = player
+            const { path, yaw, gain } = getDriftMotion({ side, steering, accelerating, slipAngle, speed: this.xzSpeed, entrySpeed: this.drift.entrySpeed, topSpeed: this.getTopSpeed() }, settings)
             const body = this.chassis.physical.body
 
             // Swing the back around
@@ -304,6 +309,12 @@ export class PhysicsVehicle
             const amount = this.drift.strength * delta
             this.curvePath(path * amount, 1 + gain * amount / Math.max(1, this.xzSpeed))
         }
+    }
+
+    /** Where the engine alone takes the car */
+    getTopSpeed()
+    {
+        return lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
     }
 
     /** Turns the way the car goes, seen from above */
@@ -387,38 +398,27 @@ export class PhysicsVehicle
 
     setNitro()
     {
-        this.nitro = {}
-        this.nitro.tank = new NitroTank(this.car.nitro.capacity)
-        this.nitro.burning = false
+        this.nitro = new Nitro()
+    }
 
-        this.nitro.update = (delta) =>
-        {
-            const { player } = this.game
-            const { push, topSpeed } = this.car.nitro
+    /** The fire of the nitro pushes the car over the speed of its engine */
+    burnNitro(delta)
+    {
+        const { accelerating, boosting } = this.game.player
+        const wasBurning = this.nitro.burning
+        const burning = this.nitro.update(delta, { accelerating, boosting, failed: this.flood.failed })
 
-            const burning = this.nitro.tank.update(delta, {
-                wanted: player.nitro && ! this.flood.failed,
-                drift: this.drift.strength * Math.min(1, Math.abs(this.drift.slipAngle) / this.car.drift.slipAngles[1]),
-                inAir: this.wheels.inContactCount === 0 && ! this.upsideDown.active,
-            })
+        if(burning !== wasBurning)
+            this.events.trigger(burning ? 'nitroStart' : 'nitroEnd')
 
-            if(burning !== this.nitro.burning)
-            {
-                this.nitro.burning = burning
-                this.events.trigger(burning ? 'nitroStart' : 'nitroEnd')
-            }
+        // Needs the road to push against, or every jump would go further, and a slide only costs speed
+        if(!burning || this.wheels.inContactCount < 3)
+            return
 
-            if(!burning)
-                return
-
-            // Pushes where the car goes in a slide, where it points otherwise
-            const direction = this.forward.clone()
-            if(this.xzSpeed > 1)
-                direction.lerp(this.direction, this.drift.strength * 0.7).normalize()
-
-            const strength = push * this.chassis.mass * remapClamp(this.speed, topSpeed * 0.75, topSpeed, 1, 0) * delta
-            this.chassis.physical.body.applyImpulse(direction.multiplyScalar(strength), true)
-        }
+        const { push, topSpeed } = this.car.nitro
+        const strength = push * this.chassis.mass * remapClamp(this.speed, topSpeed * 0.75, topSpeed, 1, 0)
+            * (1 - this.drift.strength) * getWadingPower(this.water.soaked, this.car.floats, this.flood.level)
+        this.chassis.physical.body.applyImpulse(this.forward.clone().multiplyScalar(strength * delta), true)
     }
 
     /**
@@ -873,19 +873,18 @@ export class PhysicsVehicle
     {
         // Drift and nitro
         this.drift.update(delta)
-        this.nitro.update(delta)
+        this.burnNitro(delta)
         this.water.update(delta)
         this.assistSteering(delta)
         this.levelInAir(delta)
         const driftStrength = this.drift.strength
 
         // Engine force
-        const topSpeed = lerp(this.topSpeed, this.topSpeedBoost, this.game.player.boosting)
-        const overflowSpeed = Math.max(0, this.speed - topSpeed)
+        const overflowSpeed = Math.max(0, this.speed - this.getTopSpeed())
         let engineForce = (this.game.player.accelerating * (1 + this.game.player.boosting * this.boostMultiplier)) * this.engineForceAmplitude / (1 + overflowSpeed) * ENGINE_STEP
 
         // The slide has its own throttle
-        engineForce *= 1 - driftStrength * 0.9
+        engineForce *= 1 - driftStrength
 
         // Coughs before it dies
         engineForce *= getWadingPower(this.water.soaked, this.car.floats, this.flood.level)

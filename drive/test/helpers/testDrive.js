@@ -19,7 +19,7 @@ export function testDrive(car, { slope = 0 } = {})
         ticker: { events: new Events(), delta: 1 / 60, deltaScaled: SCALE / 60, elapsed: 0, elapsedScaled: 0, scale: SCALE },
         world: {},
         audio: { groups: new Map() },
-        player: { accelerating: 0, steering: 0, braking: 0, boosting: 0, drifting: false, nitro: false, suspensions: [ 'low', 'low', 'low', 'low' ] },
+        player: { accelerating: 0, steering: 0, braking: 0, boosting: 0, drifting: false, suspensions: [ 'low', 'low', 'low', 'low' ] },
     }
 
     game.water = new Water()

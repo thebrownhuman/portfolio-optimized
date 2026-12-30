@@ -7,6 +7,7 @@ import { DRIFT, getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from
 const slide = (steps, inputs, start = {}) =>
 {
     const state = { side: 0, against: 0, nose: 0, path: 0, speed: 10, ...start }
+    const entrySpeed = state.speed
     const delta = 1 / 30
 
     for(let i = 0; i < steps; i++)
@@ -15,7 +16,7 @@ const slide = (steps, inputs, start = {}) =>
         const slip = state.nose - state.path
 
         Object.assign(state, getDriftSide(state, { steering, holding, slipAngle: slip }, delta))
-        const motion = getDriftMotion({ side: state.side, steering, accelerating, slipAngle: slip, speed: state.speed })
+        const motion = getDriftMotion({ side: state.side, steering, accelerating, slipAngle: slip, speed: state.speed, entrySpeed, topSpeed: 40 })
         state.nose += motion.yaw * delta
         state.path += motion.path * delta
         state.speed += motion.gain * delta
@@ -92,8 +93,8 @@ describe('getDriftMotion', () =>
     it('holds a long slide with only the first tap of steering', () =>
     {
         const end = slide(150, (i) => ({ steering: i < 5 ? 1 : 0 }))
-        expect(end.slip).toBeGreaterThan(0.35)
-        expect(end.slip).toBeLessThan(1)
+        expect(end.slip).toBeGreaterThan(0.15)
+        expect(end.slip).toBeLessThan(0.45)
         expect(end.path).toBeGreaterThan(1.5)
     })
 
@@ -109,14 +110,14 @@ describe('getDriftMotion', () =>
     {
         const end = slide(400, { steering: 1 })
         expect(end.path).toBeGreaterThan(Math.PI * 2)
-        expect(Math.abs(end.slip)).toBeLessThan(1.3)
+        expect(Math.abs(end.slip)).toBeLessThan(0.6)
     })
 
     it('links one side to the other', () =>
     {
         const end = slide(120, (i) => ({ steering: i < 50 ? 1 : - 1 }))
         expect(end.side).toBe(- 1)
-        expect(end.slip).toBeLessThan(- 0.35)
+        expect(end.slip).toBeLessThan(- 0.3)
     })
 
     it('turns around itself when slow', () =>
@@ -127,12 +128,29 @@ describe('getDriftMotion', () =>
         expect(2 / slow.path).toBeLessThan(3)
     })
 
-    it('settles at the same speed, however fast or slow the entry was', () =>
+    it('costs a bit of the speed, more the tighter it is', () =>
     {
-        const [ slow, fast ] = [ 5, 45 ].map((speed) => slide(300, { steering: 1 }, { speed }).speed)
-        expect(slow).toBeCloseTo(DRIFT.speeds[2], 1)
-        expect(fast).toBeCloseTo(DRIFT.speeds[2], 1)
-        expect(slide(300, { steering: 0.2 }, { speed: 45 }).speed).toBeGreaterThan(fast)
+        for(const speed of [ 12, 25, 45 ])
+        {
+            const [ wide, tight ] = [ - 0.4, 1 ].map((steering) => slide(300, { steering, holding: true }, { speed, side: 1 }).speed / speed)
+            expect(tight).toBeCloseTo(DRIFT.keeps[2], 1)
+            expect(wide).toBeGreaterThan(tight + 0.05)
+            expect(wide).toBeLessThan(0.95)
+        }
+    })
+
+    it('never makes the car faster than it came in, at any moment', () =>
+    {
+        for(const speed of [ 9, 15, 25, 45 ])
+            for(let steps = 1; steps < 200; steps += 7)
+                expect(slide(steps, { steering: 1 }, { speed }).speed).toBeLessThan(speed)
+    })
+
+    it('has enough left for donuts, but only with an engine that gets there', () =>
+    {
+        const spin = (topSpeed) => getDriftMotion({ side: 1, steering: 1, accelerating: 1, slipAngle: 0.4, speed: 3, entrySpeed: 3, topSpeed }).gain
+        expect(spin(40)).toBeGreaterThan(0)
+        expect(spin(3)).toBeLessThan(0)
     })
 
     it('adds no speed without the throttle', () =>

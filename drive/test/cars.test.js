@@ -54,9 +54,11 @@ describe('cars', () =>
     {
         for(const { id, drift } of cars)
         {
-            const [ wide, medium, tight ] = drift.speeds
+            const [ wide, medium, tight ] = drift.keeps
+            expect(1, id).toBeGreaterThan(wide)
             expect(wide, id).toBeGreaterThan(medium)
             expect(medium, id).toBeGreaterThan(tight)
+            expect(tight, id).toBeGreaterThan(0.7)
         }
     })
 

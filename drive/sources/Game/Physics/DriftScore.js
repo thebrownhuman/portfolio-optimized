@@ -1,7 +1,8 @@
 export const DRIFT_SCORE = {
     minStrength: 0.5, // Of the slide
-    minSlip: 0.2,     // Radians
-    rate: 9,          // Points for a second at speed 1 and an angle of one radian
+    minSlip: 0.09,    // Radians
+    maxSlip: 0.55,    // Wider than that is a spin
+    rate: 15,         // Points for a second at speed 1 and an angle of one radian
     patience: 0.9,    // Game time without a slide before the points are counted
     minimum: 60,      // Less than that isn't worth showing
     chain: 5,         // Every so many units of game time in one slide, the multiplier goes up
@@ -39,14 +40,14 @@ export class DriftScore
      */
     update(delta, { strength, slipAngle, speed })
     {
-        const { minStrength, minSlip, rate, patience, minimum } = this.settings
+        const { minStrength, minSlip, maxSlip, rate, patience, minimum } = this.settings
         const angle = Math.abs(slipAngle)
 
         if(strength > minStrength && angle > minSlip)
         {
             this.duration += delta
             this.idle = 0
-            this.points += speed * Math.min(angle, 1.2) * rate * this.multiplier * delta
+            this.points += speed * Math.min(angle, maxSlip) * rate * this.multiplier * delta
             return 0
         }
 

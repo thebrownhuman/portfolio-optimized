@@ -3,19 +3,23 @@ import { addCells, addSlats } from './parts.js'
 
 /**
  * What Safar gets on top of its model: power cells, and what it needs to go through deep water, a snorkel for the
- * air of the engine. That one is made like the rest of the car, square and in the same black, and lies on the body all
- * the way from the wing up the pillar of the windscreen.
+ * air of the engine. That one is made like the rest of the car, square and in the same black. It stands on the wing,
+ * against the bonnet, and touches the body all the way: the side is at z = 0.64, the roof at y = 0.65.
  */
 export function buildSafarExtras(kit)
 {
-    // Out of the wing, then up along the pillar
-    kit.add('detail', block(0.3, 0.13, 0.09), { ...BLACK, at: [ 0.88, 0.16, 0.8 ] })
-    kit.add('detail', bar([ [ 0.9, 0.19, 0.79 ], [ 0.68, 0.26, 0.79 ], [ 0.36, 0.62, 0.7 ], [ 0.34, 0.72, 0.7 ] ], 0.085, 0.085, { up: [ 0, 0, 1 ] }), BLACK)
+    // Out of the wing, then up on the pillar of the windscreen
+    kit.add('detail', block(0.3, 0.2, 0.14, { taperX: 0.8 }), { ...BLACK, at: [ 0.88, 0.08, 0.7 ] })
+    kit.add('detail', bar([ [ 0.86, 0.13, 0.685 ], [ 0.69, 0.18, 0.685 ], [ 0.5, 0.44, 0.67 ], [ 0.36, 0.6, 0.645 ], [ 0.34, 0.72, 0.64 ] ], 0.095, 0.095, { up: [ 0, 0, 1 ] }), BLACK)
 
-    // Its head looks ahead
-    kit.add('detail', block(0.19, 0.17, 0.16), { ...BLACK, at: [ 0.35, 0.78, 0.7 ] })
-    kit.add('detail', block(0.02, 0.11, 0.11, { bevel: 0.004 }), { ...SHADE, at: [ 0.445, 0.78, 0.7 ] })
-    addSlats(kit, 3, [ 0.45, 0.745, 0.7 ], [ 0.45, 0.815, 0.7 ], [ 0.02, 0.014, 0.11 ], { mirror: false, look: GREY })
+    // Clamps hold it there
+    kit.add('detail', block(0.05, 0.13, 0.13), { ...GREY, at: [ 0.6, 0.303, 0.67 ], turn: [ 0, 0, - 0.94 ] })
+    kit.add('detail', block(0.05, 0.13, 0.13), { ...GREY, at: [ 0.42, 0.531, 0.65 ], turn: [ 0, 0, - 0.85 ] })
+
+    // Its head sits on the edge of the roof and looks ahead
+    kit.add('detail', block(0.2, 0.18, 0.17), { ...BLACK, at: [ 0.35, 0.745, 0.625 ] })
+    kit.add('detail', block(0.02, 0.12, 0.12, { bevel: 0.004 }), { ...SHADE, at: [ 0.45, 0.745, 0.625 ] })
+    addSlats(kit, 3, [ 0.455, 0.71, 0.625 ], [ 0.455, 0.78, 0.625 ], [ 0.02, 0.014, 0.12 ], { mirror: false, look: GREY })
 
     // Power cells in the bed, side by side
     addCells(kit, [ - 0.34, 0, 0.34 ].map((z) => [ - 0.76, 0.156, z ]), { size: 0.265, bus: - 1.06, end: - 1.14 })

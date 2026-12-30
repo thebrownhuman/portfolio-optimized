@@ -46,6 +46,7 @@ export class CarEffects
         this.loose = 0 // The same for dust and earth
         this.wheels = Array.from({ length: 4 }, () => ({ point: new THREE.Vector3(), strength: 0, smoke: new Rhythm(), dust: new Rhythm(), clods: new Rhythm(), water: new Rhythm() }))
         this.exhausts = []
+        this.effort = 0
         this.steam = new Rhythm()
         this.place = new THREE.Vector3()
 
@@ -60,7 +61,7 @@ export class CarEffects
         this.car = car
         this.chassis = chassis
         this.flames.setCar(car, chassis)
-        this.exhausts = car.smokes ? car.exhausts.map((mouth) => ({ mouth, rhythm: new Rhythm() })) : []
+        this.exhausts = car.exhausts.map((mouth) => ({ mouth, rhythm: new Rhythm() }))
     }
 
     /** From a place on the car to one in the world */
@@ -89,7 +90,7 @@ export class CarEffects
         const { drift, velocity, xzSpeed, forward, water } = physicalVehicle
 
         // Back wheels slide in a drift, brakes lock all of them
-        const drifting = drift.strength * remapClamp(Math.abs(drift.slipAngle), 0.12, 0.45, 0, 1)
+        const drifting = drift.strength * remapClamp(Math.abs(drift.slipAngle), 0.05, 0.22, 0, 1)
         const locked = player.braking ? remapClamp(xzSpeed, 3, 9, 0, 0.6) : 0
         const spin = Math.abs(player.accelerating) * remapClamp(xzSpeed, 1, 9, 0.5 + player.boosting * 0.5, 0)
 
@@ -220,7 +221,7 @@ export class CarEffects
         }
     }
 
-    /** Thin smoke behind the car: a bit while it waits, darker when it has to pull away */
+    /** Air out of the exhausts: a bit while the car waits, a cloud with each kick of the throttle, darker when it has to pull away */
     updateExhausts(delta)
     {
         const { player, physicalVehicle, water } = this.game
@@ -229,27 +230,35 @@ export class CarEffects
         if(flood.failed)
             return
 
-        const effort = Math.abs(player.accelerating) * remapClamp(xzSpeed, 0, 7, 1, 0.25)
+        const throttle = Math.abs(player.accelerating) * (0.8 + player.boosting * 0.2)
+        const effort = throttle * remapClamp(xzSpeed, 0, 7 + player.boosting * 18, 1, 0.3)
+        const kick = Math.max(0, throttle - this.effort)
+        this.effort = lerp(this.effort, throttle, Math.min(1, delta * 4))
+
+        const { soot, size } = this.car.fumes
+        const back = Math.cos(this.car.exhaustAngle)
+        const up = Math.sin(this.car.exhaustAngle)
 
         for(const { mouth, rhythm } of this.exhausts)
         {
-            for(let i = rhythm.count(4 + effort * 9, delta); i > 0; i--)
+            for(let i = rhythm.count(5 + effort * 9 + kick * 14, delta); i > 0; i--)
             {
                 const place = this.locate(...mouth)
+                const speed = 0.7 + effort + kick * 1.2
 
                 // Bubbles up next to the car
                 place.y = Math.max(place.y, water.getLevel(place.x, place.z))
 
                 this.puffs.add(place, [
-                    velocity.x * 0.25 - forward.x * (0.7 + effort) + spread(0.12),
-                    0.12,
-                    velocity.z * 0.25 - forward.z * (0.7 + effort) + spread(0.12),
+                    velocity.x * 0.25 - forward.x * speed * back + spread(0.12),
+                    0.12 + speed * up,
+                    velocity.z * 0.25 - forward.z * speed * back + spread(0.12),
                 ], {
-                    tone: 0.5 - (0.5 - SOOT) * effort * 0.7,
-                    size: (0.2 + Math.random() * 0.12) * (1 + effort * 0.7),
-                    life: 0.7 + effort * 0.5,
+                    tone: lerp(lerp(STEAM, 0.45, soot), SOOT, Math.max(effort, kick) * soot * 0.9),
+                    size: (0.2 + Math.random() * 0.12) * (1 + effort * 0.7) * size,
+                    life: (0.7 + effort * 0.5) * Math.sqrt(size),
                     rise: 0.5,
-                    density: 0.3 + effort * 0.3,
+                    density: Math.min(0.9, (0.34 + effort * 0.3) * size),
                 })
             }
         }

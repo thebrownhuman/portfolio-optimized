@@ -26,7 +26,6 @@ export class Player
         this.boosting = 0
         this.braking = 0
         this.drifting = false
-        this.nitro = false
         this.slidingInsteadOfJumping = false
         this.suspensions = ['low', 'low', 'low', 'low'] // What the keys ask for
         this.twitch = null // The wheel that jumps with the horn
@@ -213,7 +212,6 @@ export class Player
             { name: 'boost',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.ShiftLeft', 'Keyboard.ShiftRight', 'Gamepad.circle' ] },
             { name: 'brake',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyB', 'Keyboard.ControlLeft', 'Gamepad.square' ] },
             { name: 'drift',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyC', 'Keyboard.KeyX', 'Gamepad.l1' ] },
-            { name: 'nitro',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyN', 'Keyboard.KeyQ', 'Gamepad.r1' ] },
             { name: 'respawn',               categories: [ 'wandering',                       ], keys: [ 'Keyboard.KeyR', 'Gamepad.select' ] },
             { name: 'suspensions',           categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad5', 'Keyboard.Space', 'Gamepad.triangle' ] },
             { name: 'suspensionsFront',      categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad8' ] },
@@ -611,7 +609,6 @@ export class Player
         this.boosting = 0
         this.braking = 0
         this.drifting = false
-        this.nitro = false
 
         if(this.state === Player.STATE_PARKED)
             this.braking = 1
@@ -647,17 +644,6 @@ export class Player
          * Drifting
          */
         this.drifting = this.game.inputs.actions.get('drift').active || this.slidingInsteadOfJumping
-
-        /**
-         * Nitro, goes with a full throttle
-         */
-        this.nitro = this.game.inputs.actions.get('nitro').active && !this.braking
-
-        if(this.nitro && this.game.physicalVehicle.nitro.burning)
-        {
-            this.accelerating = 1
-            this.boosting = 1
-        }
 
         /**
          * Steering
@@ -717,7 +703,7 @@ export class Player
         this.updateDriftScore()
 
         // View > Speed lines
-        if((this.boosting && this.accelerating && this.game.physicalVehicle.speed > 15) || this.game.physicalVehicle.nitro.burning)
+        if(this.boosting && this.accelerating && this.game.physicalVehicle.speed > 15)
             this.game.view.speedLines.strength = 1
         else
             this.game.view.speedLines.strength = 0

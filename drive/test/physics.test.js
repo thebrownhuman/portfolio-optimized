@@ -109,6 +109,28 @@ describe.each(cars)('$id at its limits', (car) =>
         expect(span(after.slice(60), 'yaw')).toBeLessThan(0.02)
     })
 
+    it.each([ 0, 1 ])('loses a bit of its speed in a drift and never gains any, boosting %i', (boosting) =>
+    {
+        const { drive, vehicle } = testDrive(car)
+        drive(1)
+        drive(4, { accelerating: 1, boosting })
+        const entry = vehicle.xzSpeed
+        const frames = drive(2.5, { drifting: true, steering: 1 })
+        const speeds = frames.map(({ speed }) => speed)
+
+        expect(Math.max(...speeds)).toBeLessThan(entry * 1.03)
+        expect(speeds.at(- 1)).toBeLessThan(entry * 0.86)
+        expect(speeds.at(- 1)).toBeGreaterThan(entry * 0.65)
+
+        // The nose points into the bend, but the car doesn't go sideways
+        expect(vehicle.drift.slipAngle).toBeGreaterThan(0.25)
+        expect(vehicle.drift.slipAngle).toBeLessThan(0.55)
+
+        // And it leaves the slide without a swing
+        const after = drive(1.5, { drifting: false, steering: 0 })
+        expect(span(after.slice(60), 'yaw')).toBeLessThan(0.05)
+    })
+
     it('stays on its wheels when it brakes hard', () =>
     {
         for(const seconds of [ 0.7, 1, 1.5, 5 ])
