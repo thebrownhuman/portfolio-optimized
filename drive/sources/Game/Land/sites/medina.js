@@ -264,7 +264,7 @@ export function gate(kit, half, color = '#c37c50')
     kit.wall(0, - 0.4, 0, width, 7.6, 1.7, [ { ...opening, height: 5.8 } ], color, 'mud')
     for(const side of [ - 1, 1 ])
     {
-        kit.archTrim(0, 0, 0.83 * side, opening, 0.55, 0.16 * side, '#1f6f8c', 'tile')
+        kit.archTrim(0, 0, 0.83 * side, opening, 0.55, 0.16, '#1f6f8c', 'tile', { ry: side > 0 ? 0 : Math.PI })
         kit.box((open / 2 + 2.3) * side, - 0.5, 0, 2.6, 9.4, 2.8, color, 'mud', { taper: 0.93 })
         kit.block((open / 2 + 2.1) * side, - 0.5, 0, 2.8, 7, 2.6)
         for(const a of [ - 1, 1 ])
@@ -287,7 +287,7 @@ export function gate(kit, half, color = '#c37c50')
 function buildGates(site)
 {
     const { kit } = site
-    for(const [ name, part ] of [ [ 'medinaStreet', 0.045 ], [ 'medinaStreet', 0.9 ], [ 'medinaGate', 0.7 ] ])
+    for(const [ name, part ] of [ [ 'medinaStreet', 0.2 ], [ 'medinaStreet', 0.865 ], [ 'medinaGate', 0.55 ] ])
     {
         const { x, z, angle } = along(name, part)
         const { half } = road(name)

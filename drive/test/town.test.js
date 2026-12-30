@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { buildLand } from '../sources/Game/Land/build.js'
 import { buildChart, INKS } from '../sources/Game/Land/chart.js'
 import { BOARDS, placeBoards } from '../sources/Game/Land/content.js'
-import { RESPAWNS, WATER_LEVEL } from '../sources/Game/Land/layout.js'
+import { along, RESPAWNS, roads, WATER_LEVEL } from '../sources/Game/Land/layout.js'
 import { BRICKS, EXPLOSIVES, RAMPS } from '../sources/Game/Land/stunts.js'
 import { buildTown, Site } from '../sources/Game/Land/town.js'
 
@@ -68,6 +68,39 @@ describe('town', () =>
     {
         const again = buildTown(buildLand())
         expect(again.colliders).toEqual(town.colliders)
+    })
+})
+
+describe('roads', () =>
+{
+    it('have nothing solid standing in them', () =>
+    {
+        const KERB = 0.8 // This much of the edge may be taken
+        const solids = town.colliders.filter(({ size, category }) => size && category !== 'floor')
+        const found = []
+
+        // The drift park is a field with posts to go around
+        for(const { name, half, total } of roads.filter(road => road.name !== 'driftPark'))
+            for(let part = 0; part < 1; part += 0.5 / total)
+            {
+                const { x, z } = along(name, part)
+                const ground = height(x, z)
+
+                for(const solid of solids)
+                {
+                    const [ wide, tall, deep ] = solid.shape === 'cuboid' ? solid.size : [ solid.size[1], solid.size[0], solid.size[1] ]
+                    if(solid.y + tall < ground + 0.3 || solid.y - tall > ground + 2)
+                        continue
+
+                    // From the middle of the road to its nearest side
+                    const [ dx, dz, sin, cos ] = [ x - solid.x, z - solid.z, Math.sin(solid.ry), Math.cos(solid.ry) ]
+                    const away = Math.hypot(Math.max(Math.abs(dx * cos - dz * sin) - wide, 0), Math.max(Math.abs(dx * sin + dz * cos) - deep, 0))
+                    if(away < half - KERB)
+                        found.push(`${name} at ${part.toFixed(2)}: ${solid.shape} ${solid.x.toFixed(1)} ${solid.z.toFixed(1)}, ${away.toFixed(1)} of ${half}`)
+                }
+            }
+
+        expect(found).toEqual([])
     })
 })
 
