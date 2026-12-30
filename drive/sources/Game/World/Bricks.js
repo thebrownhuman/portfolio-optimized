@@ -42,7 +42,7 @@ export class Bricks
                         mass: 0.1,
                         sleeping: true,
                         colliders: [ { shape: 'cuboid', parameters: BRICK, category: 'object' } ],
-                        waterGravityMultiplier: - 1,
+                        lift: 0.7, // Stone
                         contactThreshold: 15,
                         onCollision: (force, position) =>
                         {

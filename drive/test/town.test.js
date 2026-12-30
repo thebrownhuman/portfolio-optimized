@@ -3,7 +3,7 @@ import { buildLand } from '../sources/Game/Land/build.js'
 import { buildChart, INKS } from '../sources/Game/Land/chart.js'
 import { BOARDS, placeBoards } from '../sources/Game/Land/content.js'
 import { along, RESPAWNS, roads, WATER_LEVEL } from '../sources/Game/Land/layout.js'
-import { BRICKS, EXPLOSIVES, RAMPS } from '../sources/Game/Land/stunts.js'
+import { BRICKS, CRATE_SIZE, EXPLOSIVES, RAMPS } from '../sources/Game/Land/stunts.js'
 import { buildTown, Site } from '../sources/Game/Land/town.js'
 
 let site = null
@@ -136,8 +136,17 @@ describe('stunts', () =>
 {
     it('stand on dry ground', () =>
     {
-        for(const { x, z } of [ ...RAMPS, ...BRICKS, ...EXPLOSIVES ])
+        for(const { x, z } of [ ...RAMPS, ...BRICKS, ...EXPLOSIVES.filter(({ isAdrift }) => !isAdrift) ])
             expect(height(x, z), `${x} ${z}`).toBeGreaterThan(WATER_LEVEL)
+    })
+
+    it('float where the water is deep enough', () =>
+    {
+        const adrift = EXPLOSIVES.filter(({ isAdrift }) => isAdrift)
+
+        expect(adrift.length).toBeGreaterThan(0)
+        for(const { x, z } of adrift)
+            expect(height(x, z), `${x} ${z}`).toBeLessThan(WATER_LEVEL - CRATE_SIZE)
     })
 })
 

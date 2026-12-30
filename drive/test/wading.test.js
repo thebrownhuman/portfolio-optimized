@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cars, getWheelY } from '../sources/data/cars.js'
 import { WATER_DEPTH } from '../sources/Game/Land/layout.js'
-import { Flood, FLOOD, getEngineDepth, getLooseGrip, getLift, getSoaked, getWaterDrag, getWadingPower } from '../sources/Game/Physics/wading.js'
+import { Flood, FLOOD, getEngineDepth, getLift, getSoaked, getWaterDrag, getWadingPower } from '../sources/Game/Physics/wading.js'
 import { getThrown } from '../sources/Game/utilities/thrown.js'
+import { HARD } from '../sources/Game/Land/underfoot.js'
 import { testDrive } from './helpers/testDrive.js'
 
 vi.mock('../sources/Game/Game.js', () => ({ Game: { getInstance: () => globalThis.testGame } }))
@@ -185,6 +186,28 @@ describe('water that holds a car back', () =>
         }
     })
 
+    it('rolls a closed car that fell in on its roof back onto its wheels', () =>
+    {
+        for(const car of cars.filter(({ floats }) => floats))
+        {
+            for(const turn of [ 1.6, 2.6, Math.PI ])
+            {
+                const { game, vehicle, drive } = testDrive(car)
+                game.water.surfaceElevation = 1.2
+
+                // A bed like in the game, or wheels that point up feel the inside of the block
+                game.physics.physicals[0].body.setEnabled(false)
+                game.physics.getPhysical({ type: 'fixed', friction: 0.2, colliders: [ { shape: 'heightfield', parameters: [ 40, 40, new Float32Array(41 * 41), { x: 40, y: 1, z: 40 } ], category: 'floor' } ] })
+
+                vehicle.moveTo({ x: 0, y: 2, z: 0 }, 0)
+                vehicle.chassis.physical.body.setRotation({ x: Math.sin(turn / 2), y: 0, z: 0, w: Math.cos(turn / 2) }, true)
+                const frames = drive(3, { accelerating: 0, steering: 0 })
+                expect(frames[2].up, car.id).toBeLessThan(0.2)
+                expect(frames.at(- 1).up, `${car.id} from ${turn}`).toBeGreaterThan(0.9)
+            }
+        }
+    })
+
     it('pulls down the end with the engine', () =>
     {
         for(const car of cars.filter((car) => car.floats))
@@ -215,11 +238,13 @@ describe('water that holds a car back', () =>
 
 describe('what wheels throw', () =>
 {
+    const SAND = { ...HARD, hard: 0, sand: 1 }
+
     it('is dust on sand, water in water and nothing on a dry road', () =>
     {
-        const road = getThrown({ paved: 1, speed: 20 })
-        const sand = getThrown({ paved: 0, speed: 20 })
-        const ford = getThrown({ paved: 0, speed: 20, depth: 0.3 })
+        const road = getThrown({ speed: 20 })
+        const sand = getThrown({ ground: SAND, speed: 20 })
+        const ford = getThrown({ ground: SAND, speed: 20, depth: 0.3 })
 
         expect(road).toEqual({ dust: 0, clods: 0, water: 0 })
         expect(sand.dust).toBeGreaterThan(0.5)
@@ -230,24 +255,25 @@ describe('what wheels throw', () =>
 
     it('is clods instead of dust in the rain, and spray on the road', () =>
     {
-        const dry = getThrown({ paved: 0, speed: 12 })
-        const wet = getThrown({ paved: 0, speed: 12, wet: 1 })
+        const dry = getThrown({ ground: SAND, speed: 12 })
+        const wet = getThrown({ ground: SAND, speed: 12, wet: 1 })
         expect(wet.dust).toBeLessThan(dry.dust * 0.3)
         expect(wet.clods).toBeGreaterThan(dry.clods)
-        expect(getThrown({ paved: 1, speed: 12, wet: 1 }).water).toBeGreaterThan(0.1)
+        expect(getThrown({ speed: 12, wet: 1 }).water).toBeGreaterThan(0.1)
     })
 
     it('stops with the car, unless its wheels spin', () =>
     {
-        expect(getThrown({ paved: 0, speed: 0 })).toEqual({ dust: 0, clods: 0, water: 0 })
-        expect(getThrown({ paved: 0, speed: 0, spin: 1 }).clods).toBeGreaterThan(0.5)
+        expect(getThrown({ ground: SAND, speed: 0 })).toEqual({ dust: 0, clods: 0, water: 0 })
+        expect(getThrown({ ground: SAND, speed: 0, spin: 1 }).clods).toBeGreaterThan(0.5)
     })
 
-    it('takes a little grip from cars that are not made for it', () =>
+    it('is water out of a puddle, powder out of snow and little from grass', () =>
     {
-        expect(getLooseGrip(1, 0.8)).toBe(1)
-        expect(getLooseGrip(0, 0.8)).toBeCloseTo(0.8)
-        for(const car of cars)
-            expect(car.offRoad).toBeGreaterThan(0.7)
+        const [ dry, puddle ] = [ 0, 1 ].map((pool) => getThrown({ ground: { ...SAND, pool }, speed: 12, wet: 1 }))
+        expect(puddle.water).toBeGreaterThan(0.8)
+        expect(puddle.clods).toBeLessThan(dry.clods)
+        expect(getThrown({ ground: { ...HARD, snow: 1 }, speed: 12, wet: 1 }).dust).toBeGreaterThan(0.5)
+        expect(getThrown({ ground: { ...HARD, hard: 0, grass: 1 }, speed: 12 }).dust).toBeLessThan(getThrown({ ground: SAND, speed: 12 }).dust * 0.6)
     })
 })

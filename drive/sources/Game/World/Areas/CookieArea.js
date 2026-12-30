@@ -241,7 +241,6 @@ export class CookieArea extends Area
                     enabled: onTable,
                     mass: this.cookies.mass,
                     colliders: [ { shape: 'cylinder', parameters: [ 0.55 / 2, 1.25 / 2 ], category: 'object' } ],
-                    waterGravityMultiplier: - 1
                 },
             )
 

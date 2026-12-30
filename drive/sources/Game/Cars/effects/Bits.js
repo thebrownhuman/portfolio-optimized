@@ -8,9 +8,10 @@ const GRAVITY = 9.81
 /** What it is */
 export const EARTH = 0
 export const DROP = 1
+export const FLAKE = 0.5 // Snow
 
 /**
- * Small things that fly in a curve and fall down again: drops of water, clods of earth.
+ * Small things that fly in a curve and fall down again: drops of water, clods of earth and snow.
  * Written once like the puffs
  */
 export class Bits
@@ -53,7 +54,7 @@ export class Bits
         {
             const earth = terrain.colorNode(terrain.terrainNode(birth.xz)).mul(0.62)
             const light = lighting.colorUniform.mul(lighting.intensityUniform).mul(0.4).add(lighting.ambientColor.mul(lighting.ambientIntensity))
-            return mix(earth, vec3(0.8, 0.9, 0.95), look.x).mul(light)
+            return mix(earth, vec3(0.8, 0.9, 0.95), look.x.mul(2).min(1)).mul(light)
         })())
         const kind = varying(look.x)
         const thick = varying(age.oneMinus().max(0).pow(select(isDrop, 0.9, 0.25)))

@@ -5,7 +5,9 @@ import { clamp, lerp, remap, remapClamp, smallestAngle } from '../utilities/math
 import { AIR, ENGINE_STEP, getAirHold, getInertia, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
-import { Flood, getEngineDepth, getLift, getLooseGrip, getSoaked, getWadingPower, getWaterDrag, WATER } from './wading.js'
+import { Flood, getEngineDepth, getFilled, getLift, getRighting, getSkim, getSkimLift, getSoaked, getWaterDrag, getWadingPower, WATER } from './wading.js'
+import { getBump, getDug, getFooting } from './surfaces.js'
+import { HARD } from '../Land/underfoot.js'
 import { getWheelY } from '../../data/cars.js'
 
 export class PhysicsVehicle
@@ -148,7 +150,6 @@ export class PhysicsVehicle
             position: this.position,
             rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), Math.PI * 0),
             canSleep: false,
-            waterGravityMultiplier: 0,
             onCollision: (force, position) =>
             {
                 this.game.audio.groups.get('hitDefault').playRandomNext(force, position)
@@ -177,7 +178,9 @@ export class PhysicsVehicle
             wheel.inContact = false
             wheel.wasInContact = false
             wheel.contactPoint = null
-            wheel.paved = 1 // How much of the ground under it is a road
+            wheel.ground = HARD // What it stands on
+            wheel.footing = getFooting(HARD) // What that does to it
+            wheel.dug = 0 // How far it has dug itself in
             wheel.suspensionLength = null
             wheel.suspensionState = 'low'
             wheel.lastTouchTime = this.game.ticker.elapsed
@@ -418,12 +421,17 @@ export class PhysicsVehicle
         }
     }
 
-    /** The sea is a floor under 1.2 m of water. Cars drive on it, for as long as their engine takes it */
+    /**
+     * The sea is a floor under 1.2 m of water. Cars with a snorkel drive on it, the others skim, swim and sink.
+     * Each corner of the car has its own share of water under it, so it pitches and rolls with the waves
+     */
     setWater()
     {
         this.water = {}
         this.water.depth = 0 // Above the ground the car stands on, in metres
         this.water.soaked = 0 // Share of the car that is in it
+        this.water.level = this.game.water.surfaceElevation // Height of the surface where the car is
+        this.water.skim = 0 // From 0 to 1, how much it slides over the water
         this.water.isFrozen = false
         this.water.isIn = false
 
@@ -431,11 +439,14 @@ export class PhysicsVehicle
 
         this.water.update = (delta) =>
         {
-            const { body } = this.chassis.physical
+            const { water, world, ticker } = this.game
 
-            this.water.isFrozen = this.game.world.waterSurface?.iceRatio.value > 0.5
-            this.water.depth = this.water.isFrozen ? 0 : Math.max(0, this.game.water.surfaceElevation - (this.position.y - this.clearance))
+            this.water.isFrozen = world.waterSurface?.iceRatio.value > 0.5
+            const flow = water.getFlow(this.position.x, this.position.z)
+            this.water.level = water.getLevel(this.position.x, this.position.z, flow)
+            this.water.depth = this.water.isFrozen ? 0 : Math.max(0, this.water.level - (this.position.y - this.clearance))
             this.water.soaked = getSoaked(this.water.depth, this.height)
+            this.water.skim = 0
 
             // In with a splash, whether it drives or falls
             if(this.water.depth > 0.12 && !this.water.isIn)
@@ -448,72 +459,157 @@ export class PhysicsVehicle
             else if(this.water.depth < 0.03)
                 this.water.isIn = false
 
-            // Water is slow to get out of the way, and carries a part of the car
             if(this.water.soaked > 0)
             {
-                const swims = this.car.floats
-                const waves = Math.sin(this.game.ticker.elapsed * 1.7) * WATER.waves
-                const afloat = getSoaked(this.water.depth + waves, this.height)
-
-                const linearVelocity = body.linvel()
-                const drag = getWaterDrag(this.water.soaked, this.speed, delta, swims)
-                linearVelocity.x *= drag
-                linearVelocity.z *= drag
-                linearVelocity.y *= Math.exp(- this.water.soaked * WATER.damping * delta)
-                linearVelocity.y -= this.game.physics.world.gravity.y * getLift(afloat, swims, this.flood.level) * delta
-
-                const angularVelocity = body.angvel()
-                const calm = Math.exp(- this.water.soaked * WATER.damping * delta)
-                angularVelocity.x *= calm
-                angularVelocity.z *= calm
-
-                // The water keeps a car level that swims, until the end with the engine pulls it down
-                if(swims && this.water.soaked > 0.5)
-                {
-                    const pitch = - this.forward.y - this.flood.level * WATER.pull * Math.sign(this.car.intake[0]) + waves
-                    const roll = - this.sideward.y
-                    const hold = 9 * this.water.soaked * delta
-                    angularVelocity.x += (this.sideward.x * pitch - this.forward.x * roll) * hold
-                    angularVelocity.z += (this.sideward.z * pitch - this.forward.z * roll) * hold
-                }
-
-                // Wheels with nothing to stand on still turn in the water: enough to get back to the beach in time
-                const paddles = this.wheels.items.filter((wheel) => !wheel.inContact).length / 4
-                if(swims && !this.flood.failed && paddles > 0)
-                {
-                    const { accelerating, steering } = this.game.player
-                    const push = accelerating * this.water.soaked * paddles * WATER.paddle * delta
-                    linearVelocity.x += this.forward.x * push
-                    linearVelocity.z += this.forward.z * push
-                    angularVelocity.y += (steering * Math.sign(accelerating) * WATER.rudder - angularVelocity.y) * (1 - calm) * paddles
-                }
-
-                body.setLinvel(linearVelocity)
-                body.setAngvel(angularVelocity)
+                this.water.resist(delta, flow)
+                this.water.carry(delta, flow)
             }
 
             // It is the engine that must not get wet, wherever that is on this car and however the car lies
             const wet = this.water.isFrozen ? - Infinity : getEngineDepth({
-                surface: this.game.water.surfaceElevation,
+                surface: this.water.level,
                 position: this.position,
                 forward: this.forward,
                 upward: this.upward,
             }, this.car.intake)
-            const event = this.flood.update(delta / this.game.ticker.scale, wet)
+            const event = this.flood.update(delta / ticker.scale, wet)
             if(event)
                 this.events.trigger(event === 'failure' ? 'engineFailure' : 'engineWarning')
+        }
+
+        /** Water is slow to get out of the way. It takes the car along where it runs, and holds it more sideways */
+        this.water.resist = (delta, flow) =>
+        {
+            const { body } = this.chassis.physical
+            const { soaked } = this.water
+            const swims = this.car.floats
+
+            const linearVelocity = body.linvel()
+            const angularVelocity = body.angvel()
+
+            const [ x, z ] = [ linearVelocity.x - flow.x, linearVelocity.z - flow.z ]
+            const speed = Math.hypot(x, z)
+            const long = Math.hypot(this.forward.x, this.forward.z) || 1
+            const [ frontX, frontZ ] = [ this.forward.x / long, this.forward.z / long ]
+            const along = x * frontX + z * frontZ
+            const across = z * frontX - x * frontZ
+
+            if(swims)
+                this.water.skim = getSkim(along, this.forward, this.upward)
+
+            const drag = getWaterDrag(soaked, speed, delta, swims, this.water.skim)
+            let front = along * drag
+            const side = across * drag ** WATER.keel
+
+            const calm = Math.exp(- soaked * WATER.damping * delta)
+            angularVelocity.x *= calm
+            angularVelocity.z *= calm
+
+            if(swims)
+            {
+                const righting = getRighting(soaked, this.upward, this.forward, this.flood.filled)
+                angularVelocity.x += righting.x * delta
+                angularVelocity.z += righting.z * delta
+            }
+
+            // Wheels with nothing to stand on still turn in the water: enough to get back to the beach in time
+            const paddles = 1 - this.wheels.inContactCount / 4
+            if(swims && !this.flood.failed && paddles > 0)
+            {
+                const { accelerating, steering } = this.game.player
+                front += accelerating * soaked * paddles * WATER.paddle * delta
+                angularVelocity.y += (steering * Math.sign(accelerating) * WATER.rudder - angularVelocity.y) * (1 - calm) * paddles
+            }
+
+            linearVelocity.x = flow.x + frontX * front - frontZ * side
+            linearVelocity.z = flow.z + frontZ * front + frontX * side
+
+            body.setLinvel(linearVelocity, true)
+            body.setAngvel(angularVelocity, true)
+        }
+
+        const corner = new THREE.Vector3()
+        const arm = new THREE.Vector3()
+
+        /** The water carries what is in it, corner by corner, and brakes how each one bobs */
+        this.water.carry = (delta, flow) =>
+        {
+            const { water, physics } = this.game
+            const { body } = this.chassis.physical
+            const swims = this.car.floats
+            const gravity = - physics.world.gravity.y
+            const share = this.chassis.mass / 4 * delta
+            const linearVelocity = body.linvel()
+            const angularVelocity = body.angvel()
+            const middle = body.worldCom()
+            const half = this.height / 2 * Math.max(Math.abs(this.upward.y), 0.5)
+            const forwardSpeed = this.velocity.dot(this.forward)
+
+            for(const { basePosition } of this.wheels.items)
+            {
+                corner.set(basePosition.x, this.height / 2 - this.clearance, basePosition.z).applyQuaternion(this.quaternion).add(this.position)
+                const soaked = clamp((water.getLevel(corner.x, corner.z, flow) - corner.y + half) / (half * 2), 0, 1)
+                if(soaked === 0)
+                    continue
+
+                arm.copy(corner).sub(middle)
+                const rising = linearVelocity.y + angularVelocity.z * arm.x - angularVelocity.x * arm.z
+                const filled = getFilled(this.flood.filled, basePosition.x * this.car.intake[0] > 0)
+                const lift = getLift(soaked, swims, filled) + getSkimLift(soaked, forwardSpeed, this.water.skim, gravity)
+                const force = gravity * lift - WATER.damping * soaked * (rising - water.getRise(corner.x, corner.z, flow))
+                body.applyImpulseAtPoint({ x: 0, y: force * share, z: 0 }, corner, true)
+            }
         }
     }
 
     /** What kind of ground is under a wheel. Bridges and ramps stand above the land */
-    getPaved({ contactPoint, inContact })
+    getGround({ contactPoint, inContact }, weather)
     {
         const { land } = this.game
 
         if(!land || !inContact || contactPoint.y > land.getHeight(contactPoint.x, contactPoint.z) + 0.2)
-            return 1
+            return HARD
 
-        return land.getPaved(contactPoint.x, contactPoint.z)
+        return land.underfoot.at(contactPoint.x, contactPoint.z, weather)
+    }
+
+    /** Feels the ground under each wheel, before the controller works with it */
+    updateFootings(delta)
+    {
+        const { player, nature, atmosphere } = this.game
+        const wetness = this.water.depth > 0 ? 1 : atmosphere?.wetness.value ?? 0
+        const weather = { cover: nature?.cover.value ?? 0, wetness }
+        const spin = Math.abs(player.accelerating) * remapClamp(this.xzSpeed, 0, 2.5, 1, 0)
+
+        for(const wheel of this.wheels.items)
+        {
+            wheel.ground = this.getGround(wheel, weather)
+            wheel.footing = getFooting(wheel.ground, { offRoad: this.car.offRoad, speed: this.xzSpeed, wetness, dug: wheel.dug })
+            wheel.dug = wheel.inContact ? getDug(wheel.dug, { spin, sink: wheel.footing.sink, speed: this.xzSpeed }, delta) : 0
+        }
+    }
+
+    /** Soft ground and puddles brake the car. If they are only under one side, they pull it over there */
+    resistGround(delta)
+    {
+        if(this.xzSpeed < 0.01)
+            return
+
+        const { body } = this.chassis.physical
+        const { x, z } = body.linvel()
+        const { y } = body.worldCom()
+
+        // Fades out with the last bit of speed, so it never pushes the car back
+        const strength = this.chassis.mass / 4 * delta * Math.min(1, this.xzSpeed) / this.xzSpeed * (1 - this.drift.strength * 0.6)
+
+        for(const { inContact, contactPoint, footing } of this.wheels.items)
+        {
+            if(!inContact || !footing.drag)
+                continue
+
+            const force = - footing.drag * strength
+            body.applyImpulseAtPoint({ x: x * force, y: 0, z: z * force }, { x: contactPoint.x, y, z: contactPoint.z }, true)
+        }
     }
 
     setStop()
@@ -839,19 +935,18 @@ export class PhysicsVehicle
 
         const { waterSurface } = this.game.world
         this.wheels.iceRatio = 0
+        this.updateFootings(delta)
 
         for(let i = 0; i < 4; i++)
         {
             this.controller.setWheelBrake(i, brake)
             this.controller.setWheelEngineForce(i, engineForce)
-            this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]])
             this.controller.setWheelSuspensionStiffness(i, this.suspensionsStiffness[this.game.player.suspensions[i]])
 
             // Drift, loose ground and ice slip
             const wheel = this.wheels.items[i]
-            wheel.paved = this.getPaved(wheel)
-            const grip = this.wheels.settings.frictionSlip * getLooseGrip(wheel.paved, this.car.offRoad)
-            let friction = lerp(grip, this.car.drift.friction, driftStrength)
+            const { grip, sink, rough } = wheel.footing
+            let friction = lerp(this.wheels.settings.frictionSlip * grip, this.car.drift.friction, driftStrength)
             const groundObject = this.controller.wheelGroundObject(i)
 
             if(groundObject && waterSurface && groundObject.parent() === waterSurface.ice.physical.body)
@@ -862,12 +957,18 @@ export class PhysicsVehicle
 
             this.controller.setWheelFrictionSlip(i, friction)
 
+            // A wheel that sinks in is closer to the ground, stones lift it
+            const bump = rough ? rough * getBump(wheel.contactPoint.x, wheel.contactPoint.z) : 0
+            this.controller.setWheelRadius(i, this.wheels.settings.radius - sink)
+            this.controller.setWheelSuspensionRestLength(i, this.suspensionsHeights[this.game.player.suspensions[i]] + bump)
+
             // The controller takes this part of the sideways speed away in every step, however short that is
             this.controller.setWheelSideFrictionStiffness(i, this.wheels.settings.sideFrictionStiffness * delta / ENGINE_STEP)
         }
 
         this.updateController(delta)
         this.carryWeight(delta)
+        this.resistGround(delta)
     }
 
     updateController(delta)

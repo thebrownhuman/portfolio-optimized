@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../../Game.js'
 import { getThrown } from '../../utilities/thrown.js'
-import { remapClamp } from '../../utilities/maths.js'
-import { Bits, DROP, EARTH } from './Bits.js'
+import { lerp, remapClamp } from '../../utilities/maths.js'
+import { Bits, DROP, EARTH, FLAKE } from './Bits.js'
 import { NitroFlames } from './NitroFlames.js'
 import { DUST, Puffs, SOOT, STEAM } from './Puffs.js'
 import { SkidMarks } from './SkidMarks.js'
@@ -99,7 +99,7 @@ export class CarEffects
 
         this.wheels.forEach((wheel, i) =>
         {
-            const { inContact, contactPoint, paved } = physicalVehicle.wheels.items[i]
+            const { inContact, contactPoint, ground } = physicalVehicle.wheels.items[i]
             const isBack = i > 1
             wheel.strength = 0
 
@@ -109,9 +109,9 @@ export class CarEffects
             wheel.point.copy(contactPoint)
             wheel.strength = Math.max(locked, isBack ? drifting : drifting > 0.8 ? 0.3 : 0)
 
-            const depth = this.game.water.surfaceElevation - contactPoint.y
-            const thrown = getThrown({ paved, depth: water.isFrozen ? 0 : depth, speed: xzSpeed, slip: wheel.strength, spin: physicalVehicle.flood.failed ? 0 : spin, wet: atmosphere.wetness.value })
-            this.water = Math.max(this.water, depth > 0 ? thrown.water : 0)
+            const depth = this.game.water.getLevel(contactPoint.x, contactPoint.z) - contactPoint.y
+            const thrown = getThrown({ ground, depth: water.isFrozen ? 0 : depth, speed: xzSpeed, slip: wheel.strength, spin: physicalVehicle.flood.failed ? 0 : spin, wet: atmosphere.wetness.value })
+            this.water = Math.max(this.water, depth > 0 ? thrown.water : ground.pool * thrown.water)
             this.loose = Math.max(this.loose, thrown.dust)
 
             // Tyres that slide. Their smoke is white on tarmac, dust elsewhere
@@ -123,7 +123,7 @@ export class CarEffects
 
             // Dust from the back wheels stands behind the car, the front ones only stir it
             for(let j = wheel.dust.count(thrown.dust * (isBack ? 20 : 6), delta); j > 0; j--)
-                this.addPuff(wheel.point, 0.3, { size: (0.7 + Math.random() * 0.8) * (0.55 + thrown.dust * 1.1), life: 1.9 + Math.random() * 1.3, rise: 1.2, density: 0.48 + thrown.dust * 0.42 })
+                this.addPuff(wheel.point, 0.3, { size: (0.7 + Math.random() * 0.8) * (0.55 + thrown.dust * 1.1), life: 1.9 + Math.random() * 1.3, rise: 1.2, density: 0.48 + thrown.dust * 0.42, tone: lerp(DUST, STEAM, ground.snow) })
 
             for(let j = wheel.clods.count(thrown.clods * (isBack ? 34 : 8), delta); j > 0; j--)
             {
@@ -132,13 +132,35 @@ export class CarEffects
                     velocity.x * 0.55 - forward.x * back * 4 + spread(0.9),
                     1.4 + Math.random() * 2.6,
                     velocity.z * 0.55 - forward.z * back * 4 + spread(0.9),
-                ], { kind: EARTH, size: 0.07 + Math.random() ** 2 * 0.17, life: 0.6 + Math.random() * 0.4 })
+                ], { kind: Math.random() < ground.snow ? FLAKE : EARTH, size: 0.07 + Math.random() ** 2 * 0.17, life: 0.6 + Math.random() * 0.4 })
             }
 
             this.addWater(wheel, thrown.water, Math.max(depth, 0), delta)
         })
 
+        this.updateBow(delta)
         this.skidMarks.update(this.wheels, this.car.wheels.width * 0.8)
+    }
+
+    /** A car that swims or slides over the water has no wheels on the ground, its nose cuts it open */
+    updateBow(delta)
+    {
+        const { physicalVehicle } = this.game
+        const { water, wheels, xzSpeed } = physicalVehicle
+
+        if(water.soaked === 0 || wheels.inContactCount > 1)
+            return
+
+        const amount = remapClamp(xzSpeed, 1.5, 16, 0, 1)
+        this.water = Math.max(this.water, amount)
+
+        for(const i of [ 0, 1 ])
+        {
+            const { x, y, z } = wheels.items[i].basePosition
+            const { point } = this.wheels[i]
+            point.copy(this.locate(x, y, z)).y = water.level - water.depth
+            this.addWater(this.wheels[i], amount, water.depth, delta)
+        }
     }
 
     addPuff({ x, y, z }, share, look)
@@ -157,7 +179,7 @@ export class CarEffects
 
         const { velocity, sideward, position } = this.game.physicalVehicle
         const { x, z } = wheel.point
-        const y = depth > 0 ? this.game.water.surfaceElevation : wheel.point.y + 0.05
+        const y = depth > 0 ? wheel.point.y + depth : wheel.point.y + 0.05
         const side = Math.sign((x - position.x) * sideward.x + (z - position.z) * sideward.z)
 
         for(let i = 0; i < count; i++)
@@ -179,7 +201,7 @@ export class CarEffects
     splash(strength)
     {
         const { position, velocity } = this.game.physicalVehicle
-        const y = this.game.water.surfaceElevation
+        const y = this.game.physicalVehicle.water.level
         const count = Math.round(18 + strength * 62)
 
         for(let i = 0; i < count; i++)
@@ -216,7 +238,7 @@ export class CarEffects
                 const place = this.locate(...mouth)
 
                 // Bubbles up next to the car
-                place.y = Math.max(place.y, water.surfaceElevation)
+                place.y = Math.max(place.y, water.getLevel(place.x, place.z))
 
                 this.puffs.add(place, [
                     velocity.x * 0.25 - forward.x * (0.7 + effort) + spread(0.12),
@@ -245,7 +267,7 @@ export class CarEffects
         {
             const [ x, y ] = this.car.intake
             const place = this.locate(x + spread(0.3), y + 0.3, spread(0.45))
-            place.y = Math.max(place.y, this.game.water.surfaceElevation)
+            place.y = Math.max(place.y, this.game.water.getLevel(place.x, place.z))
             this.puffs.add(place, [ spread(0.3), 0.9, spread(0.3) ], { tone: failed ? 0.45 : STEAM, size: 0.5 + Math.random() * 0.4, life: 1.8, rise: 1.7, density: 0.5 })
         }
     }

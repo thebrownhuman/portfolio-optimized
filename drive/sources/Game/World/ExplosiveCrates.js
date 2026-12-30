@@ -4,6 +4,8 @@ import { Game } from '../Game.js'
 import { InstancedGroup } from '../InstancedGroup.js'
 import { EXPLOSIVES } from '../Land/stunts.js'
 
+const AWAKE = 70 // Metres to the car from where on those in the sea go up and down with the waves
+
 export class ExplosiveCrates
 {
     constructor()
@@ -45,7 +47,6 @@ export class ExplosiveCrates
                     mass: 0.02,
                     sleeping: true,
                     colliders: [ { shape: 'cuboid', parameters: [ 0.5, 0.5, 0.5 ], category: 'object' } ],
-                    waterGravityMultiplier: - 1,
                     contactThreshold: 0,
                     onCollision: () =>
                     {
@@ -64,8 +65,14 @@ export class ExplosiveCrates
         // Tick update
         this.game.ticker.events.on('tick', () =>
         {
+            const { position } = this.game.physicalVehicle
+
             for(const crate of this.items)
             {
+                const { body } = crate.object.physical
+                if(EXPLOSIVES[crate.id].isAdrift && body.isSleeping() && Math.hypot(crate.reference.position.x - position.x, crate.reference.position.z - position.z) < AWAKE)
+                    body.wakeUp()
+
                 if(!crate.object.physical.body.isSleeping() && crate.object.physical.body.isEnabled())
                     crate.object.visual.object3D.needsUpdate = true
             }

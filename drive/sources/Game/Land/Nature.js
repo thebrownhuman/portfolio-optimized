@@ -2,6 +2,7 @@ import { abs, cross, dFdx, dFdy, dot, Fn, fract, luminance, max, mix, normalize,
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { MOUNTAIN } from './layout.js'
+import { SNOW_LINE } from './underfoot.js'
 
 /** Smooth step between two plain numbers, that may also go down */
 export const ramp = (from, to, value) => from < to ? smoothstep(from, to, value) : smoothstep(to, from, value).oneMinus()
@@ -47,7 +48,7 @@ export class Nature
         this.game = Game.getInstance()
 
         this.cover = uniform(0) // How much of the lowland is white, 0 to 1
-        this.snowLine = uniform(6.2) // Above it the snow never melts
+        this.snowLine = uniform(SNOW_LINE)
         this.skyLow = uniform(this.game.dayCycles.properties.skyLow.value)
         this.opening = uniform(new THREE.Vector2(0.1, 0.24)) // What is in the way disappears up to here and from here on it doesn't, in heights of the screen
         this.overcast = uniform(0) // How grey the sky is, 0 to 1

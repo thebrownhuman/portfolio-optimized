@@ -733,16 +733,23 @@ export function heightAt(heights, x, z)
     return corner + slopeX * ratioX + slopeZ * ratioZ
 }
 
-/** From 0 on loose ground to 1 on roads and paved places. Dirt roads are loose too */
-export function pavedAt({ surface, ways }, x, z)
+/** What the pictures say about a place, each from 0 to 1: roads and paved places, dirt roads, meadows */
+export function groundAt({ surface, ways }, x, z)
 {
     const cell = (value) => Math.min(MAP_RESOLUTION - 1, Math.max(0, Math.floor((value / SIZE + 0.5) * MAP_RESOLUTION)))
     const at = (cell(z) * MAP_RESOLUTION + cell(x)) * 4
     const isOnRoad = ways[at + 1] < 0x8000 // Its first bit is the sign
     const isHard = ways[at + 3] > LOOSE_ROAD
 
-    return isOnRoad && isHard ? 1 : surface[at] / 255
+    return {
+        hard: isOnRoad && isHard ? 1 : surface[at] / 255,
+        track: isOnRoad && !isHard ? 1 : 0,
+        green: surface[at + 1] / 255,
+    }
 }
+
+/** From 0 on loose ground to 1 on roads and paved places. Dirt roads are loose too */
+export const pavedAt = (maps, x, z) => groundAt(maps, x, z).hard
 
 /** How much the ground goes down towards x and z */
 export function slopeAt(heights, x, z)

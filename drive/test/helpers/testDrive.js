@@ -2,6 +2,7 @@ import * as RAPIER from '@dimforge/rapier3d'
 import { Events } from '../../sources/Game/Events.js'
 import { Physics } from '../../sources/Game/Physics/Physics.js'
 import { PhysicsVehicle } from '../../sources/Game/Physics/PhysicsVehicle.js'
+import { Water } from '../../sources/Game/Water.js'
 
 const SCALE = 2 // How much faster the time of the game goes, see Ticker
 
@@ -15,13 +16,13 @@ export function testDrive(car, { slope = 0 } = {})
         RAPIER,
         debug: { active: false },
         cars: { current: car, tuned: car },
-        ticker: { events: new Events(), delta: 1 / 60, deltaScaled: SCALE / 60, elapsed: 0, scale: SCALE },
-        water: { surfaceElevation: - 0.3 },
+        ticker: { events: new Events(), delta: 1 / 60, deltaScaled: SCALE / 60, elapsed: 0, elapsedScaled: 0, scale: SCALE },
         world: {},
         audio: { groups: new Map() },
         player: { accelerating: 0, steering: 0, braking: 0, boosting: 0, drifting: false, nitro: false, suspensions: [ 'low', 'low', 'low', 'low' ] },
     }
 
+    game.water = new Water()
     game.physics = new Physics()
     game.objects = { add: (visual, physical) => ({ physical: game.physics.getPhysical(physical) }) }
     game.physics.getPhysical({
@@ -45,7 +46,7 @@ export function testDrive(car, { slope = 0 } = {})
         {
             // Screens are never exactly on time
             const delta = 1 / fps * (1 + Math.sin(i * 7.3) * 0.08)
-            Object.assign(game.ticker, { delta, deltaScaled: delta * SCALE, elapsed: game.ticker.elapsed + delta })
+            Object.assign(game.ticker, { delta, deltaScaled: delta * SCALE, elapsed: game.ticker.elapsed + delta, elapsedScaled: game.ticker.elapsedScaled + delta * SCALE })
             game.ticker.events.trigger('tick')
 
             const { x, y, z } = vehicle.position
