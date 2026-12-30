@@ -164,7 +164,8 @@ export const cars = [
         shot: { distance: 11.5, height: 3.4, look: 0.7 },
         build: () => import('../Game/Cars/bodies/index.js').then((bodies) => bodies.buildHaathi),
         mass: 6,
-        centerOfMass: - 0.8,
+        inertia: 2.2,
+        centerOfMass: - 1.2, // Between its big wheels, or it falls over in bends
         steering: 0.52,
         turn: 24,
         engine: { force: 330, boost: 2, topSpeed: 5, topSpeedBoost: 36, brake: 35 },

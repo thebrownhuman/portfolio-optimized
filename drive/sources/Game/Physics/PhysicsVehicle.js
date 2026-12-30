@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
-import { lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
-import { ENGINE_STEP, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
+import { clamp, lerp, remap, remapClamp, smallestAngle } from '../utilities/maths.js'
+import { AIR, ENGINE_STEP, getAirHold, getInertia, getParkingBrake, getSlopeHold, getTurn, getWheelieGrip } from './driving.js'
 import { getDriftMotion, getDriftSide, getDriftSteer, getSlipAngle } from './drift.js'
 import { NitroTank } from './nitro.js'
 import { Flood, getEngineDepth, getLift, getLooseGrip, getSoaked, getWadingPower, getWaterDrag, WATER } from './wading.js'
@@ -133,7 +133,7 @@ export class PhysicsVehicle
                 parameters: size,
                 position: { x, y, z: 0 },
                 mass: i === 0 ? this.car.mass : 0,
-                ...(i === 0 && { centerOfMass: { x: 0, y: this.car.centerOfMass, z: 0 } }),
+                ...(i === 0 && { centerOfMass: { x: 0, y: this.car.centerOfMass, z: 0 }, inertia: getInertia(this.car) }),
                 ...(bumper && { category: 'bumper' }),
             }))
         }
@@ -322,7 +322,7 @@ export class PhysicsVehicle
         const { steering } = this.game.player
         const grip = (1 - this.drift.strength) * (1 - this.wheels.iceRatio)
 
-        if(steering === 0 || this.wheels.inContactCount < 2 || !this.goingForward || this.upsideDown.active || grip === 0)
+        if(this.wheels.inContactCount < 2 || !this.goingForward || this.upsideDown.active || grip === 0)
             return
 
         const body = this.chassis.physical.body
@@ -341,6 +341,45 @@ export class PhysicsVehicle
         angularVelocity.y = lerp(angularVelocity.y, yaw, Math.min(1, easing * grip * delta))
         body.setAngvel(angularVelocity)
         this.curvePath(path * grip * delta)
+    }
+
+    /** Off the ground, the car gets ready to land on its wheels, unless a flip is wanted. See getAirHold */
+    levelInAir(delta)
+    {
+        // Only the front or the back pushed up: that is how flips are made
+        const { suspensions } = this.game.player
+        if(suspensions.some(state => state !== suspensions[0]))
+            this.flip.wanted = true
+        else if(this.wheels.inContactCount === 4)
+            this.flip.wanted = false
+
+        if(this.wheels.inContactCount > 0 || this.water.soaked > 0)
+            return
+
+        const body = this.chassis.physical.body
+        const angularVelocity = new THREE.Vector3().copy(body.angvel())
+
+        if(this.flip.wanted)
+        {
+            // Front right and back right. Goes on turning as long as the key is held
+            const direction = (suspensions[0] !== 'low') - (suspensions[2] !== 'low')
+            const missing = AIR.flipRate - angularVelocity.dot(this.sideward) * direction
+            if(direction !== 0 && missing > 0)
+                body.setAngvel(angularVelocity.addScaledVector(this.sideward, direction * Math.min(missing, AIR.flipPush * delta)))
+            return
+        }
+
+        const { pitch, roll } = getAirHold({
+            climb: Math.atan2(this.velocity.y, this.xzSpeed),
+            pitch: Math.asin(clamp(this.forward.y, - 1, 1)),
+            roll: - Math.asin(clamp(this.sideward.y, - 1, 1)),
+            pitchRate: angularVelocity.dot(this.sideward),
+            rollRate: angularVelocity.dot(this.forward),
+            up: this.upward.y,
+        })
+
+        angularVelocity.addScaledVector(this.sideward, pitch * delta).addScaledVector(this.forward, roll * delta)
+        body.setAngvel(angularVelocity)
     }
 
     setNitro()
@@ -622,6 +661,7 @@ export class PhysicsVehicle
     {
         this.flip = {}
         this.flip.force = 5
+        this.flip.wanted = false
         let inAir = false
         
         let previousXAngle = 0
@@ -740,6 +780,7 @@ export class PhysicsVehicle
         this.nitro.update(delta)
         this.water.update(delta)
         this.assistSteering(delta)
+        this.levelInAir(delta)
         const driftStrength = this.drift.strength
 
         // Engine force
@@ -780,10 +821,14 @@ export class PhysicsVehicle
         brake *= this.brakeAmplitude * delta
 
         // Brakes let go before a tall car goes over its own nose
-        const dive = this.goingForward ? - this.forward.y : this.forward.y
-        const isRearLifted = this.goingForward ? !backRight.inContact && !backLeft.inContact : !frontRight.inContact && !frontLeft.inContact
-        if(isRearLifted)
-            brake *= remapClamp(dive, 0.1, 0.3, 1, 0)
+        const [ leading, trailing ] = this.goingForward ? [ 0, 2 ] : [ 2, 0 ]
+        const isTipping = !this.controller.wheelSuspensionForce(trailing) && !this.controller.wheelSuspensionForce(trailing + 1)
+        if(isTipping)
+        {
+            // Where it is going to be in a moment, or it has too much swing by then
+            const lift = this.getLift(leading) + this.sideward.dot(this.chassis.physical.body.angvel()) * 0.15
+            brake *= remapClamp(this.goingForward ? - lift : lift, 0.1, 0.3, 1, 0)
+        }
 
         // Steer
         this.steer = getDriftSteer(this.game.player.steering * this.steeringAmplitude, this.drift.slipAngle, driftStrength, this.car.drift)
@@ -816,6 +861,9 @@ export class PhysicsVehicle
             }
 
             this.controller.setWheelFrictionSlip(i, friction)
+
+            // The controller takes this part of the sideways speed away in every step, however short that is
+            this.controller.setWheelSideFrictionStiffness(i, this.wheels.settings.sideFrictionStiffness * delta / ENGINE_STEP)
         }
 
         this.updateController(delta)
@@ -879,10 +927,10 @@ export class PhysicsVehicle
         body.applyImpulse(pull.multiplyScalar(weight * delta), true)
     }
 
-    /** How far the nose is up from the ground under the back wheels, as a sine */
-    getLift()
+    /** How far the nose is up from the ground under the back wheels, as a sine. Or under the front ones, from 0 on */
+    getLift(first = 2)
     {
-        const wheel = this.wheels.items[2].inContact ? 2 : 3
+        const wheel = this.wheels.items[first].inContact ? first : first + 1
         const normal = this.wheels.items[wheel].inContact && this.controller.wheelContactNormal(wheel)
         return normal ? this.forward.dot(normal) : this.forward.y
     }

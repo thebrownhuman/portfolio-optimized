@@ -75,3 +75,96 @@ describe.each([ 48, 60, 144 ])('at %i frames a second', (fps) =>
         })
     })
 })
+
+describe.each(cars)('$id at its limits', (car) =>
+{
+    const full = { accelerating: 1, boosting: 1 }
+
+    it('takes a boosted bend about equally fast on every screen, and upright', () =>
+    {
+        const speeds = [ 60, 144, 240 ].map((fps) =>
+        {
+            const { drive } = testDrive(car)
+            drive(1, {}, fps)
+            drive(5, full, fps)
+            const frames = drive(3, { ...full, steering: 1 }, fps)
+
+            expect(Math.min(...frames.map(({ up }) => up))).toBeGreaterThan(0.9)
+            return frames.at(- 1).speed
+        })
+
+        expect(Math.min(...speeds) / Math.max(...speeds)).toBeGreaterThan(0.87)
+    })
+
+    it('goes straight on after a quick zigzag', () =>
+    {
+        const { drive } = testDrive(car)
+        drive(1)
+        drive(4, full)
+        for(let i = 0; i < 6; i++)
+            drive(0.3, { ...full, steering: i % 2 ? 1 : - 1 })
+
+        const after = drive(1.5, { ...full, steering: 0 })
+        expect(span(after.slice(60), 'yaw')).toBeLessThan(0.02)
+    })
+
+    it('stays on its wheels when it brakes hard', () =>
+    {
+        for(const seconds of [ 0.7, 1, 1.5, 5 ])
+        {
+            const { drive } = testDrive(car)
+            drive(1)
+            drive(seconds, full)
+            const frames = drive(2, { accelerating: 0, boosting: 0, braking: 1 })
+
+            expect(Math.min(...frames.map(({ up }) => up)), `after ${seconds} s`).toBeGreaterThan(0.85)
+            expect(frames.at(- 1).speed).toBeLessThan(1)
+        }
+    })
+
+    /** Drives off a ramp and holds the suspension keys from its edge on. Returns the frames and the flips */
+    const jump = (suspensions, speed = 24) =>
+    {
+        const { game, vehicle, drive } = testDrive(car)
+        const heights = Array.from({ length: 11 }, (_, i) => (i / 10) ** 1.7 * 1.7 - 0.02)
+        game.physics.getPhysical({
+            type: 'fixed',
+            friction: 0.25,
+            position: { x: 30, y: 0, z: 0 },
+            rotation: { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+            colliders: [ { shape: 'heightfield', parameters: [ 10, 1, new Float32Array([ ...heights, ...heights ]), { x: 8, y: 1, z: 6 } ], category: 'floor' } ],
+        })
+
+        const flips = []
+        vehicle.events.on('flip', direction => flips.push(direction))
+        vehicle.moveTo({ x: 14, y: 1.2, z: 0, clone() { return { ...this } } }, 0)
+        drive(0.4, { accelerating: 0 })
+        vehicle.chassis.physical.body.setLinvel({ x: speed, y: 0, z: 0 }, true)
+
+        const frames = []
+        for(let i = 0; i < 200; i++)
+        {
+            const air = vehicle.position.x > 33 && i < 190
+            frames.push(...drive(1 / 60, { ...full, suspensions: air ? suspensions : [ 'low', 'low', 'low', 'low' ] }))
+        }
+        return { frames, flips }
+    }
+
+    it('lands level after a ramp', () =>
+    {
+        const { frames, flips } = jump([ 'low', 'low', 'low', 'low' ])
+        expect(Math.max(...frames.map(({ y }) => y))).toBeGreaterThan(2.5)
+        expect(Math.min(...frames.map(({ up }) => up))).toBeGreaterThan(0.6)
+        expect(flips).toHaveLength(0)
+    })
+
+    it('does flips for those who hold the front or the back up', () =>
+    {
+        // Not every try lands on four wheels, that is the fun of it
+        for(const suspensions of [ [ 'low', 'low', 'mid', 'mid' ], [ 'mid', 'mid', 'low', 'low' ] ])
+        {
+            const landed = [ 12, 18, 24, 32 ].filter(speed => jump(suspensions, speed).flips.length === 1)
+            expect(landed.length).toBeGreaterThan(1)
+        }
+    })
+})

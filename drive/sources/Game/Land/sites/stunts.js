@@ -35,17 +35,14 @@ function buildRamp(kit, { width, length, rise })
     }
     const half = length / 2
 
-    // What the wheels touch
-    const corners = Array.from({ length: STEPS + 1 }, (_, i) => - half + length * i / STEPS)
-        .flatMap(z => [ kit.toWorld(- width / 2, up(z) - 0.02, z), kit.toWorld(width / 2, up(z) - 0.02, z) ])
-    kit.ground(corners, Array.from({ length: STEPS }, (_, i) => [ i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3 ]).flat())
+    kit.slope(0, - 0.02, 0, width, length, Array.from({ length: STEPS + 1 }, (_, i) => up(- half + length * i / STEPS)))
 
     // Nobody drives in from behind or from the side
     for(let i = 4; i < STEPS; i++)
     {
         const z = - half + length * i / STEPS
         const low = up(z) - 0.12
-        kit.block(0, - 0.5, z + length / STEPS / 2, width - 0.2, low + 0.5, length / STEPS)
+        kit.block(0, - 0.5, z + length / STEPS / 2, width - 0.2, low + 0.5, length / STEPS, 0, 'floor')
     }
 
     kit.surface(6, 10, deck(width, - half, half, 0), WOOD, 'wood', { sizeU: width, sizeV: length, edges: true })

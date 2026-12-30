@@ -29,18 +29,23 @@ export class Physics
         )
         this.eventQueue = new this.game.RAPIER.EventQueue(true)
 
+        // Fast cars stop where they would go through something thin. This many times a step they may go on from there
+        this.world.integrationParameters.maxCcdSubsteps = 4
+
         this.physicals = []
         this.tempPosition = { x: 0, y: 0, z: 0 }
 
         this.groups = {
             all: 0b0000000000000001,
             object:  0b0000000000000010,
-            bumper:  0b0000000000000100
+            bumper:  0b0000000000000100,
+            deck:    0b0000000000001000
         }
         this.categories = {
             floor: (this.groups.all) << 16 | (this.groups.all),
             object: (this.groups.all | this.groups.object) << 16 | (this.groups.all | this.groups.bumper),
             bumper: (this.groups.bumper) << 16 | this.groups.object,
+            deck: (this.groups.deck) << 16 | this.groups.deck, // Only wheels feel it
         }
         this.frictionRules = {
             average: this.game.RAPIER.CoefficientCombineRule.Average,
@@ -188,7 +193,7 @@ export class Physics
             else if(_colliderDescription.shape === 'hull')
                 colliderDescription = colliderDescription.convexHull(..._colliderDescription.parameters)
             else if(_colliderDescription.shape === 'heightfield')
-                colliderDescription = colliderDescription.heightfield(..._colliderDescription.parameters)
+                colliderDescription = colliderDescription.heightfield(..._colliderDescription.parameters, this.game.RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES) // Nothing gets caught between two triangles
 
             if(_colliderDescription.position)
                 colliderDescription = colliderDescription.setTranslation(_colliderDescription.position.x, _colliderDescription.position.y, _colliderDescription.position.z)
@@ -201,7 +206,7 @@ export class Physics
             if(typeof _colliderDescription.mass !== 'undefined') // From collider description
             {
                 if(typeof _colliderDescription.centerOfMass !== 'undefined')
-                    colliderDescription = colliderDescription.setMassProperties(_colliderDescription.mass, _colliderDescription.centerOfMass, { x: 1, y: 1, z: 1 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), - Math.PI * 0))
+                    colliderDescription = colliderDescription.setMassProperties(_colliderDescription.mass, _colliderDescription.centerOfMass, _colliderDescription.inertia ?? { x: 1, y: 1, z: 1 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), - Math.PI * 0))
                 else
                     colliderDescription = colliderDescription.setMass(_colliderDescription.mass)
             }

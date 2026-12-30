@@ -571,10 +571,10 @@ export class Kit
     }
 
     /** Something to bump into: box that stands on y */
-    block(x, y, z, width, height, depth, ry = 0)
+    block(x, y, z, width, height, depth, ry = 0, category = 'object')
     {
         const m = multiply(this.current, matrix(x, y + height / 2, z, ry))
-        this.colliders.push({ shape: 'cuboid', size: [ width / 2, height / 2, depth / 2 ], x: m[9], y: m[10], z: m[11], ry: Math.atan2(m[6], m[8]) })
+        this.colliders.push({ shape: 'cuboid', size: [ width / 2, height / 2, depth / 2 ], x: m[9], y: m[10], z: m[11], ry: Math.atan2(m[6], m[8]), category })
     }
 
     /** Something round to bump into */
@@ -597,10 +597,32 @@ export class Kit
         this.beams.push(...this.toWorld(x, y, z), radius, height)
     }
 
-    /** Solid ground made of triangles, a bridge for example. Corners as [ x, y, z ], in the world */
-    ground(vertices, indices)
+    /**
+     * Slab to drive on, a bridge for example. `pairs`: its left and right corner again and again, as [ x, y, z ]
+     * in the world. Only wheels feel its thin top. Cars have solid pieces a bit lower, or low ones catch on it
+     */
+    deck(pairs, gap = 0.15, thickness = 0.45)
     {
-        this.colliders.push({ shape: 'trimesh', vertices: new Float32Array(vertices.flat()), indices: new Uint32Array(indices) })
+        const indices = pairs.slice(1).flatMap((pair, i) => [ i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2 ])
+        this.colliders.push({ shape: 'trimesh', parameters: [ new Float32Array(pairs.flat(2)), new Uint32Array(indices) ], category: 'deck' })
+
+        for(let i = 1; i < pairs.length; i++)
+        {
+            const corners = [ ...pairs[i - 1], ...pairs[i] ]
+                .flatMap(([ x, y, z ]) => [ x, y - gap, z, x, y - gap - thickness, z ])
+            this.colliders.push({ shape: 'hull', parameters: [ new Float32Array(corners) ], category: 'floor' })
+        }
+    }
+
+    /** Ground that goes up along z, a ramp for example. `heights`: from its near to its far end */
+    slope(x, y, z, width, length, heights)
+    {
+        const m = multiply(this.current, matrix(x, y, z))
+        const size = { x: width, y: 1, z: length }
+        this.colliders.push({
+            shape: 'heightfield', parameters: [ heights.length - 1, 1, new Float32Array([ ...heights, ...heights ]), size ],
+            x: m[9], y: m[10], z: m[11], ry: Math.atan2(m[6], m[8]), category: 'floor',
+        })
     }
 
     /** Something that grows here: palm, tree, pine, bush, cactus or flower */
