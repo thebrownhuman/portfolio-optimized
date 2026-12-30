@@ -27,9 +27,9 @@ body
     left 0
     width 100%
     height 100%
-    font-family "Nunito", sans-serif
+    font-family var(--font)
     font-optical-sizing auto
-    font-weight 400
+    font-weight 500
     font-style normal
     -webkit-font-smoothing antialiased
     -moz-osx-font-smoothing grayscale
@@ -62,30 +62,33 @@ ol
 
 .title
     margin-bottom 0.25em
-    font-size 2.5rem
-    font-family "Amatic SC", sans-serif
-    font-weight 700
-    font-style normal
+    font-size 28px
+    font-weight 800
+    line-height 1.1
 
 .text
     margin-bottom 0.75em
-    font-size 1rem
+    font-size 17px
+    line-height 1.45
 
     a
-        color inherit
+        color var(--teal)
+        font-weight 700
         text-decoration underline
+        text-underline-offset 3px
 
 .text-small
-    font-size 0.8rem
+    font-size 16px
 
 .text-danger
-    color #ff87a2
+    color var(--coral)
+    font-weight 700
     
     .icon
         vertical-align sub
 
 .text-faded
-    opacity 0.8
+    color var(--muted)
 
 .text-align-right
     text-align right
@@ -112,66 +115,50 @@ a.button
         display inline-block
 
 .button
-    vertical-align top
-    padding 0 16px
-    height 58px
-    line-height 58px
-    border-radius 8px
-    white-space nowrap
-    color inherit
+    display inline-flex
+    align-items center
+    justify-content center
+    gap 9px
+    min-height 48px
+    padding 5px 20px 2px
+    border-radius 14px
+    background var(--sand)
+    color var(--ink)
+    font-size 16px
+    font-weight 700
     text-decoration none
-    border 1px solid alpha(#ffffff, 0.8)
-    color alpha(#ffffff, 0.8)
+    white-space nowrap
     cursor default
-
-    @media only screen and (max-width 520px)
-        padding 0 13px
-        height 50px
-        line-height 50px
-
-    @media only screen and (max-width 440px)
-        padding 0 10px
-        height 45px
-        line-height 45px
-
-    &:not(.is-disabled)
-        cursor pointer
+    transition transform 0.15s, background-color 0.15s
 
     &.is-disabled
-        border-style dashed
+        background none
+        box-shadow inset 0 0 0 2px var(--line)
 
         &.has-tooltip
             cursor help
 
+    &:not(.is-disabled)
+        cursor pointer
+
+        &:active
+            transform scale(0.97)
+
+        html:not(.is-mode-touch) &:hover
+            background var(--sand-dark)
+
     &.is-success
-        color #d5ff95
+        color var(--teal)
 
     &.is-danger
-        color #ff6a7c
-
-    html:not(.is-mode-touch) &:not(.is-disabled):hover
-        border 1px solid alpha(#ffffff, 1)
-        color alpha(#ffffff, 1)
+        color var(--coral)
 
     .icon
-        position relative
-        vertical-align middle
-
-        &.icon-audio
-            top -2px
-
-        &.icon-restart
-            top -2px
-
-        &.icon-flag
-            top -1px
-
-        &.icon-controller
-            top -1px
+        margin-top -3px
 
 .input-group
     display flex
-    height 58px
+    height 52px
 
     &.is-message
         width 100%
@@ -195,32 +182,27 @@ a.button
                 padding-left 4px
 
     > *
-        border-top 1px solid #555555
-        border-bottom 1px solid #555555
+        background var(--sand)
 
     >:first-child
-        border-radius 8px 0 0 8px
-        border-left 1px solid #555555
+        border-radius 14px 0 0 14px
 
-    &.is-valide
-        button
-            cursor pointer
-            border-color #ffceca
-            color #ffceca
+    &.is-valide .submit
+        background var(--yellow)
+        color var(--ink)
+        cursor pointer
 
-            &.has-icon
-                svg
-                    *
-                        stroke #ffceca
+        html:not(.is-mode-touch) &:hover
+            background var(--yellow-light)
 
     .input-text
         padding 0 15px 0 5px
 
     .submit
-        border-radius 0 8px 8px 0
-        border 1px solid #555555
+        border-radius 0 14px 14px 0
         cursor default
-        color #555555
+        color #a98f76
+        font-weight 700
 
         &.has-text
             padding 0 20px
@@ -231,7 +213,7 @@ a.button
 
             svg
                 *
-                    stroke #555555
+                    stroke currentColor
 
     .input-flag
         position relative
@@ -264,25 +246,24 @@ a.button
             html:not(.is-mode-touch) &:hover
                 svg
                     *
-                        fill #cccccc
+                        fill var(--ink)
 
             svg
                 display block
 
                 *
-                    fill #555555
+                    fill #8a6f66
 
         .flag-select
             display none
             position absolute
-            bottom 0
-            left 8px
+            bottom calc(100% + 8px)
+            left 0
             width 350px
             height 240px
-            background radial-gradient(ellipse at top left, #251f2b, #1d1721)
-            border-radius 8px 8px 0 0
-            border 1px solid #767676
-            border-bottom none
+            background var(--cream)
+            border-radius 16px
+            box-shadow 0 10px 34px #280a284d
             overflow hidden
             white-space nowrap
             z-index 1

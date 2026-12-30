@@ -1,13 +1,15 @@
 .run
     position absolute
-    top 18px
+    top 14px
     left 50%
     z-index 1
     min-width 210px
-    padding 0 20px
-    color #fff
+    padding 10px 24px 9px
+    border-radius 18px
+    background var(--cream)
+    color var(--ink)
     text-align center
-    text-shadow 0 1px 6px #000000a0
+    box-shadow 0 6px 20px #3c142840
     font-variant-numeric tabular-nums
     pointer-events none
     -webkit-user-select none
@@ -21,29 +23,23 @@
         opacity 1
         transform translate(-50%, 0)
 
-    // Readable in front of a bright sky as well
-    &::before
-        content ''
-        position absolute
-        inset -34px -60px -26px
-        z-index -1
-        background radial-gradient(closest-side, #120d1ab8, #120d1a78 55%, #120d1a00)
-
     .heading
-        font-size 18px
-        font-weight 800
-        color #ffd68a
+        font-size 16px
+        font-weight 700
+        line-height 1.2
+        color var(--teal)
 
     .value
-        font-size 46px
+        font-size 40px
         font-weight 800
         line-height 1.05
 
     .note
-        margin-top 6px
+        margin-top 3px
         font-size 15px
         font-weight 700
-        opacity 0.95
+        line-height 1.25
+        color var(--muted)
 
     .tank
         display none
@@ -51,7 +47,7 @@
         margin 4px auto 0
         width 210px
         border-radius 4px
-        background #0000006b
+        background var(--sand)
         overflow hidden
 
     &.has-bar .tank
@@ -60,15 +56,15 @@
     .fuel
         height 100%
         border-radius 4px
-        background linear-gradient(90deg, #32ffc1, #cbff62)
+        background var(--teal)
         transform-origin 0 50%
 
     &.is-low
         .value
-            color #ffb09c
+            color var(--coral)
 
         .fuel
-            background linear-gradient(90deg, #ff4d2e, #ff9a5a)
+            background var(--coral)
 
     .again
         display none
@@ -78,9 +74,6 @@
 
         .key
             margin-right 4px
-            padding 0 6px
-            border 1px solid #ffffff80
-            border-radius 4px
 
         html.is-mode-touch & .key
             display none
@@ -101,10 +94,11 @@
     bottom 34px
     z-index 1
     width @css{ min(560px, calc(100% - 420px)) }
-    padding 12px 20px 14px
-    border-radius 6px
-    background #1d1721d9
-    color #fff
+    padding 14px 24px 12px
+    border-radius 22px
+    background var(--cream)
+    color var(--ink)
+    box-shadow 0 14px 40px #3c142847
     font-size 16px
     line-height 1.4
     text-align center
@@ -112,8 +106,8 @@
     -webkit-user-select none
     user-select none
     opacity 0
-    transform translate(-50%, 12px)
-    transition opacity 0.35s, transform 0.35s
+    transform translate(-50%, 30px)
+    transition opacity 0.25s, transform 0.3s var(--pop)
     will-change opacity, transform
 
     &.is-visible
@@ -122,9 +116,9 @@
 
     .heading
         display block
-        color #ffd68a
-        font-size 18px
+        font-size 21px
         font-weight 800
+        line-height 1.2
 
     html.is-mode-touch &
         bottom auto

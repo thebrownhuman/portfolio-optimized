@@ -19,7 +19,8 @@ const line = (distance, half) =>
  */
 export function groundSurface()
 {
-    const { land, nature, terrain, atmosphere } = Game.getInstance()
+    const game = Game.getInstance()
+    const { land, nature, terrain, atmosphere } = game
 
     const spot = positionWorld.xz
     const relief = terrain.reliefNode(spot).toVar()
@@ -256,15 +257,18 @@ export function groundSurface()
         color.mulAssign(soaked.mul(wet.oneMinus()).mul(0.42).oneMinus())
         roughness.assign(mix(roughness, roughness.mul(0.5), soaked))
 
-        // A blurred copy of the noise gives round puddles instead of speckles
+        // A blurred copy of the noise gives round puddles instead of speckles. Their edge is smooth, as water runs together
         const hollow = nature.clouds(spot.mul(vec2(0.036, 0.052))).level(3).r.mul(0.7)
             .add(nature.clouds(spot.mul(0.11).add(0.4)).level(3).g.mul(0.3))
-            .add(paving.mul(0.03)).sub(sandy.mul(paving.oneMinus()).mul(0.2)).sub(green.mul(0.3)).add(groove.mul(0.03)).add(relief.a.mul(0.05))
+            .add(paving.mul(0.03)).sub(sandy.mul(paving.oneMinus()).mul(0.2)).sub(green.mul(0.3)).add(groove.mul(0.03))
         const brim = float(0.66).sub(soaked.mul(0.085))
-        pool.assign(hollow.smoothstep(brim, brim.add(0.02)).mul(soaked).mul(ramp(0.02, 0.008, steep)).mul(wet.oneMinus()))
-        color.mulAssign(pool.mul(0.55).oneMinus())
+        const flat = ramp(0.02, 0.008, steep).mul(wet.oneMinus()).mul(soaked).toVar()
+        pool.assign(hollow.smoothstep(brim, brim.add(0.01)).mul(flat))
+
+        // It gets deeper to the middle, and the ground around it is soaked
+        color.mulAssign(hollow.smoothstep(brim.sub(0.045), brim).mul(flat).mul(0.25).oneMinus())
+        color.mulAssign(hollow.smoothstep(brim, brim.add(0.08)).mul(flat).mul(0.5).oneMinus())
         roughness.assign(mix(roughness, 0.06, pool))
-        bump.mulAssign(pool.oneMinus())
     })
 
     const snow = float(0).toVar()
@@ -286,7 +290,8 @@ export function groundSurface()
         pool.mulAssign(snow.oneMinus())
     })
 
-    const normal = bumped(slope, bump)
+    // Water is flat. Its edge is no step in the ground either, or a puddle looks like a hole
+    const normal = normalize(mix(bumped(slope, bump), vec3(0, 1, 0), pool))
     const occlusion = relief.a.clamp(0, 1).mul(0.45).oneMinus()
 
     return {
@@ -303,14 +308,25 @@ export function groundSurface()
                 outputColor.addAssign(sun.mul(nature.sparkleNode(spot, toEye, 17)).mul(open).mul(snow).mul(2.4))
             })
 
-            // The sky in a puddle
+            // A puddle is a mirror: the sky, lamps, houses, palms and the car
             If(pool.greaterThan(0), () =>
             {
-                const rings = nature.ringsNode(spot)
-                const surface = normalize(vec3(rings.x.mul(0.55).add(n3.g.sub(0.5).mul(0.03)), 1, rings.y.mul(0.55).add(n3.a.sub(0.5).mul(0.03))))
+                const ripples = nature.ringsNode(spot).mul(0.5).add(vec2(n3.g, n3.a).sub(0.5).mul(0.05))
+                const surface = normalize(vec3(ripples.x, 1, ripples.y))
                 const bounce = toEye.negate().reflect(surface)
-                const shine = dot(surface, toEye).max(0).oneMinus().pow(4).mul(0.94).add(0.28).min(0.9)
-                outputColor.assign(mix(outputColor, nature.skyNode(bounce), shine.mul(pool)))
+
+                // The camera looks down steeply. What it would see up there is the darkest part of the sky, so it gets some from further down
+                const sky = nature.skyNode(vec3(bounce.x, bounce.y.mul(0.55), bounce.z)).toVar()
+                const beyond = positionWorld.add(vec3(bounce.x, 0, bounce.z).mul(2.4))
+                sky.addAssign(game.lighting.lampNode(beyond, vec3(0, 1, 0)).mul(0.3))
+
+                const image = game.world.mirror.nodeAbove(sky.mul(vec3(0.84, 0.97, 1.14)), ripples)
+                const shine = dot(surface, toEye).max(0).oneMinus().pow(4).mul(0.55).add(0.42).min(0.9)
+                outputColor.assign(mix(outputColor, image, shine.mul(pool)))
+
+                // The sun itself
+                const glint = bounce.dot(game.lighting.directionUniform).max(0).pow(420)
+                outputColor.addAssign(sun.mul(glint).mul(open).mul(pool).mul(3))
             })
 
             // Sun bundled by the waves onto the bed of shallow water

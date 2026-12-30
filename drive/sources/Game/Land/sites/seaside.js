@@ -32,7 +32,7 @@ function palace(kit)
     kit.wall(0, 0, 0, 12, 14, 4.6, [ { x: 0, width: 5.2, height: 9.6, steps: 18 } ], pink, 'plaster')
     for(const side of [ - 1, 1 ])
     {
-        kit.archTrim(0, 0, 2.28 * side, { x: 0, width: 5.2, height: 9.6 }, 0.5, 0.2 * side, '#f1dfc2', 'plain')
+        kit.archTrim(0, 0, 2.28 * side, { x: 0, width: 5.2, height: 9.6 }, 0.5, 0.2, '#f1dfc2', 'plain', { ry: side > 0 ? 0 : Math.PI })
         // Wings that step down
         for(const [ x, w, h ] of [ [ 8.6, 5.4, 11 ], [ 13.4, 4.6, 7.4 ] ])
         {

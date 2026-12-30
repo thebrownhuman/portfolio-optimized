@@ -2,36 +2,39 @@
     position relative
 
     &:hover
+    &:focus-visible
         .tooltip
             display block
 
 .tooltip
     --width 200px
-    
+
     display none
     position absolute
-    bottom calc(100% + 6px)
+    bottom calc(100% + 9px)
     left calc(50% - var(--width) / 2)
     width var(--width)
-    padding 12px 15px
-    background #141414
-    border-radius 6px
-    border 1px solid #ffceca
-    font-size 16px
-    color #ffffff
+    padding 9px 14px 6px
+    border-radius 12px
+    background var(--ink)
+    box-shadow 0 6px 20px #3c142840
+    color var(--cream)
+    font-size 15px
+    font-weight 500
+    line-height 19px
+    text-align center
     white-space break-spaces
-    line-height 20px
     z-index 1
     pointer-events none
+    animation tab-in 0.12s
 
-    &:after
+    &::after
         content ''
         position absolute
-        top calc(100% - 8px)
-        left calc(50% - 8px)
-        width 16px
-        height 16px
-        background #141414
-        border-right 1px solid #ffceca
-        border-bottom 1px solid #ffceca
+        top calc(100% - 7px)
+        left calc(50% - 6px)
+        width 12px
+        height 12px
+        border-radius 3px
+        background var(--ink)
         transform rotate(45deg)

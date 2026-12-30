@@ -1,9 +1,13 @@
 import * as THREE from 'three/webgpu'
-import { uniform } from 'three/tsl'
+import { Fn, modelWorldMatrix, positionGeometry, uniform, vec3, vec4 } from 'three/tsl'
 import { Game } from '../Game.js'
-import { waterSurface } from '../Land/water.js'
+import { waterSurface, waveNode } from '../Land/water.js'
 import { MeshDefaultMaterial } from '../Materials/MeshDefaultMaterial.js'
 import { lerp, remapClamp } from '../utilities/maths.js'
+
+const CELL = 1.25 // Metres between two points of the surface, close to the middle of the view
+const CELLS = 96
+const EDGE = CELL * CELLS / 2 // From here on it is flat up to the end
 
 export class WaterSurface
 {
@@ -45,8 +49,10 @@ export class WaterSurface
     {
         const { shallow, deep, foam } = this.game.dayCycles.properties
 
-        const geometry = new THREE.PlaneGeometry(1, 1, 1, 1)
+        // One more row all around, that reaches as far as it has to
+        const geometry = new THREE.PlaneGeometry(EDGE * 2, EDGE * 2, CELLS + 2, CELLS + 2)
         geometry.rotateX(- Math.PI * 0.5)
+        const points = geometry.attributes.position
 
         this.material = new MeshDefaultMaterial({
             surface: () => waterSurface({
@@ -64,13 +70,33 @@ export class WaterSurface
             hasHighlights: false,
         })
 
+        // The waves lie down before the wide triangles at the edge
+        this.material.positionNode = Fn(() =>
+        {
+            const spot = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz
+            const middle = positionGeometry.xz.abs()
+            const near = middle.x.max(middle.y).smoothstep(EDGE * 0.7, EDGE - CELL).oneMinus()
+            return positionGeometry.add(vec3(0, waveNode(spot).mul(near), 0))
+        })()
+
         this.mesh = new THREE.Mesh(geometry, this.material)
         this.mesh.position.y = this.game.water.surfaceElevation
         this.mesh.receiveShadow = true
         this.mesh.renderOrder = 1
         this.game.scene.children.unshift(this.mesh, this.game.cars.group) // Drawn in this order
 
-        const resize = () => this.mesh.scale.setScalar(this.isWhole || this.isWide ? 2000 : this.game.view.optimalArea.radius * 2 + 80)
+        const resize = () =>
+        {
+            const size = this.isWhole || this.isWide ? 2000 : this.game.view.optimalArea.radius * 2 + 80
+            const last = CELLS + 2
+            const reach = (i) => i === 0 ? - size / 2 : i === last ? size / 2 : (i - 1) * CELL - EDGE
+
+            for(let i = 0; i < points.count; i++)
+                points.setXYZ(i, reach(i % (last + 1)), 0, reach(Math.floor(i / (last + 1))))
+
+            points.needsUpdate = true
+            geometry.computeBoundingSphere()
+        }
 
         /** Up to the horizon, for the road ahead */
         this.isWide = false
@@ -120,8 +146,8 @@ export class WaterSurface
         if(isWide !== this.isWide)
             this.setWide(isWide)
 
-        this.mesh.position.x = this.game.view.optimalArea.position.x
-        this.mesh.position.z = this.game.view.optimalArea.position.z
+        this.mesh.position.x = Math.round(this.game.view.optimalArea.position.x / CELL) * CELL
+        this.mesh.position.z = Math.round(this.game.view.optimalArea.position.z / CELL) * CELL
 
         // Ice
         const friction = lerp(0.5, 0.02, this.iceRatio.value)

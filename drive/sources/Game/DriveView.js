@@ -4,7 +4,7 @@ import { cameraPosition, float, Fn, mix, uniform } from 'three/tsl'
 import { Events } from './Events.js'
 import { Game } from './Game.js'
 import { clamp, lerp, remapClamp } from './utilities/maths.js'
-import { follow, followAngle, getHeading, getLens, getNextSeat, parseSeat } from './utilities/seats.js'
+import { follow, followAngle, followEither, getAhead, getClearPitch, getHeading, getLens, getNextSeat, parseSeat } from './utilities/seats.js'
 import { wrapAngle } from './utilities/viewAngle.js'
 
 const KEY = 'viewSeat'
@@ -21,6 +21,7 @@ const CORNERS = [ [ - 25, 20 ], [ - 25, - 20 ], [ 150, - 130 ], [ 150, 130 ] ]
 const forward = new THREE.Vector3()
 const offset = new THREE.Vector3()
 const target = new THREE.Vector3()
+const soon = new THREE.Vector3()
 const eyeQuaternion = new THREE.Quaternion()
 const eyePosition = new THREE.Vector3()
 const turned = new THREE.Euler(0, 0, 0, 'YXZ')
@@ -49,7 +50,9 @@ export class DriveView
 
         this.theta = 0
         this.height = 0
-        this.length = 0
+        this.pace = 0 // How far the speed has moved the camera away, 0 to 1
+        this.lift = 0 // By how much it looks from higher up because of a hill
+        this.hidden = 0 // How much something is between it and the car, 0 to 1. What it is opens up, see Nature
         this.look = { theta: 0, phi: PHI, stick: { x: 0, y: 0 } }
         this.zoom = 0.45
         this.pitch = 0
@@ -159,8 +162,8 @@ export class DriveView
             this.isPlaced = true
             this.theta = heading
             this.height = this.car.y
-            this.length = 0
             this.pitch = this.tilt = 0
+            this.lift = null
         }
 
         // The stick looks around for as long as it is held
@@ -171,11 +174,16 @@ export class DriveView
         this.theta = followAngle(this.theta, heading, 7, delta)
         this.height = follow(this.height, this.car.y, 9 + vehicle.xzSpeed * 0.35, delta)
 
-        const behind = getLens(vehicle.xzSpeed, LENSES.behind)
-        const bonnet = getLens(vehicle.xzSpeed, LENSES.bonnet)
-        this.lens = follow(this.lens, lerp(behind, bonnet, this.lean.value) + (vehicle.nitro.burning ? 7 : 0), 4, delta)
+        // Speed makes the picture wider along the road. It comes fast and goes slowly: every bend would pump otherwise
+        const ahead = getAhead(this.look.theta + this.look.stick.x)
+        const speed = vehicle.xzSpeed * lerp(ahead, 1, this.lean.value)
+        const behind = getLens(speed, LENSES.behind)
+        const bonnet = getLens(speed, LENSES.bonnet)
+        const nitro = vehicle.nitro.burning ? 7 * lerp(ahead, 1, this.lean.value) : 0
+        this.lens = followEither(this.lens, lerp(behind, bonnet, this.lean.value) + nitro, 4, 1, delta)
+        this.pace = followEither(this.pace, remapClamp(speed, 5, 55, 0, 1), 4, 1, delta)
 
-        this.updateBehind(vehicle, car, delta)
+        this.updateBehind(vehicle, car, ahead, delta)
 
         if(this.lean.value > 0)
         {
@@ -185,28 +193,32 @@ export class DriveView
         }
     }
 
-    updateBehind(vehicle, car, delta)
+    /**
+     * The camera keeps its distance, whatever is at the side of the road: going closer for every palm and house
+     * would pump the car up and down. Walls open up instead, and over hills it looks from higher up
+     */
+    updateBehind(vehicle, car, ahead, delta)
     {
         const size = car.shot.distance / 9
         const theta = this.theta + this.look.theta + this.look.stick.x
         const phi = clamp(this.look.phi + this.look.stick.y, PHI_EDGES.min, PHI_EDGES.max)
-        const wanted = lerp(8.2, 4.6, this.zoom) * size * (1 + remapClamp(vehicle.xzSpeed, 5, 55, 0, 0.18) + this.view.zoom.kick * 0.35)
+        const length = lerp(8.2, 4.6, this.zoom) * size * (1 + this.pace * 0.18 + this.view.zoom.kick * 0.35 * ahead)
 
-        offset.setFromSphericalCoords(1, phi, theta)
         target.set(this.car.x, this.height + 0.75 * size, this.car.z)
 
-        // Walls and hills push the camera closer at once, and it takes its time to go back
-        const free = this.getFree(target, offset, wanted)
-        this.length = this.length === 0 || free < this.length ? free : follow(this.length, free, 5, delta)
-        this.position.copy(target).addScaledVector(offset, this.length)
+        // Here and where the car is about to be
+        const clear = Math.min(...[ 0, 0.25, 0.5 ].map((time) => this.getClear(soon.copy(target).addScaledVector(vehicle.velocity, time), theta, phi, length)))
+        this.lift = followEither(this.lift ?? phi - clear, phi - clear, 7, 1.5, delta)
 
-        const ground = Math.max(this.game.land.getHeight(this.position.x, this.position.z), this.game.water.surfaceElevation) + 0.5
-        this.position.y = Math.max(this.position.y, ground)
+        offset.setFromSphericalCoords(1, phi - this.lift, theta)
+        this.position.copy(target).addScaledVector(offset, length)
+        this.position.y = Math.max(this.position.y, this.getGround(this.position.x, this.position.z) + 0.3)
+        this.hidden = followEither(this.hidden, this.isFree(target, offset, length) ? 0 : 1, 7, 3, delta)
 
         // Past the car, where the road is
-        const ahead = Math.hypot(offset.x, offset.z)
-        target.x -= offset.x / ahead * 3
-        target.z -= offset.z / ahead * 3
+        const flat = Math.hypot(offset.x, offset.z)
+        target.x -= offset.x / flat * 3
+        target.z -= offset.z / flat * 3
         target.y += 0.1
 
         this.dummy.position.copy(this.position)
@@ -214,8 +226,24 @@ export class DriveView
         this.quaternion.copy(this.dummy.quaternion)
     }
 
-    /** How far away from the car the camera can be before something solid is in between */
-    getFree(from, direction, distance)
+    getGround(x, z)
+    {
+        return Math.max(this.game.land.getHeight(x, z), this.game.water.surfaceElevation)
+    }
+
+    /** From where the ground is neither above the camera nor in between */
+    getClear(from, theta, phi, distance)
+    {
+        return getClearPitch(phi, PHI_EDGES.min, (pitch) =>
+        {
+            const flat = Math.sin(pitch) * distance
+            return [ 0.5, 0.75, 1 ].every((share) =>
+                from.y + Math.cos(pitch) * distance * share > this.getGround(from.x + Math.sin(theta) * flat * share, from.z + Math.cos(theta) * flat * share) + 0.5 * share)
+        })
+    }
+
+    /** Nothing solid between the car and the camera */
+    isFree(from, direction, distance)
     {
         const { RAPIER, physics } = this.game
         this.ray ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 })
@@ -223,9 +251,7 @@ export class DriveView
         Object.assign(this.ray.dir, { x: direction.x, y: direction.y, z: direction.z })
 
         const { all } = physics.groups
-        const hit = physics.world.castRay(this.ray, distance + 0.4, true, RAPIER.QueryFilterFlags.ONLY_FIXED, all << 16 | all)
-
-        return hit ? clamp(hit.timeOfImpact - 0.4, 1.4, distance) : distance
+        return !physics.world.castRay(this.ray, distance + 0.4, true, RAPIER.QueryFilterFlags.ONLY_FIXED, all << 16 | all)
     }
 
     /** On the car, but bumps shake it more than the picture */

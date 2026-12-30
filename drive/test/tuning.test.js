@@ -129,17 +129,13 @@ describe.each(cars)('$id', (car) =>
         expect(soft).toBeGreaterThan(stiff)
     })
 
-    it('is faster with more power, also on nitro', () =>
+    it('is faster with more power', () =>
     {
         const tuned = [ - STEPS, 0, STEPS ].map((power) => tune(car, { power }))
 
         const [ calm, factory, wild ] = tuned.map((each) => sprint(each, 4))
         expect(calm).toBeLessThan(factory * 0.95)
         expect(wild).toBeGreaterThan(factory * 1.05)
-
-        const [ calmNitro, factoryNitro, wildNitro ] = tuned.map((each) => sprint(each, 4, { nitro: true }))
-        expect(calmNitro).toBeLessThan(factoryNitro)
-        expect(wildNitro).toBeGreaterThan(factoryNitro)
     })
 
     it('takes a tighter turn with more grip', () =>
@@ -185,8 +181,8 @@ describe.each(cars)('$id', (car) =>
                 ...drive(3, { accelerating: 1, boosting: 1 }, fps),
                 ...drive(1.5, { steering: 1 }, fps),
                 ...drive(1.5, { steering: - 1 }, fps),
-                ...drive(2, { steering: 0, nitro: true }, fps),
-                ...drive(1.5, { accelerating: - 1, boosting: 0, nitro: false }, fps),
+                ...drive(2, { steering: 0 }, fps),
+                ...drive(1.5, { accelerating: - 1, boosting: 0 }, fps),
             ]
 
             expect(lowest(frames), JSON.stringify(tuning)).toBeGreaterThan(0.6)

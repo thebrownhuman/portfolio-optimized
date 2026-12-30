@@ -2,6 +2,7 @@ import { Events } from '../Events.js'
 import { Game } from '../Game.js'
 import * as THREE from 'three/webgpu'
 import { getStepsCount } from './driving.js'
+import { FLOATING, getFloats, getSoaked } from './floating.js'
 
 export class Physics
 {
@@ -29,18 +30,30 @@ export class Physics
         )
         this.eventQueue = new this.game.RAPIER.EventQueue(true)
 
+        // Fast cars stop where they would go through something thin. This many times a step they may go on from there
+        this.world.integrationParameters.maxCcdSubsteps = 4
+
         this.physicals = []
         this.tempPosition = { x: 0, y: 0, z: 0 }
+        this.tempRotation = new THREE.Quaternion()
+        this.tempPoint = new THREE.Vector3()
+        this.tempImpulse = { x: 0, y: 0, z: 0 }
 
         this.groups = {
             all: 0b0000000000000001,
             object:  0b0000000000000010,
-            bumper:  0b0000000000000100
+            bumper:  0b0000000000000100,
+            deck:    0b0000000000001000,
+            scrap:   0b0000000000010000
         }
         this.categories = {
-            floor: (this.groups.all) << 16 | (this.groups.all),
+            floor: (this.groups.all) << 16 | (this.groups.all | this.groups.scrap),
             object: (this.groups.all | this.groups.object) << 16 | (this.groups.all | this.groups.bumper),
             bumper: (this.groups.bumper) << 16 | this.groups.object,
+            deck: (this.groups.deck) << 16 | this.groups.deck, // Only wheels feel it
+            scrap: (this.groups.scrap) << 16 | this.groups.all, // Falls on the ground and through everything else
+            loose: (this.groups.scrap | this.groups.bumper) << 16 | (this.groups.all | this.groups.object), // The same, but bodywork pushes it around
+            wheel: (this.groups.all | this.groups.object | this.groups.deck) << 16 | (this.groups.all | this.groups.object | this.groups.deck), // What a wheel can stand on
         }
         this.frictionRules = {
             average: this.game.RAPIER.CoefficientCombineRule.Average,
@@ -91,7 +104,7 @@ export class Physics
         const physical = {}
 
         // Attributes
-        physical.waterGravityMultiplier = typeof _physicalDescription.waterGravityMultiplier !== 'undefined' ? _physicalDescription.waterGravityMultiplier : - 1.5
+        physical.lift = _physicalDescription.lift ?? FLOATING.lift
         physical.linearDamping = typeof _physicalDescription.linearDamping !== 'undefined' ? _physicalDescription.linearDamping : 0.1
         physical.angularDamping = typeof _physicalDescription.angularDamping !== 'undefined' ? _physicalDescription.angularDamping : 0.1
 
@@ -143,6 +156,9 @@ export class Physics
         // Colliders
         this.setColliders(physical, _physicalDescription)
 
+        if(physical.type === 'dynamic')
+            physical.floats = getFloats(_physicalDescription.colliders)
+
         // Original transform
         physical.initialState = {
             position: physical.body.translation(),
@@ -153,6 +169,12 @@ export class Physics
         this.physicals.push(physical)
 
         return physical
+    }
+
+    remove(physical)
+    {
+        this.world.removeRigidBody(physical.body)
+        this.physicals.splice(this.physicals.indexOf(physical), 1)
     }
 
     /**
@@ -188,7 +210,7 @@ export class Physics
             else if(_colliderDescription.shape === 'hull')
                 colliderDescription = colliderDescription.convexHull(..._colliderDescription.parameters)
             else if(_colliderDescription.shape === 'heightfield')
-                colliderDescription = colliderDescription.heightfield(..._colliderDescription.parameters)
+                colliderDescription = colliderDescription.heightfield(..._colliderDescription.parameters, this.game.RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES) // Nothing gets caught between two triangles
 
             if(_colliderDescription.position)
                 colliderDescription = colliderDescription.setTranslation(_colliderDescription.position.x, _colliderDescription.position.y, _colliderDescription.position.z)
@@ -201,7 +223,7 @@ export class Physics
             if(typeof _colliderDescription.mass !== 'undefined') // From collider description
             {
                 if(typeof _colliderDescription.centerOfMass !== 'undefined')
-                    colliderDescription = colliderDescription.setMassProperties(_colliderDescription.mass, _colliderDescription.centerOfMass, { x: 1, y: 1, z: 1 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), - Math.PI * 0))
+                    colliderDescription = colliderDescription.setMassProperties(_colliderDescription.mass, _colliderDescription.centerOfMass, _colliderDescription.inertia ?? { x: 1, y: 1, z: 1 }, new THREE.Quaternion().setFromAxisAngle(new THREE.Euler(0, 1, 0), - Math.PI * 0))
                 else
                     colliderDescription = colliderDescription.setMass(_colliderDescription.mass)
             }
@@ -261,7 +283,7 @@ export class Physics
         if(delta <= 0)
             return
 
-        this.updateWater()
+        this.updateWater(delta * scale)
 
         const count = getStepsCount(delta)
         const step = delta * scale / count
@@ -276,28 +298,67 @@ export class Physics
         }
     }
 
-    updateWater()
+    /** Lifts what is loose and takes it along */
+    updateWater(delta)
     {
+        const { water } = this.game
+        const highest = water.getHighest()
+
         for(const physical of this.physicals)
         {
+            const { body, floats } = physical
+
             // The car does that on its own
-            if(physical.hasOwnWater)
+            if(!floats || physical.hasOwnWater || body.isSleeping() || !body.isEnabled())
                 continue
 
-            const waterDepth = Math.max(- physical.body.translation(this.tempPosition).y, this.game.water.surfaceElevation)
-            // physical.body.setGravityScale(1 + waterDepth * physical.waterGravityMultiplier)
+            const { x, y, z } = body.translation(this.tempPosition)
 
-            if(waterDepth > 0)
+            if(y - floats.radius > highest)
             {
-                physical.body.setLinearDamping(1)
-                physical.body.setAngularDamping(1)
+                this.setSoaked(physical, 0)
+                continue
             }
-            else
+
+            const flow = water.getFlow(x, z)
+            const isMoving = flow.reach > 0 || flow.x !== 0 || flow.z !== 0
+            const rotation = body.rotation(this.tempRotation)
+            const mass = body.mass() / floats.points.length
+            const { point, impulse } = { point: this.tempPoint, impulse: this.tempImpulse }
+            let soaked = 0
+
+            for(const float of floats.points)
             {
-                physical.body.setLinearDamping(physical.linearDamping)
-                physical.body.setAngularDamping(physical.angularDamping)
+                point.fromArray(float).applyQuaternion(rotation)
+                point.x += x
+                point.y += y
+                point.z += z
+
+                const part = getSoaked(water.getLevel(point.x, point.z, flow) - point.y, floats.size)
+                if(part === 0)
+                    continue
+
+                const speed = body.velocityAtPoint(point)
+                const drag = - Math.expm1(- FLOATING.drag * part * delta) * mass
+                const bobbing = - Math.expm1(- FLOATING.bobbing * part * delta) * mass
+                impulse.x = (flow.x - speed.x) * drag
+                impulse.y = (water.getRise(point.x, point.z, flow) - speed.y) * bobbing - this.world.gravity.y * physical.lift * part * mass * delta
+                impulse.z = (flow.z - speed.z) * drag
+                body.applyImpulseAtPoint(impulse, point, isMoving) // Still water lets it fall asleep
+                soaked += part / floats.points.length
             }
+
+            this.setSoaked(physical, soaked)
         }
+    }
+
+    setSoaked(physical, soaked)
+    {
+        if(physical.soaked === soaked)
+            return
+
+        physical.soaked = soaked
+        physical.body.setAngularDamping(physical.angularDamping + soaked * FLOATING.turning)
     }
 
     reportCollisions()
@@ -345,11 +406,36 @@ export class Physics
                 
                 const bodyPosition = (position1.x === 0 && position1.y === 0 && position1.z === 0) ? position2 : position1
 
+                const hit = {
+                    impulse: event.totalForceMagnitude() * this.world.timestep,
+                    getPlace: () => this.getPlace(event, collider1, collider2),
+                }
+
                 if(typeof callback1 === 'function')
-                    callback1(force, bodyPosition)
+                    callback1(force, bodyPosition, hit)
                 if(typeof callback2 === 'function')
-                    callback2(force, bodyPosition)
+                    callback2(force, bodyPosition, hit)
             }
         })
+    }
+
+    /**
+     * Where two colliders push each other, and along which line
+     */
+    getPlace(event, collider1, collider2)
+    {
+        const point = new THREE.Vector3()
+        let count = 0
+
+        this.world.contactPair(collider1, collider2, (manifold) =>
+        {
+            for(let i = 0; i < manifold.numSolverContacts(); i++)
+            {
+                point.add(manifold.solverContactPoint(i))
+                count++
+            }
+        })
+
+        return count === 0 ? null : { point: point.divideScalar(count), direction: new THREE.Vector3().copy(event.maxForceDirection()) }
     }
 }

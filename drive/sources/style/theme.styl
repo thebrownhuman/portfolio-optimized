@@ -1,0 +1,152 @@
+// Cream paper and dark ink, what every panel over the game is made of
+:root
+    --ink #2d1b33
+    --muted #674c62
+    --cream #fff4df
+    --sand #f7dcb0
+    --sand-dark #f0cb91
+    --line #ecd2a4
+    --yellow #ffbe1a
+    --yellow-light #ffce4d
+    --teal #0f6a73
+    --coral #c93f22
+    --font "Baloo 2", "Nunito", sans-serif
+    --pop cubic-bezier(0.2, 0.9, 0.3, 1.2)
+
+// Behind everything that stops the drive
+.menu
+.modals
+    background #2d1b338c
+
+// Words in the corner, they open something
+.chips
+    position absolute
+    top 14px
+    right 16px
+    z-index 2
+    display flex
+    gap 8px
+    opacity 0
+    visibility hidden
+    transition opacity 0.3s, visibility 0s 0.3s
+    -webkit-user-select none
+    user-select none
+
+    &.is-left
+        right auto
+        left 16px
+
+    html.is-started &
+        opacity 1
+        visibility visible
+        transition opacity 0.3s, visibility 0s
+
+    html.input-filter-cinematic &
+    html.input-filter-garage &
+    html.input-filter-intro &
+        opacity 0
+        visibility hidden
+        transition opacity 0.3s, visibility 0s 0.3s
+
+    @media only screen and (max-width 520px)
+        gap 6px
+
+        &.is-left
+            top 62px
+
+.chip
+    display inline-flex
+    align-items center
+    gap 7px
+    min-height 42px
+    padding 4px 15px 1px
+    border-radius 13px
+    background var(--cream)
+    color var(--ink)
+    font-size 16px
+    font-weight 700
+    font-variant-numeric tabular-nums
+    box-shadow 0 4px 14px #3c14282e
+    transition transform 0.15s, background-color 0.15s
+
+    .icon
+        height 18px
+        margin-top -3px
+
+    html:not(.is-mode-touch) &:hover
+        background #ffffff
+
+    &:active
+        transform scale(0.96)
+
+    &.repair
+        display none
+        background var(--coral)
+        color #ffffff
+
+        html:not(.is-mode-touch) &:hover
+            background var(--coral)
+            filter brightness(1.08)
+
+        &.is-shown
+            display inline-flex
+            animation chip-in 0.35s var(--pop)
+
+    html.is-audio-muted &.sound
+        color var(--muted)
+        text-decoration line-through
+
+    @media only screen and (max-width 520px)
+        padding 4px 11px 1px
+        font-size 15px
+
+.close-button
+    flex none
+    min-height 42px
+    padding 4px 17px 1px
+    border-radius 13px
+    background var(--sand)
+    color var(--ink)
+    font-size 16px
+    font-weight 700
+    transition transform 0.15s, background-color 0.15s
+
+    html:not(.is-mode-touch) &:hover
+        background var(--sand-dark)
+
+    &:active
+        transform scale(0.96)
+
+    .is-xbox
+        display none
+
+    .is-mode-gamepad.is-gamepad-xbox &
+        .is-default
+            display none
+
+        .is-xbox
+            display inline
+
+.chip
+.close-button
+.menu .item
+.button
+.location
+    &:focus-visible
+        outline 3px solid var(--teal)
+        outline-offset 3px
+
+@keyframes chip-in
+    from
+        opacity 0
+        transform scale(0.6)
+
+// A key of the keyboard
+.key
+    display inline-block
+    padding 2px 7px 0
+    border-radius 6px
+    background var(--sand)
+    color var(--ink)
+    font-weight 700
+    line-height 1.3

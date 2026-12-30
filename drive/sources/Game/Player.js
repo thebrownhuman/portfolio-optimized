@@ -26,9 +26,9 @@ export class Player
         this.boosting = 0
         this.braking = 0
         this.drifting = false
-        this.nitro = false
         this.slidingInsteadOfJumping = false
-        this.suspensions = ['low', 'low', 'low', 'low']
+        this.suspensions = ['low', 'low', 'low', 'low'] // What the keys ask for
+        this.twitch = null // The wheel that jumps with the horn
 
         const respawn = this.game.respawns.getDefault()
 
@@ -212,7 +212,6 @@ export class Player
             { name: 'boost',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.ShiftLeft', 'Keyboard.ShiftRight', 'Gamepad.circle' ] },
             { name: 'brake',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyB', 'Keyboard.ControlLeft', 'Gamepad.square' ] },
             { name: 'drift',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyC', 'Keyboard.KeyX', 'Gamepad.l1' ] },
-            { name: 'nitro',                 categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.KeyN', 'Keyboard.KeyQ', 'Gamepad.r1' ] },
             { name: 'respawn',               categories: [ 'wandering',                       ], keys: [ 'Keyboard.KeyR', 'Gamepad.select' ] },
             { name: 'suspensions',           categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad5', 'Keyboard.Space', 'Gamepad.triangle' ] },
             { name: 'suspensionsFront',      categories: [ 'wandering', 'racing'              ], keys: [ 'Keyboard.Numpad8' ] },
@@ -475,10 +474,8 @@ export class Player
         const show = (title, description, id) =>
         {
             const html = /* html */`
-                <div class="top">
+                <div class="words">
                     <div class="title">${title}</div>
-                </div>
-                <div class="bottom">
                     <div class="description">${description}</div>
                 </div>
             `
@@ -499,7 +496,7 @@ export class Player
 
         events.on('engineFailure', () =>
         {
-            show('Engine failed', 'The sea won. A tow truck brings you back to land. Safar has a snorkel and Haathi a high engine: those two can stay in.', 'engine-failure')
+            show('Engine failed', 'The sea won. A tow truck brings you back to land. Root Access has a snorkel and Monolith a high engine: those two can stay in.', 'engine-failure')
             this.state = Player.STATE_LOCKED
 
             gsap.delayedCall(3, () =>
@@ -549,16 +546,11 @@ export class Player
     honk()
     {
         // Suspensions
-        const randomWheelIndex = Math.floor(Math.random() * 4)
-        const previousState = this.suspensions[randomWheelIndex]
-        this.suspensions[ randomWheelIndex ] = 'mid'
-
-        gsap.delayedCall(0.15, () =>
+        this.twitch = Math.floor(Math.random() * 4)
+        this.twitchEnd?.kill()
+        this.twitchEnd = gsap.delayedCall(0.15, () =>
         {
-            if(this.suspensions[ randomWheelIndex ] === 'mid')
-            {
-                this.suspensions[ randomWheelIndex ] = previousState
-            }
+            this.twitch = null
         })
 
         // Achievement
@@ -615,7 +607,6 @@ export class Player
         this.boosting = 0
         this.braking = 0
         this.drifting = false
-        this.nitro = false
 
         if(this.state === Player.STATE_PARKED)
             this.braking = 1
@@ -651,17 +642,6 @@ export class Player
          * Drifting
          */
         this.drifting = this.game.inputs.actions.get('drift').active || this.slidingInsteadOfJumping
-
-        /**
-         * Nitro, goes with a full throttle
-         */
-        this.nitro = this.game.inputs.actions.get('nitro').active && !this.braking
-
-        if(this.nitro && this.game.physicalVehicle.nitro.burning)
-        {
-            this.accelerating = 1
-            this.boosting = 1
-        }
 
         /**
          * Steering
@@ -721,7 +701,7 @@ export class Player
         this.updateDriftScore()
 
         // View > Speed lines
-        if((this.boosting && this.accelerating && this.game.physicalVehicle.speed > 15) || this.game.physicalVehicle.nitro.burning)
+        if(this.boosting && this.accelerating && this.game.physicalVehicle.speed > 15)
             this.game.view.speedLines.strength = 1
         else
             this.game.view.speedLines.strength = 0

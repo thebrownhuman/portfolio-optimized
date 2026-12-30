@@ -1,89 +1,14 @@
-.map-trigger
-    display none
-    position absolute
-    right 0
-    top 70px
-    width 44px
-    height 44px
-    z-index 9
-    -webkit-user-select none
-    -moz-user-select none
-    user-select none
-
-    html.is-started &
-        display block
-
-    html.input-filter-menu &
-    html.input-filter-cinematic &
-    html.input-filter-garage &
-    html.input-filter-intro &
-        pointer-events none
-
-    --hover-translate 4px
-
-    html:not(.is-mode-touch) &:hover
-        .button-inner
-            transform translateX(-4px)
-
-            &::after
-                opacity 0.8
-
-            .icon-container
-                opacity 1
-
-    .button-inner
-        position absolute
-        top 0
-        left 0
-        width calc(100% + var(--hover-translate))
-        height 100%
-        background radial-gradient(ellipse at top right, #C21515, #46123B)
-        transition transform 0.15s 0.15s
-
-        html.input-filter-menu &,
-        html.input-filter-modal &,
-        html.input-filter-intro &
-        html.input-filter-cinematic &
-        html.input-filter-garage &
-            transform translateX(100%)
-            transition-delay 0
-
-        &::after
-            content: ''
-            display block
-            position absolute
-            top 3px
-            right 0
-            bottom 3px
-            left 3px
-            border 1px solid #ffffff
-            border-right none
-            opacity 0.35
-            transition opacity 0.15s
-
-        .icon-container
-            display flex
-            position absolute
-            align-items center
-            justify-content center
-            top 0
-            right 0
-            bottom 0
-            left 3px
-
-            // .icon
-            //     position relative
-            //     width 20px
-            //     height 14px
-
-.map
+.modals .modal.map
     position relative
     width 1024px
     height 1024px
-    max-width 100vmin
-    max-height 100vmin
+    max-width calc(100vmin - 28px)
+    max-height calc(100vmin - 28px)
     aspect-ratio 1 / 1
+    border 7px solid var(--cream)
+    border-radius 26px
     background radial-gradient(ellipse at top left, #251f2b, #1d1721)
+    box-shadow 0 24px 80px #280a2873
     -webkit-user-select none
     -moz-user-select none
     user-select none
@@ -96,93 +21,16 @@
         width 512px
         height 512px
     
-    /**
-     * Close
-     */
-    .close
-        position absolute
-        right 10px
-        bottom 100%
-        width 50px
-        height 44px
-
-        --hover-translate 4px
-
-        @media only screen and (max-width 520px)
-            right 0
-
-        @media only screen and (max-width 440px)
-            width 43px
-            height 40px
-
-        @media only screen and (max-width 360px)
-            right -1px
-            top 10px
-            bottom auto
-            width 44px
-            z-index 1
-            transform rotate(-90deg)
+    .close-button
+        position fixed
+        top 14px
+        right 16px
+        z-index 1
+        background var(--cream)
+        box-shadow 0 4px 14px #3c14282e
 
         html:not(.is-mode-touch) &:hover
-            .button-inner
-                transform translateY(-4px)
-                
-                &::after
-                    opacity 0.8
-
-        .button-inner
-            position absolute
-            top 0
-            right 0
-            width 100%
-            height calc(100% + var(--hover-translate))
-            background radial-gradient(ellipse at top right, #C21515, #46123B)
-            transition transform 0.15s
-
-            &::after
-                content: ''
-                display block
-                position absolute
-                top 3px
-                right 3px
-                bottom 0
-                left 3px
-                border 1px solid #ffffff
-                border-bottom none
-                opacity 0.35
-                transition opacity 0.15s
-
-            .icon-container
-                display flex
-                position absolute
-                align-items center
-                justify-content center
-                top 3px
-                right 3px
-                left 3px
-                bottom var(--hover-translate)
-
-                .icon
-                    &.is-default
-                        width 18px
-                        height 18px
-
-                        .is-mode-gamepad.is-gamepad-xbox &
-                            display none
-
-                    &.is-xbox
-                        display none
-                        justify-content center
-                        align-items center
-                        vertical-align bottom
-                        border 2px solid #ffffff
-                        // padding-top 2px
-                        width 30px
-                        height 30px
-                        border-radius 15px
-
-                        .is-mode-gamepad.is-gamepad-xbox &
-                            display block
+            background #ffffff
 
     .map-container
         position absolute
@@ -191,17 +39,7 @@
         width 100%
         height 100%
         overflow hidden
-
-        &::after
-            content ''
-            position absolute
-            top 3px
-            right 3px
-            bottom 3px
-            left 3px
-            border 1px solid #ffffff
-            opacity 0.35
-            pointer-events none
+        border-radius 19px
 
     .texture
         display block

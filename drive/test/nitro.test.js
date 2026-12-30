@@ -1,67 +1,51 @@
 import { describe, expect, it } from 'vitest'
-import { NITRO, NitroTank } from '../sources/Game/Physics/nitro.js'
+import { CHARGE_RATE, Nitro } from '../sources/Game/Physics/nitro.js'
 
-const idle = { wanted: false, drift: 0, inAir: false }
-
-describe('NitroTank', () =>
+const hold = { boosting: 1, accelerating: 1, failed: false }
+const run = (nitro, seconds, inputs = {}, fps = 60) =>
 {
-    it('burns while wanted and stops empty', () =>
+    const states = []
+    for(let i = 0; i < seconds * fps; i++)
+        states.push(nitro.update(1 / fps, { ...hold, ...inputs }))
+    return states
+}
+
+describe('Nitro', () =>
+{
+    it('lights up once all the cells are in, and burns as long as the button is held', () =>
     {
-        const tank = new NitroTank()
-        let burned = 0
-
-        for(let i = 0; i < 2000; i++)
-            burned += tank.update(1 / 30, { ...idle, wanted: true }) ? 1 / 30 : 0
-
-        expect(burned).toBeGreaterThan(1 / NITRO.burn - 0.2)
-        expect(burned).toBeLessThan(1 / NITRO.burn + 2)
-        expect(tank.fuel).toBeGreaterThanOrEqual(0)
-        expect(tank.burning).toBe(false)
+        const states = run(new Nitro(), 20)
+        const start = states.indexOf(true) / 60
+        expect(start).toBeCloseTo(1 / CHARGE_RATE, 1)
+        expect(states.slice(states.indexOf(true)).every(Boolean)).toBe(true)
     })
 
-    it('needs a new press once empty', () =>
+    it('stops at once with the button, the throttle or the engine', () =>
     {
-        const tank = new NitroTank()
-        while(tank.update(1 / 30, { ...idle, wanted: true })) { /* until empty */ }
-
-        for(let i = 0; i < 3000; i++)
-            expect(tank.update(1 / 30, { ...idle, wanted: true })).toBe(false)
-
-        tank.update(1 / 30, idle)
-        expect(tank.update(1 / 30, { ...idle, wanted: true })).toBe(true)
-    })
-
-    it('fills by itself, faster in a drift and in the air, never above the top', () =>
-    {
-        const fill = (inputs) =>
+        for(const inputs of [ { boosting: 0 }, { accelerating: 0 }, { accelerating: - 1 }, { failed: true } ])
         {
-            const tank = new NitroTank()
-            tank.fuel = 0
-            for(let i = 0; i < 60; i++)
-                tank.update(1 / 30, { ...idle, ...inputs })
-            return tank.fuel
+            const nitro = new Nitro()
+            run(nitro, 2)
+            expect(nitro.burning).toBe(true)
+            expect(nitro.update(1 / 60, { ...hold, ...inputs })).toBe(false)
         }
-
-        expect(fill({})).toBeGreaterThan(0)
-        expect(fill({ drift: 1 })).toBeGreaterThan(fill({}) * 5)
-        expect(fill({ inAir: true })).toBeGreaterThan(fill({}) * 3)
-
-        const tank = new NitroTank()
-        for(let i = 0; i < 60; i++)
-            tank.update(1, { ...idle, drift: 1 })
-        expect(tank.fuel).toBe(1)
     })
 
-    it('lasts longer in a car with a bigger tank', () =>
+    it('does not light up for a short tap', () =>
     {
-        const last = (capacity) =>
+        const nitro = new Nitro()
+        for(let i = 0; i < 20; i++)
         {
-            const tank = new NitroTank(capacity)
-            let time = 0
-            while(tank.update(1 / 30, { ...idle, wanted: true })) time += 1 / 30
-            return time
+            expect(run(nitro, 0.2)).not.toContain(true)
+            run(nitro, 0.3, { boosting: 0 })
         }
+    })
 
-        expect(last(2)).toBeGreaterThan(last(1) * 1.9)
+    it('is ready again without pumping when only the throttle was let go', () =>
+    {
+        const nitro = new Nitro()
+        run(nitro, 2)
+        run(nitro, 1, { accelerating: 0 })
+        expect(nitro.update(1 / 60, hold)).toBe(true)
     })
 })

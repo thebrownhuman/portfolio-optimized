@@ -29,8 +29,14 @@ const HEAPS = [
     { x: 25, z: - 51, angle: 0.7, rows: [ 2 ] },
 ]
 
-export const EXPLOSIVES = HEAPS.flatMap(({ x, z, angle, rows }) => rows.flatMap((count, row) =>
+const STACKED = HEAPS.flatMap(({ x, z, angle, rows }) => rows.flatMap((count, row) =>
     Array.from({ length: count }, (_, i) => ({ ...aside(x, z, angle, (i - (count - 1) / 2) * CRATE_SIZE * 1.06), foot: { x, z }, up: (row + 0.5) * CRATE_SIZE, angle: angle + ((i * 7 + row * 3) % 5 - 2) * 0.03 }))))
+
+/** And some that somebody lost in the sea, for a car that comes over the beach fast enough. They have no ground */
+const ADRIFT = [ [ 121, - 72 ], [ 125.5, - 69 ], [ 122, - 65 ], [ 128, - 63.5 ], [ 124, - 59.5 ] ]
+    .map(([ x, z ], i) => ({ x, z, up: 0, angle: i * 1.3, isAdrift: true }))
+
+export const EXPLOSIVES = [ ...STACKED, ...ADRIFT ]
 
 /** Half sizes of a brick */
 export const BRICK = [ 0.5625, 0.375, 0.75 ]

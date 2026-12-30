@@ -1,59 +1,29 @@
 import { clamp } from '../utilities/maths.js'
 
-// Rates are parts of a full tank per second of game time (see Ticker.scale)
-export const NITRO = {
-    burn: 0.13,     // Empties a full tank in about four real seconds
-    trickle: 0.012, // Fills by itself, slowly
-    drift: 0.17,    // Fills with a full slide
-    air: 0.09,      // Fills while flying
-    start: 0.08,    // Not worth lighting below that
-}
+// Per second of game time (see Ticker.scale). The power cells of the car go down as fast
+export const CHARGE_RATE = 1.2
 
 /**
- * Fuel of the nitro, without any effect
+ * The boost button pumps the power cells down one after the other. Once all of them are in, the nitro lights
+ * up and burns for as long as the button and the throttle are held
  */
-export class NitroTank
+export class Nitro
 {
-    constructor(capacity = 1, settings = NITRO)
+    constructor()
     {
-        this.capacity = capacity
-        this.settings = settings
-        this.fuel = 1
+        this.charge = 0 // From 0 to 1
         this.burning = false
-        this.released = true
     }
 
     /**
      * @param {number} delta Game time since the last update
-     * @param {{ wanted: boolean, drift: number, inAir: boolean }} inputs Drift goes from 0 to 1
+     * @param {{ boosting: number, accelerating: number, failed: boolean }} inputs `failed` is an engine full of water
      * @returns {boolean} Is burning
      */
-    update(delta, { wanted, drift, inAir })
+    update(delta, { boosting, accelerating, failed })
     {
-        const { burn, trickle, drift: driftFill, air, start } = this.settings
-
-        if(!wanted)
-        {
-            this.burning = false
-            this.released = true
-        }
-        else if(!this.burning && this.released && this.fuel >= start)
-        {
-            this.burning = true
-            this.released = false
-        }
-
-        if(this.burning)
-        {
-            this.fuel -= burn / this.capacity * delta
-
-            if(this.fuel <= 0)
-                this.burning = false
-        }
-        else
-            this.fuel += (trickle + driftFill * clamp(drift, 0, 1) + (inAir ? air : 0)) * delta
-
-        this.fuel = clamp(this.fuel, 0, 1)
+        this.charge = clamp(this.charge + (boosting ? 1 : - 1) * CHARGE_RATE * delta, 0, 1)
+        this.burning = Boolean(boosting) && accelerating > 0 && !failed && (this.burning || this.charge === 1)
 
         return this.burning
     }

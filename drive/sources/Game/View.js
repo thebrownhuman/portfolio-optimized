@@ -3,6 +3,7 @@ import CameraControls from 'camera-controls'
 import { Game } from './Game.js'
 import { clamp, lerp, remap, smoothstep } from './utilities/maths.js'
 import { DriveView, SIGHT } from './DriveView.js'
+import { follow, followEither } from './utilities/seats.js'
 import { getRadiusLimit, parseViewAngle, wrapAngle } from './utilities/viewAngle.js'
 import { mix, uniform, vec4, Fn, positionGeometry, attribute } from 'three/tsl'
 import gsap from 'gsap'
@@ -138,6 +139,7 @@ export class View
         this.focusPoint.smoothedPosition = this.focusPoint.trackedPosition.clone()
         this.focusPoint.isEased = true
         this.focusPoint.easing = 1
+        this.focusPoint.lead = 0.085 // Seconds
         this.focusPoint.magnet = {}
         this.focusPoint.magnet.active = true
         this.focusPoint.magnet.multiplier = 0.25
@@ -320,7 +322,9 @@ export class View
         this.zoom.baseRatio = 0.6
         this.zoom.ratio = this.zoom.baseRatio
         this.zoom.smoothedRatio = this.zoom.baseRatio
-        this.zoom.speedAmplitude = - 0.4
+        this.zoom.speedAmplitude = - 0.4 // The most there is room for, see optimalArea
+        this.zoom.speedStrength = 0.35 // How much of it is used
+        this.zoom.pace = 0 // How far the speed has moved the camera away, 0 to 1
         this.zoom.speedEdge = { min: 5, max: 40 }
         this.zoom.sensitivity = 0.05
         this.zoom.toggle = 0
@@ -816,9 +820,13 @@ export class View
 
         }
 
-        const easing = remap(this.focusPoint.easing, 0, 1, 1, Math.min(1, this.game.ticker.delta * 10))
+        const easing = remap(this.focusPoint.easing, 0, 1, 1, 1 - Math.exp(- 10 * this.game.ticker.delta))
         
-        const newSmoothFocusPoint = this.focusPoint.smoothedPosition.clone().lerp(this.focusPoint.position, easing)
+        // Looks ahead by nearly as much as the smoothing holds it back. Otherwise the car would be closer to the camera, and larger, whenever it comes than when it goes
+        const newSmoothFocusPoint = this.focusPoint.position.clone()
+        if(this.focusPoint.isTracking && !this.focusPoint.magnet.active && this.game.physicalVehicle)
+            newSmoothFocusPoint.addScaledVector(this.game.physicalVehicle.velocity, this.focusPoint.lead)
+        newSmoothFocusPoint.lerp(this.focusPoint.smoothedPosition, 1 - easing)
 
         // if(this.game.inputs.mode === Inputs.MODE_TOUCH && this.focusPoint.isTracking)
         // {
@@ -841,8 +849,6 @@ export class View
         const isFar = Math.hypot(this.focusPoint.position.x - this.focusPoint.smoothedPosition.x, this.focusPoint.position.z - this.focusPoint.smoothedPosition.z) > 15
         newSmoothFocusPoint.y = lerp(this.focusPoint.smoothedPosition.y, this.focusPoint.position.y, isFar ? 1 : 1 - Math.exp(-5 * this.game.ticker.delta))
 
-        const smoothFocusPointDelta = newSmoothFocusPoint.clone().sub(this.focusPoint.smoothedPosition)
-        const focusPointSpeed = Math.hypot(smoothFocusPointDelta.x, smoothFocusPointDelta.z) / this.game.ticker.delta
         this.focusPoint.smoothedPosition.copy(newSmoothFocusPoint)
 
         if(this.focusPoint.helper.visible)
@@ -860,16 +866,12 @@ export class View
                     this.zoom.by(this.zoom.toggle * this.game.ticker.delta * 0.6)
             }
 
-            const zoomSpeedRatio = smoothstep(focusPointSpeed, this.zoom.speedEdge.min, this.zoom.speedEdge.max)
-            this.zoom.ratio = this.zoom.baseRatio
-
-            if(this.focusPoint.isTracking && this.game.quality.level === 0)
-                this.zoom.ratio += this.zoom.speedAmplitude * zoomSpeedRatio
-
+            // The camera moves away with the speed and takes its time to come back, or the car would grow and shrink in every bend
+            const speed = this.focusPoint.isTracking && this.game.quality.level === 0 ? this.game.physicalVehicle?.xzSpeed ?? 0 : 0
+            this.zoom.pace = followEither(this.zoom.pace, smoothstep(speed, this.zoom.speedEdge.min, this.zoom.speedEdge.max), 1, 0.2, this.game.ticker.delta)
             this.zoom.kick = Math.max(0, this.zoom.kick - this.game.ticker.delta * 1.5)
-            this.zoom.ratio -= this.zoom.kick * 0.35
-
-            this.zoom.smoothedRatio = lerp(this.zoom.smoothedRatio, this.zoom.ratio, Math.min(1, this.game.ticker.delta * 10))
+            this.zoom.ratio = this.zoom.baseRatio + this.zoom.speedAmplitude * this.zoom.speedStrength * this.zoom.pace - this.zoom.kick * 0.06
+            this.zoom.smoothedRatio = follow(this.zoom.smoothedRatio, this.zoom.ratio, 10, this.game.ticker.delta)
         }
 
         // Optimal area

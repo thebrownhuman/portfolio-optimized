@@ -95,7 +95,8 @@ export class Notifications
 
         item.element.addEventListener('transitionend', (event) =>
         {
-            if(event.target === item.element && item.element.classList.contains('is-leaving'))
+            // Once, whatever ends first
+            if(event.target === item.element && item.element.isConnected && item.element.classList.contains('is-leaving'))
             {
                 this.items.removeChild(item.element)
                 this.current = null

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DRIFT_SCORE, DriftScore } from '../sources/Game/Physics/DriftScore.js'
 
-const slide = { strength: 1, slipAngle: 0.6, speed: 12 }
+const slide = { strength: 1, slipAngle: 0.35, speed: 12 }
 const straight = { strength: 0, slipAngle: 0, speed: 12 }
 const run = (score, inputs, time, delta = 1 / 30) =>
 {

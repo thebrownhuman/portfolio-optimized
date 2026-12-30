@@ -1,7 +1,30 @@
-import { abs, clamp, dot, exp, float, fract, max, mix, normalize, positionWorld, pow, smoothstep, texture, time, vec2, vec3 } from 'three/tsl'
+import { abs, clamp, cos, dot, exp, float, fract, max, mix, normalize, positionWorld, pow, sin, smoothstep, texture, time, vec2, vec3 } from 'three/tsl'
 import { Game } from '../Game.js'
 import { ramp } from './Nature.js'
 import { SIZE } from './layout.js'
+import { CALM, WAVES } from './waves.js'
+
+/** The picture of buildFlow in build.js at a place */
+const flowNode = (spot) =>
+{
+    const { flow } = Game.getInstance().land
+    return texture(flow, spot.div(SIZE).add(0.5 + 0.5 / flow.image.width)).level(0)
+}
+
+/** The same waves as in waves.js, that everything floats on. `measure` is sin for their height and cos for their slope */
+const sumWaves = (spot, start, measure) =>
+{
+    const { water } = Game.getInstance()
+
+    return WAVES.reduce((sum, { x, z, height, pace }) => sum.add(measure(spot.x.mul(x).add(spot.y.mul(z)).sub(water.time.mul(pace)), { x, z, height })), start)
+}
+
+const reachNode = (flow) => flow.a.mul(20).smoothstep(...CALM).mul(flow.b.oneMinus()).mul(Game.getInstance().water.swell)
+
+/** Metres above still water */
+export const waveNode = (spot) => sumWaves(spot, float(0), (phase, { height }) => sin(phase).mul(height)).mul(reachNode(flowNode(spot)))
+
+const SWELL_LIGHT = 2.8 // Slope of the swell to that of the small waves, see the normal
 
 /**
  * Sea, lake and river. Colour by depth, waves from drifting noise, the sky (and with `mirror` the
@@ -10,11 +33,11 @@ import { SIZE } from './layout.js'
  */
 export function waterSurface({ ice, shallowNode, deepNode, foamNode, mirror = null })
 {
-    const { land, nature, terrain, atmosphere, lighting, water } = Game.getInstance()
+    const { nature, terrain, atmosphere, lighting, water } = Game.getInstance()
 
     const spot = positionWorld.xz
-    const depth = water.surfaceElevationUniform.sub(terrain.heightNode(spot)).max(0).toVar()
-    const flow = texture(land.flow, spot.div(SIZE).add(0.5 + 0.5 / land.flow.image.width)).level(0).toVar()
+    const depth = positionWorld.y.sub(terrain.heightNode(spot)).max(0).toVar()
+    const flow = flowNode(spot).toVar()
     const toShore = flow.a.mul(20)
     const river = flow.b
     const current = flow.rg.sub(128 / 255).mul(2)
@@ -37,6 +60,10 @@ export function waterSurface({ ice, shallowNode, deepNode, foamNode, mirror = nu
         .add(fineWaves.rg.sub(0.5).mul(0.55))
         .mul(calm).toVar()
     slope.assign(mix(slope, low.rg.sub(0.5).mul(1.7).add(high.gr.sub(0.5).mul(1.1)), river))
+
+    // The swell that carries everything
+    const swell = sumWaves(spot, vec2(0), (phase, { x, z, height }) => cos(phase).mul(height).mul(vec2(x, z))).mul(reachNode(flow))
+    slope.subAssign(swell.mul(SWELL_LIGHT))
 
     const frozen = ice.mul(ramp(1.25, 0.05, depth.sub(ice.mul(1.2)).max(0))).mul(river.oneMinus()).smoothstep(0.45, 0.55).toVar()
     const rings = nature.ringsNode(spot).mul(0.5)

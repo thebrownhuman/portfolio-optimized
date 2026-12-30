@@ -26,7 +26,8 @@ const base = {
     paint: null, // Top and bottom of the gradient, or null for the colours that come with the model
     build: null, // Loads the function that makes the body, or null for the model
     extras: null, // Loads the function that adds to the model
-    smokes: false, // Old diesel: its exhausts can be seen
+    fumes: { soot: 0.15, size: 1 }, // What comes out of the exhausts: pale air at 0, black smoke at 1
+    bonnet: [ 0, 0 ], // Where smoke comes out of a broken car, if that is not at the intake
     intake: [ 0, 0 ], // Where the engine is, or the end of its snorkel: forward and up. It fails with water above that place
     floats: true, // A closed body swims at first. Water runs through one that does not, and it stays on the ground
     offRoad: 0.9, // Grip on loose ground, compared to a road
@@ -35,7 +36,7 @@ const base = {
     steering: 0.5,
     turn: 26, // Sideways pull at speed, in metres per second squared of game time
     engine: { force: 300, boost: 2, topSpeed: 5, topSpeedBoost: 40, brake: 35 },
-    nitro: { push: 13, topSpeed: 58, capacity: 1 },
+    nitro: { push: 13, topSpeed: 50 },
 
     // Against being turned around. Too little for its length and grip, and the side friction of the tyres swings
     // the car around by more than it was off, again and again. See test/physics.test.js
@@ -52,15 +53,16 @@ export const cars = [
     {
         ...base,
         id: 'safar',
-        name: 'Safar',
+        name: 'Root Access',
         kind: 'Off-roader',
-        text: 'The one you came with. Goes anywhere, with its snorkel even into the sea.',
+        text: 'The one you came with. No place is off limits, with its snorkel not even the sea.',
         stats: { speed: 0.5, power: 0.5, grip: 0.65, drift: 0.6 },
         eye: [ 0.55, 0.62 ], // Of the player who looks over the bonnet: forward and up
         extras: () => import('../Game/Cars/bodies/safar.js').then((body) => body.buildSafarExtras),
         intake: [ 0.36, 0.78 ], // The head of the snorkel
+        bonnet: [ 0.95, 0.1 ],
         floats: false,
-        smokes: true,
+        fumes: { soot: 0.7, size: 1 }, // Old diesel
         offRoad: 1,
         colliders: [
             { size: [ 1.3, 0.4, 0.85 ], y: - 0.1 },
@@ -81,9 +83,9 @@ export const cars = [
     {
         ...base,
         id: 'bijli',
-        name: 'Bijli',
+        name: 'Overclock',
         kind: 'Hypercar',
-        text: 'Lightning. The fastest thing on the island, and it knows.',
+        text: 'Runs far above its limits. The fastest thing on the island, and it knows.',
         stats: { speed: 1, power: 0.95, grip: 0.8, drift: 0.75 },
         paint: [ '#3ff0dc', '#0b5fa8' ],
         build: () => import('../Game/Cars/bodies/index.js').then((bodies) => bodies.buildBijli),
@@ -92,7 +94,7 @@ export const cars = [
         steering: 0.42,
         turn: 38,
         engine: { force: 420, boost: 2, topSpeed: 9, topSpeedBoost: 58, brake: 45 },
-        nitro: { push: 19, topSpeed: 82, capacity: 1 },
+        nitro: { push: 19, topSpeed: 71 },
         inertia: 1.8,
         grip: { ...base.grip, frictionSlip: 1.15, suspensionCompression: 6.5 },
         eye: [ 0.12, 0.42 ],
@@ -108,7 +110,7 @@ export const cars = [
             heights: { low: 0.74, mid: 1.1, high: 1.49 },
             stiffness: { low: 34, mid: 38, high: 42 },
         },
-        drift: { ...DRIFT, turnRates: [ 0.1, 0.5, 1 ], slipAngles: [ 0.32, 0.6, 0.92 ], speeds: [ 25, 19, 14 ] },
+        drift: { ...DRIFT, turnRates: [ 0.1, 0.5, 1 ], slipAngles: [ 0.13, 0.25, 0.4 ], keeps: [ 0.94, 0.88, 0.8 ] },
         exhausts: [ [ - 2.03, - 0.55, 0.2 ], [ - 2.03, - 0.55, - 0.2 ] ],
         trails: [ - 1.96, - 0.12, 0.62 ],
         lamps: { at: [ 1.94, - 0.46, 0.52 ], color: '#ffc27a', reach: 46 },
@@ -118,9 +120,9 @@ export const cars = [
     {
         ...base,
         id: 'sherni',
-        name: 'Sherni',
+        name: 'Full Stack',
         kind: 'Super SUV',
-        text: 'Lioness. Takes the whole family over a dune, sideways.',
+        text: 'Does a bit of everything, all of it well. Also over a dune, sideways.',
         stats: { speed: 0.75, power: 0.8, grip: 0.9, drift: 0.7 },
         paint: [ '#ffd23a', '#e8720c' ],
         shot: { ...base.shot, side: - 1 }, // The monster truck would hide it
@@ -130,7 +132,7 @@ export const cars = [
         steering: 0.48,
         turn: 34,
         engine: { force: 380, boost: 2, topSpeed: 7, topSpeedBoost: 48, brake: 42 },
-        nitro: { push: 16, topSpeed: 68, capacity: 1.15 },
+        nitro: { push: 16, topSpeed: 59 },
         inertia: 1.9,
         grip: { ...base.grip, frictionSlip: 1.1, maxSuspensionForce: 200, suspensionCompression: 5 },
         eye: [ 0.36, 0.72 ],
@@ -146,7 +148,7 @@ export const cars = [
             heights: { low: 0.824, mid: 1.18, high: 1.58 },
             stiffness: { low: 26, mid: 34, high: 40 },
         },
-        drift: { ...DRIFT, turnRates: [ 0.12, 0.55, 1.05 ], slipAngles: [ 0.34, 0.6, 0.9 ], speeds: [ 22, 17, 13 ] },
+        drift: { ...DRIFT, slipAngles: [ 0.14, 0.26, 0.4 ] },
         exhausts: [ [ - 2.11, - 0.6, 0.62 ], [ - 2.11, - 0.6, - 0.62 ] ],
         trails: [ - 1.96, - 0.04, 0.64 ],
         lamps: { at: [ 1.97, - 0.24, 0.64 ], roof: [ 0.23, 0.83, 0.33 ], color: '#ffc27a', reach: 40 },
@@ -156,19 +158,20 @@ export const cars = [
     {
         ...base,
         id: 'haathi',
-        name: 'Haathi',
+        name: 'Monolith',
         kind: 'Monster truck',
-        text: 'Elephant. Does not go around things, not even around the sea.',
+        text: 'One huge block. Does not go around things, not even around the sea.',
         stats: { speed: 0.4, power: 1, grip: 0.7, drift: 0.55 },
         paint: [ '#a4ec4a', '#0f7a52' ],
         shot: { distance: 11.5, height: 3.4, look: 0.7 },
         build: () => import('../Game/Cars/bodies/index.js').then((bodies) => bodies.buildHaathi),
         mass: 6,
-        centerOfMass: - 0.8,
+        inertia: 2.2,
+        centerOfMass: - 1.2, // Between its big wheels, or it falls over in bends
         steering: 0.52,
         turn: 24,
         engine: { force: 330, boost: 2, topSpeed: 5, topSpeedBoost: 36, brake: 35 },
-        nitro: { push: 15, topSpeed: 52, capacity: 1.3 },
+        nitro: { push: 15, topSpeed: 45 },
         grip: { ...base.grip, frictionSlip: 1, maxSuspensionForce: 420, suspensionCompression: 2.7, suspensionRelaxation: 2 },
         eye: [ 0.5, 1.3 ],
         intake: [ 1.33, 0.82 ], // On top of the bonnet, higher than the sea is deep
@@ -184,9 +187,10 @@ export const cars = [
             heights: { low: 1.086, mid: 1.45, high: 1.9 },
             stiffness: { low: 18, mid: 28, high: 38 },
         },
-        drift: { ...DRIFT, turnRates: [ 0.14, 0.6, 1.15 ], slipAngles: [ 0.32, 0.55, 0.85 ], speeds: [ 15, 12, 9.5 ] },
+        drift: { ...DRIFT, turnRates: [ 0.14, 0.6, 1.15 ], slipAngles: [ 0.13, 0.24, 0.38 ], keeps: [ 0.9, 0.82, 0.74 ] },
         exhausts: [ [ - 0.74, 1.26, 0.86 ], [ - 0.74, 1.26, - 0.86 ] ],
         exhaustAngle: 1,
+        fumes: { soot: 0.35, size: 1.35 },
         trails: [ - 1.96, 0.33, 0.63 ],
         lamps: { at: [ 1.92, 0.21, 0.63 ], roof: [ 0.48, 1.28, 0.33 ], color: '#ffc27a', reach: 42 },
         flame: 1.5,
@@ -195,9 +199,9 @@ export const cars = [
     {
         ...base,
         id: 'raftaar',
-        name: 'Raftaar',
+        name: 'Hotfix',
         kind: 'Racer',
-        text: 'Speed. Glued to the track, lost without one.',
+        text: 'In and out before anyone notices. Glued to the track, lost without one.',
         stats: { speed: 0.9, power: 0.9, grip: 1, drift: 0.85 },
         paint: [ '#ff4a38', '#a80f34' ],
         build: () => import('../Game/Cars/bodies/index.js').then((bodies) => bodies.buildRaftaar),
@@ -206,7 +210,7 @@ export const cars = [
         steering: 0.46,
         turn: 42,
         engine: { force: 460, boost: 2, topSpeed: 8, topSpeedBoost: 54, brake: 60 },
-        nitro: { push: 18, topSpeed: 76, capacity: 0.9 },
+        nitro: { push: 18, topSpeed: 66 },
         inertia: 2,
         grip: { ...base.grip, frictionSlip: 1.4, sideFrictionStiffness: 3.4, suspensionCompression: 6 },
         eye: [ 0.2, 0.36 ],
@@ -222,7 +226,7 @@ export const cars = [
             heights: { low: 0.611, mid: 0.97, high: 1.36 },
             stiffness: { low: 40, mid: 42, high: 44 },
         },
-        drift: { ...DRIFT, turnRates: [ 0.1, 0.55, 1.15 ], slipAngles: [ 0.34, 0.66, 1 ], speeds: [ 25, 19, 14 ] },
+        drift: { ...DRIFT, turnRates: [ 0.1, 0.55, 1.15 ], slipAngles: [ 0.14, 0.28, 0.44 ], keeps: [ 0.94, 0.88, 0.8 ] },
         exhausts: [ [ - 2.15, - 0.33, 0 ] ],
         trails: [ - 2.24, 0.5, 0.7 ],
         lamps: { at: [ 2.15, - 0.7, 0.72 ], color: '#ffc27a', reach: 34 },

@@ -89,12 +89,7 @@ function buildDeck({ kit, height }, bridge)
         kit.quad(a.at(- wide, - 0.55), a.at(wide, - 0.55), b.at(wide, - 0.55), b.at(- wide, - 0.55))
     }
 
-    // What wheels touch
-    const corners = line.flatMap(point => [ point.at(- wide), point.at(wide) ])
-    const triangles = []
-    for(let i = 0; i < count; i++)
-        triangles.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
-    kit.ground(corners, triangles)
+    kit.deck(line.map(point => [ point.at(- wide), point.at(wide) ]))
 
     // Rails to bump into, not at the very ends
     for(let i = 2; i < count - 2; i += 2)

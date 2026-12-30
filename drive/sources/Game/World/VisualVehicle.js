@@ -2,13 +2,16 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
-import { remapClamp } from '../utilities/maths.js'
+import { lerp, remapClamp } from '../utilities/maths.js'
 import { getSuspensionScale, getWheelY } from '../../data/cars.js'
 import { CELL_REST, CELL_RISE } from '../Cars/carKit.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
+import { Damage } from '../Cars/damage/Damage.js'
 import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
 import { mix, uniform, vec4 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
+import { CHARGE_RATE } from '../Physics/nitro.js'
+import { getSpinStep, getTreadSpeed, SPIN } from './wheelSpin.js'
 import gsap from 'gsap'
 
 export class VisualVehicle
@@ -24,6 +27,7 @@ export class VisualVehicle
         this.setBoostTrails()
         this.setBoostAnimation()
         this.effects = new CarEffects()
+        this.damage = new Damage()
         this.setScreenPosition()
 
         this.setCar(model, car)
@@ -63,6 +67,9 @@ export class VisualVehicle
             if(child.isMesh)
                 child.material = getWadingMaterial(child.material)
         })
+
+        // Before lights and flames come on top of it
+        this.damage.setCar(car, this.parts.chassis)
 
         const [ x, y, z ] = car.trails
         this.boostTrails.leftReference.position.set(x, y, - z)
@@ -153,7 +160,10 @@ export class VisualVehicle
 
     setPaint()
     {
-        const material = getWadingMaterial(this.game.cars.paints.getMaterial(this.car, this.game.achievements.rewards.current.name))
+        const { paints } = this.game.cars
+        const { name } = this.game.achievements.rewards.current
+        const material = getWadingMaterial(paints.getMaterial(this.car, name))
+        this.effects.bits.paint.value.set(paints.getColor(this.car, name))
 
         for(const mesh of [ this.parts.bodyPainted, ...this.wheels.items.map((wheel) => wheel.painted) ])
         {
@@ -180,7 +190,7 @@ export class VisualVehicle
         // Create wheels
         for(let i = 0; i < 4; i++)
         {
-            const wheel = {}
+            const wheel = { treadSpeed: 0 }
 
             // Clone group
             wheel.container = this.parts.wheelContainer.clone(true)
@@ -210,6 +220,30 @@ export class VisualVehicle
 
             this.wheels.items.push(wheel)
         }
+    }
+
+    spinWheel(wheel, { inContact }, i)
+    {
+        const { player, physicalVehicle, ticker } = this.game
+        const { forwardSpeed, drift, flood } = physicalVehicle
+
+        const treadSpeed = getTreadSpeed({
+            forwardSpeed,
+            accelerating: flood.failed ? 0 : player.accelerating,
+            boosting: player.boosting,
+            topSpeed: physicalVehicle.getTopSpeed(),
+            drift: drift.strength,
+            inContact,
+            isBack: i > 1,
+            locked: player.braking > 0,
+        })
+
+        const easing = Math.abs(treadSpeed) > Math.abs(wheel.treadSpeed) ? SPIN.easing : SPIN.fall
+        wheel.treadSpeed = lerp(wheel.treadSpeed, treadSpeed, 1 - Math.exp(- easing * ticker.deltaScaled))
+
+        // The ones on the right are turned around
+        const side = i === 0 || i === 2 ? 1 : - 1
+        wheel.cylinder.rotation.z += side * getSpinStep(wheel.treadSpeed, physicalVehicle.wheels.settings.radius, ticker.deltaScaled)
     }
 
     setBlinkers()
@@ -315,7 +349,7 @@ export class VisualVehicle
     {
         this.boostAnimation = {}
         this.boostAnimation.mix = 0
-        this.boostAnimation.speed = 1.2
+        this.boostAnimation.speed = CHARGE_RATE
         this.boostAnimation.mixUniform = uniform(0)
         this.boostAnimation.material = null
     }
@@ -354,8 +388,6 @@ export class VisualVehicle
         // Wheels
         this.wheels.steering += (physicalVehicle.steer - this.wheels.steering) * Math.min(1, this.game.ticker.deltaScaled * 16)
 
-        const wheelsRotation = (physicalVehicle.forwardSpeed) / physicalVehicle.wheels.settings.radius * this.game.ticker.deltaScaled * 0.18
-
         for(let i = 0; i < 4; i++)
         {
             const visualWheel = this.wheels.items[i]
@@ -363,13 +395,7 @@ export class VisualVehicle
 
             // visualWheel.container.position.copy(physicalWheel.basePosition)
 
-            if(!this.game.inputs.actions.get('brake').active || this.game.inputs.actions.get('forward').active || this.game.inputs.actions.get('backward').active)
-            {
-                if(i === 0 || i === 2)
-                    visualWheel.cylinder.rotation.z += wheelsRotation
-                else
-                    visualWheel.cylinder.rotation.z -= wheelsRotation
-            }
+            this.spinWheel(visualWheel, physicalWheel, i)
 
             if(i === 0)
                 visualWheel.container.rotation.y = Math.PI + this.wheels.steering
@@ -452,6 +478,7 @@ export class VisualVehicle
 
         this.game.lighting.headLights.update()
         this.effects.update()
+        this.damage.update(this.effects, this.game.ticker.deltaScaled)
 
         // Boost trails
         const trailAlpha = physicalVehicle.goingForward && this.game.player.boosting && this.game.player.accelerating > 0 ? 1 : 0
@@ -461,8 +488,7 @@ export class VisualVehicle
         this.boostTrails.right.alpha = trailAlpha
 
         // Boost animation
-        const boosting = this.game.player.boosting || physicalVehicle.nitro.burning
-        this.boostAnimation.mix += (boosting ? 1 : - 1) * this.game.ticker.deltaScaled * this.boostAnimation.speed
+        this.boostAnimation.mix += (this.game.player.boosting ? 1 : - 1) * this.game.ticker.deltaScaled * this.boostAnimation.speed
         this.boostAnimation.mix = clamp(this.boostAnimation.mix, 0, 1)
         // this.boostAnimation.mixUniform.value = remapClamp(this.boostAnimation.mix, 0, 0.2, 0, 1)
         this.boostAnimation.mixUniform.value = 1 - Math.pow(1 - this.boostAnimation.mix, 7)

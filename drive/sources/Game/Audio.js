@@ -231,10 +231,8 @@ export class Audio
 
                 // Notification
                 const html = /* html */`
-                    <div class="top">
-                        <div class="title">Now playing<br /><span class="song-name">${this.playlist.current.name}</span></div>
-                        <div class="music-note-icon"></div>
-                    </div>
+                    <div class="music-note-icon"></div>
+                    <div class="words title">Now playing <span class="song-name">${this.playlist.current.name}</span></div>
                 `
 
                 this.game.notifications.show(
@@ -702,7 +700,7 @@ export class Audio
 
     update()
     {
-        this.globalRate = this.game.time.scale / this.game.time.defaultScale
+        this.globalRate = this.game.time.scale / this.game.ticker.defaultScale
 
         // Howler goes through every sound of the pool for each of these, so only when it can be heard
         const apply = (item, name, value, step) =>

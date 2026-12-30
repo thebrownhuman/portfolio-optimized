@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu'
-import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, pavedAt, slopeAt } from './build.js'
+import { buildLand, FLOW_RESOLUTION, HEIGHT_CELLS, heightAt, MAP_RESOLUTION, slopeAt } from './build.js'
 import { cloudPicture, rockPicture } from './pictures.js'
-import { SIZE } from './layout.js'
+import { SIZE, WATER_LEVEL } from './layout.js'
 import { orderLand } from './orders.js'
 import { coastGap } from './places.js'
 import { buildTown, GLOW_RESOLUTION } from './town.js'
+import { Underfoot } from './underfoot.js'
 
 /** Holds the land: heights for wheels and props, pictures for the shaders */
 export class Land
@@ -33,6 +34,7 @@ export class Land
         this.glow = this.getTexture(data.town.glow, GLOW_RESOLUTION, THREE.UnsignedByteType)
         this.clouds = this.getPattern(data.clouds)
         this.rock = this.getPattern(data.rock)
+        this.underfoot = new Underfoot(data)
 
         return this
     }
@@ -105,12 +107,6 @@ export class Land
         return heightAt(this.heights, x, z)
     }
 
-    /** How hard the ground is there: 0 for sand and earth, 1 for roads and places */
-    getPaved(x, z)
-    {
-        return pavedAt({ surface: this.surface.image.data, ways: this.ways.image.data }, x, z)
-    }
-
     /** Metres to the sea, below 0 in it */
     getSeaGap(x, z)
     {
@@ -123,7 +119,7 @@ export class Land
         return items.map(({ x, z, foot, up, angle }) =>
         {
             const spot = new THREE.Object3D()
-            spot.position.set(x, this.getHeight(foot.x, foot.z) + up, z)
+            spot.position.set(x, (foot ? this.getHeight(foot.x, foot.z) : WATER_LEVEL) + up, z) // Without a foot it floats
             spot.rotation.y = angle
             spot.needsUpdate = true
 

@@ -1,25 +1,27 @@
 .menu .contents .options-content
 
-    .content-inner
-        display flex
-        flex-direction column
-        justify-content flex-start
-        align-items center
-
     table
-        border-spacing 0 10px
+        width 100%
+        border-collapse collapse
 
-        td:first-child
-            padding-right 40px
-        
+        tr:not(:last-child)
+            border-bottom 1px solid var(--line)
+
+        td
+            padding 5px 0
+            font-size 17px
+            font-weight 700
+
+            &:last-child
+                width 170px
+
     .audio-toggle
         img
-            width 29px
-            height 27px
+            height 21px
 
             &.audio-off
                 display none
-                
+
             &.audio-on
                 display block
 
@@ -36,3 +38,5 @@
         align-items center
         justify-content center
         width 100%
+        min-height 40px
+        height 40px

@@ -77,12 +77,12 @@ export class Town
                 type: 'fixed',
                 friction: 0.25,
                 restitution: 0.1,
-                colliders: this.data.colliders.map(({ shape, size, vertices, indices, x, y, z, ry }) => ({
+                colliders: this.data.colliders.map(({ shape, size, parameters, x, y, z, ry, category }) => ({
                     shape,
-                    parameters: size ?? [ vertices, indices ],
+                    parameters: parameters ?? size,
                     position: { x: x ?? 0, y: y ?? 0, z: z ?? 0 },
                     quaternion: new THREE.Quaternion().setFromAxisAngle(up, ry ?? 0),
-                    category: 'object',
+                    category: category ?? 'object',
                 })),
                 onCollision: (force, position) =>
                 {

@@ -118,7 +118,6 @@ export class BowlingArea extends Area
                     angularDamping: 0.5,
                     sleeping: true,
                     colliders: descriptions[1].colliders,
-                    waterGravityMultiplier: - 1,
                     mass: 0.02,
                     contactThreshold: 5,
                     onCollision: (force, position) =>

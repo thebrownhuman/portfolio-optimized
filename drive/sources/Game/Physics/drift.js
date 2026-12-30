@@ -9,20 +9,19 @@ export const DRIFT = {
 
     // Against the side of the slide, without steering, into it
     turnRates: [ 0.12, 0.55, 1.05 ],  // How fast the path curves
-    slipAngles: [ 0.35, 0.62, 0.95 ], // How far the nose points into the turn
-    speeds: [ 19, 15, 11.5 ],         // Where the throttle keeps the speed, whatever it was before
+    slipAngles: [ 0.14, 0.27, 0.42 ], // How far the nose points into the turn
+    keeps: [ 0.92, 0.86, 0.78 ],      // How much of its speed the car takes through the slide, at full throttle
 
-    boost: 1.3,       // Times these speeds while boosting
-    drive: 14,        // Speed that the throttle can add
-    scrub: 8,         // Speed that sliding can eat
+    drive: 8,         // Speed that the throttle can add, up to there
+    scrub: 7,         // Speed that sliding can eat
 
     slowSpeed: 7,     // Below that the circles get smaller, down to donuts
     slowTurnRate: 1.7,
-    slipEasing: 5,    // How fast the nose gets to its angle
+    slipEasing: 3.5,  // How fast the nose gets to its angle
     catchRate: 3,     // How fast the car goes where the nose points once the button is released
     flipTime: 0.45,   // Steering that long against the slide swings the car to the other side
-    maxYawRate: 3.2,
-    maxSteer: 0.65,   // Counter steering of the front wheels
+    maxYawRate: 2.4,
+    maxSteer: 0.42,   // Counter steering of the front wheels
 }
 
 /**
@@ -67,8 +66,10 @@ export function getDriftSide({ side, against }, { steering, holding, slipAngle }
  * Turning speeds of the path and of the car itself, and how much speed the car gains or loses.
  * The nose is led to an angle that depends on the steering, so holding the keys makes a long
  * slide and never a spin.
+ * Tyres that slide only ever cost speed. The throttle holds what is left of the speed at the entry,
+ * and a slow car may gain as much as it needs for donuts, if its engine takes it there without a slide.
  */
-export function getDriftMotion({ side, steering, accelerating, boosting = 0, slipAngle, speed }, settings = DRIFT)
+export function getDriftMotion({ side, steering, accelerating, slipAngle, speed, entrySpeed = speed, topSpeed = 0 }, settings = DRIFT)
 {
     // Out of the slide: the nose is free and the car goes after it
     if(side === 0)
@@ -83,7 +84,7 @@ export function getDriftMotion({ side, steering, accelerating, boosting = 0, sli
     const slow = remapClamp(speed, settings.minSpeed, settings.slowSpeed, 1, 0)
     const path = side * lerp(pick(settings.turnRates), settings.slowTurnRate, slow * (into + 1) * 0.5)
     const yaw = path + (side * pick(settings.slipAngles) - slipAngle) * settings.slipEasing
-    const target = pick(settings.speeds) * lerp(1, settings.boost, boosting)
+    const target = Math.max(entrySpeed, Math.min(settings.slowSpeed, topSpeed)) * pick(settings.keeps)
     const gain = accelerating > 0 ? clamp((target - speed) * 2, - settings.scrub, settings.drive * accelerating) : 0
 
     return { path, yaw: clamp(yaw, - settings.maxYawRate, settings.maxYawRate), gain }
