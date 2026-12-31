@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu'
 import { float, luminance, mix, texture } from 'three/tsl'
 import { Game } from '../Game.js'
 import { Events } from '../Events.js'
-import { cars, getCar, getSuspensionScale, getWheelY } from '../../data/cars.js'
+import { cars, getCar, getWheelY } from '../../data/cars.js'
+import { fitSuspension } from './suspension.js'
 import { CarPaints } from './CarPaints.js'
 import { CarKit } from './carKit.js'
 import { assembleCar, assembleExtras } from './assembleCar.js'
@@ -222,7 +223,10 @@ export class Cars
                 child.position.set(0, 0, 0)
 
             if(/^wheelSuspension/.test(child.name))
-                suspensions.push(child)
+                suspensions.push({ suspension: child })
+
+            if(/^wheelArms/.test(child.name))
+                suspensions.push({ arms: child })
 
             if(/^(blinker|stopLights|backLights)/.test(child.name))
                 child.visible = false
@@ -241,7 +245,7 @@ export class Cars
             for(const wheel of wheels)
                 wheel.position.y = y
             for(const suspension of suspensions)
-                suspension.scale.y = getSuspensionScale(car, y)
+                fitSuspension(suspension, car, y)
         }
         statue.userData.setWheelY(getWheelY(this.getTuned(car).wheels))
 

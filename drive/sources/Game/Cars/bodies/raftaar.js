@@ -100,14 +100,13 @@ export function buildRaftaar(kit, { wheels, vehicle })
     addLamp(kit, 'backLights', [ - 1.98, - 0.72, 0 ], [ 0.06, 0.2 ], { back: true, mirror: false })
     addSlats(kit, 6, [ - 1.62, - 0.8, - 0.56 ], [ - 1.62, - 0.8, 0.56 ], [ 0.5, 0.18, 0.04 ], { mirror: false, turn: [ 0, 0, - 0.3 ] })
 
-    // Arms of the suspension
-    for(const [ x, inner, lean ] of [ [ wheels.front, 0.22, 0.32 ], [ wheels.back, 0.24, 0.34 ] ])
-    {
-        for(const [ y, end ] of [ [ - 0.42, wheels.y + 0.14 ], [ - 0.66, wheels.y - 0.1 ] ])
-            for(const side of [ - 1, 1 ])
-                kit.add('detail', bar([ [ x + side * lean, y, inner ], [ x + side * 0.04, end, wheels.z - wheels.width * 0.4 ] ], 0.055, 0.045), { mirror: true })
-        kit.add('detail', bar([ [ x, - 0.36, inner - 0.02 ], [ x, wheels.y - 0.06, wheels.z - wheels.width * 0.4 ] ], 0.05, 0.05), { ...GREY, mirror: true })
-    }
+    // Arms of the suspension follow the wheels, seen from the wheel: +z is the middle of the car
+    const inner = wheels.z - 0.23
+    const outer = wheels.width * 0.4
+    for(const [ y, end ] of [ [ - 0.42, 0.14 ], [ - 0.66, - 0.1 ] ])
+        for(const side of [ - 1, 1 ])
+            kit.add('arms', bar([ [ side * 0.33, y - wheels.y, inner ], [ side * 0.04, end, outer ] ], 0.055, 0.045), {})
+    kit.add('arms', bar([ [ 0, - 0.36 - wheels.y, inner ], [ 0, - 0.06, outer ] ], 0.05, 0.05), GREY)
 
     addMirror(kit, [ 0.46, - 0.06, 0.38 ], 0.85)
 

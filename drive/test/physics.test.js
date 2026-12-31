@@ -217,3 +217,29 @@ describe.each(cars)('$id at its limits', (car) =>
         }
     })
 })
+
+describe.each(cars)('$id on its roof', (car) =>
+{
+    // The springs of the flat ones used to reach the ground through the body and held them there
+    it.each([ 0, 1.6, 3.1, 4.7 ])('is back on its wheels after one push at the latest, facing %f', (yaw) =>
+    {
+        // The island is only a surface, a wheel below it finds it too
+        const { game, vehicle, drive } = testDrive(car)
+        game.physics.getPhysical({
+            type: 'fixed',
+            friction: 0.25,
+            restitution: 0,
+            position: { x: 0, y: 5, z: 0 },
+            colliders: [ { shape: 'heightfield', parameters: [ 20, 20, new Float32Array(21 * 21), { x: 40, y: 1, z: 40 } ], category: 'floor' } ],
+        })
+        vehicle.moveTo({ x: 0, y: 5.8, z: 0, clone() { return { ...this } } }, yaw)
+        const { body } = vehicle.chassis.physical
+        body.setRotation({ x: Math.cos(yaw / 2), y: 0, z: - Math.sin(yaw / 2), w: 0 }, true)
+        drive(3)
+
+        // Some do not even need it
+        if(vehicle.upward.y < 0)
+            vehicle.flip.jump()
+        expect(drive(3).at(- 1).up).toBeGreaterThan(0.9)
+    })
+})

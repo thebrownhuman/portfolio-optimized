@@ -167,6 +167,7 @@ export function assembleCar(layers, paint)
     wheel.add(axle)
     create('axleDetails', 'axle', detail, axle)
     create('wheelSuspension', 'suspension', detail, axle)
+    create('wheelArms', 'arms', detail, axle)
 
     return model
 }

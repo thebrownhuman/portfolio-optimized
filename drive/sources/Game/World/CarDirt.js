@@ -73,7 +73,7 @@ export class CarDirt
 
     update()
     {
-        const { physicalVehicle, atmosphere, ticker, water } = this.game
+        const { physicalVehicle, atmosphere, ticker } = this.game
 
         this.amount = getMud(
             this.amount,
@@ -81,7 +81,7 @@ export class CarDirt
                 distance: physicalVehicle.wheels.inContactCount > 0 ? physicalVehicle.xzSpeed * ticker.deltaScaled : 0,
                 wetness: atmosphere.wetness.value,
                 rain: atmosphere.rain.value,
-                inWater: physicalVehicle.position.y < water.surfaceElevation + 0.6
+                inWater: physicalVehicle.water.depth > 0.5
             },
             ticker.deltaScaled
         )
