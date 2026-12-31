@@ -22,12 +22,15 @@ export const getSuspensionScale = ({ id, build }, y) => build ? y / getWheelY(ge
  */
 export const getSag = ({ stiffness }) => GRAVITY / (2 * stiffness.low)
 
+/** The box around all of a car: half its length, height and width, and where the middle of that is */
+export const getBody = ({ colliders }) => colliders.find(({ bumper }) => bumper)
+
 const base = {
     paint: null, // Top and bottom of the gradient, or null for the colours that come with the model
     build: null, // Loads the function that makes the body, or null for the model
     extras: null, // Loads the function that adds to the model
     fumes: { soot: 0.15, size: 1 }, // What comes out of the exhausts: pale air at 0, black smoke at 1
-    bonnet: [ 0, 0 ], // Where smoke comes out of a broken car, if that is not at the intake
+    bonnet: null, // Where smoke comes out of a broken car, if that is not at the intake
     intake: [ 0, 0 ], // Where the engine is, or the end of its snorkel: forward and up. It fails with water above that place
     floats: true, // A closed body swims at first. Water runs through one that does not, and it stays on the ground
     offRoad: 0.9, // Grip on loose ground, compared to a road

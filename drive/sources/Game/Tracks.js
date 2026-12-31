@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from './Game.js'
-import { screenUV, mul, cos, sin, sign, atan, varying, float, uv, texture, Fn, vec2, vec3, vec4, positionGeometry, viewportSize, attribute } from 'three/tsl'
+import { screenUV, mul, cos, sin, sign, atan, varying, float, uniform, uv, texture, Fn, vec2, vec3, vec4, positionGeometry, viewportSize, attribute } from 'three/tsl'
 
 export class Tracks
 {
@@ -94,7 +94,7 @@ export class Tracks
 export class Track
 {
     /**
-     * @param {number} thickness
+     * @param {number} thickness Can be changed later, with its value
      * @param {'r' | 'g' | 'b'} channel Of the picture
      * @param {number} spread So many times wider at the end
      * @param {number} fade Seconds it stays, or for as long as it is there
@@ -107,7 +107,7 @@ export class Track
 
         this.timeThrottle = 1 / 30
         this.lastTime = 0
-        this.thickness = thickness
+        this.thickness = uniform(thickness)
         this.spread = spread
         this.fade = fade
 

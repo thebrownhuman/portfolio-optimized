@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { getBody } from '../../../data/cars.js'
 import { Game } from '../../Game.js'
 import { getThrown } from '../../utilities/thrown.js'
 import { lerp, remapClamp } from '../../utilities/maths.js'
@@ -204,12 +205,13 @@ export class CarEffects
         const { position, velocity } = this.game.physicalVehicle
         const y = this.game.physicalVehicle.water.level
         const count = Math.round(18 + strength * 62)
+        const reach = getBody(this.game.physicalVehicle.car).size[2] + 0.2
 
         for(let i = 0; i < count; i++)
         {
             const angle = Math.random() * Math.PI * 2
             const out = (1.6 + Math.random() * 3.4) * (0.5 + strength * 0.8)
-            this.place.set(position.x + Math.cos(angle) * 1.1, y, position.z + Math.sin(angle) * 1.1)
+            this.place.set(position.x + Math.cos(angle) * reach, y, position.z + Math.sin(angle) * reach)
             this.bits.add(this.place, [
                 Math.cos(angle) * out + velocity.x * 0.35,
                 (2 + Math.random() * 4.4) * (0.45 + strength * 0.75),

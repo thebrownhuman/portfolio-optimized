@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { BoxGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { bar, block, CarKit, CELL_REST, CELL_RISE, prism } from '../sources/Game/Cars/carKit.js'
 import { addCells } from '../sources/Game/Cars/bodies/parts.js'
+import { LOOSE_PARTS, sortPieces } from '../sources/Game/Cars/damage/looseParts.js'
+import { weld } from '../sources/Game/Cars/damage/sheetMetal.js'
+import { fitSuspension } from '../sources/Game/Cars/suspension.js'
 import { cars, getCar, getWheelY } from '../sources/data/cars.js'
 import { GARAGE } from '../sources/Game/Land/content.js'
 import { PADS, RESPAWNS } from '../sources/Game/Land/layout.js'
@@ -153,7 +156,7 @@ describe('bodies', () =>
 
         for(const rise of [ CELL_REST, CELL_RISE ])
         {
-            const meshes = [ ...layers ].filter(([ layer ]) => !/^(wheel|hub|axle|suspension)/.test(layer)).map(([ layer, geometry ]) =>
+            const meshes = [ ...layers ].filter(([ layer ]) => !/^(wheel|hub|axle|suspension|arms)/.test(layer)).map(([ layer, geometry ]) =>
             {
                 const mesh = new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide }))
                 mesh.name = layer
@@ -226,6 +229,57 @@ describe('bodies', () =>
         const place = new Vector3(...car.lamps.at)
         const gaps = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i).distanceTo(place))
         expect(Math.min(...gaps)).toBeLessThan(0.2)
+    })
+
+    it.each(built.map((car) => [ car.id, car ]))('%s has something between its body and each wheel, high or low', async (id, car) =>
+    {
+        const layers = await getLayers(car)
+        const [ suspension, arms ] = [ 'suspension', 'arms' ].map((layer) => layers.has(layer) ? new Mesh(layers.get(layer)) : null)
+        expect(suspension ?? arms).toBeTruthy()
+
+        const getEnds = (mesh, lift) =>
+        {
+            const { position } = mesh.geometry.attributes
+            const points = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i))
+            const furthest = Math.max(...points.map(({ z }) => z))
+            const nearest = Math.min(...points.map(({ z }) => z))
+            fitSuspension({ suspension, arms }, car, getWheelY(car.wheels) - lift)
+            if(mesh.matrixAutoUpdate)
+                mesh.updateMatrix()
+
+            const getTop = (kept) => Math.max(...kept.map((point) => point.clone().applyMatrix4(mesh.matrix).y))
+            return { wheel: getTop(points.filter(({ z }) => z < nearest + 0.03)), body: getTop(points.filter(({ z }) => z > furthest - 0.03)) }
+        }
+
+        for(const lift of [ - 0.2, 0.4, 1 ])
+        {
+            const [ before, after ] = [ 0, lift ].map((value) => getEnds(suspension ?? arms, value))
+            if(arms)
+            {
+                expect(Math.abs(after.body - before.body - lift)).toBeLessThan(0.1)
+                expect(Math.abs(after.wheel - before.wheel)).toBeLessThan(0.1)
+            }
+            else if(lift > 0)
+                expect(after.body - before.body).toBeGreaterThan(lift * 0.7)
+        }
+    })
+
+    it.each(built.map((car) => [ car.id, car ]))('%s has parts in the places where parts fall off', async (id, car) =>
+    {
+        const layers = await getLayers(car)
+        const parts = LOOSE_PARTS[id]
+        const found = new Set()
+        for(const [ layer, geometry ] of layers)
+        {
+            const position = geometry.attributes.position.array
+            if(!/^(wheel|hub|axle|suspension|arms|cell)/.test(layer))
+                for(const { part } of sortPieces(position, weld(position), parts))
+                    found.add(part)
+        }
+
+        for(const part of parts)
+            expect(found.has(part), part.name).toBe(true)
+        expect(parts.filter(({ name }) => name === 'mirror')).toHaveLength(2)
     })
 
     it('leave the tyres room to go up', () =>

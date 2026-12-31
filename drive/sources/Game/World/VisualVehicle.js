@@ -3,7 +3,8 @@ import { Game } from '../Game.js'
 import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
 import { remapClamp } from '../utilities/maths.js'
-import { getSuspensionScale, getWheelY } from '../../data/cars.js'
+import { getBody, getWheelY } from '../../data/cars.js'
+import { fitSuspension } from '../Cars/suspension.js'
 import { CELL_REST, CELL_RISE } from '../Cars/carKit.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
 import { Damage } from '../Cars/damage/Damage.js'
@@ -67,6 +68,8 @@ export class VisualVehicle
             if(child.isMesh)
                 child.material = getWadingMaterial(child.material)
         })
+
+        this.wake.thickness.value = getBody(car).size[2] + 0.1
 
         // Before lights and flames come on top of it
         this.damage.setCar(car, this.parts.chassis)
@@ -201,6 +204,8 @@ export class VisualVehicle
             {
                 if(child.name.match(/^wheelSuspension/))
                     wheel.suspension = child
+                if(child.name.match(/^wheelArms/))
+                    wheel.arms = child
                 if(child.name.match(/^wheelCylinder/))
                     wheel.cylinder = child
                 if(child.name.match(/^wheelPainted/))
@@ -217,6 +222,7 @@ export class VisualVehicle
 
             // Add new track
             wheel.groundTrack = groundTracks?.[i] ?? this.game.tracks.add(new Track(0.5, 'r'))
+            wheel.groundTrack.thickness.value = 0.35 + this.car.wheels.width / 2
 
             this.wheels.items.push(wheel)
         }
@@ -399,16 +405,15 @@ export class VisualVehicle
             visualWheel.container.position.y += (wheelY - visualWheel.container.position.y) * Math.min(1, 25 * this.game.ticker.deltaScaled)
             visualWheel.container.position.z = physicalWheel.basePosition.z
 
-            // An axle stays under the car, and its two halves meet in the middle
+            // An axle stays under the car, and its two halves meet in the middle. Wheels on arms have none
             if(visualWheel.axle)
             {
                 const other = this.wheels.items[i ^ 1].container.position.y
                 visualWheel.axle.rotation.y = i < 2 ? - this.wheels.steering : 0
-                visualWheel.axle.rotation.x = Math.atan2(visualWheel.container.position.y - other, Math.abs(physicalWheel.basePosition.z) * 2)
+                visualWheel.axle.rotation.x = visualWheel.arms ? 0 : Math.atan2(visualWheel.container.position.y - other, Math.abs(physicalWheel.basePosition.z) * 2)
             }
 
-            if(visualWheel.suspension)
-                visualWheel.suspension.scale.y = getSuspensionScale(this.car, visualWheel.container.position.y)
+            fitSuspension(visualWheel, this.car, visualWheel.container.position.y)
 
             // Ground tracks
             visualWheel.groundTrack.update(physicalWheel.contactPoint, physicalWheel.inContact)

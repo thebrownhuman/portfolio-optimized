@@ -847,10 +847,13 @@ export class PhysicsVehicle
             const impulse = new THREE.Vector3(0, 1, 0).multiplyScalar(this.flip.force * this.chassis.mass)
             this.chassis.physical.body.applyImpulse(impulse)
 
+            // Every car rolls over as fast as the first one, however heavy and wide it is
+            const inertia = getInertia(this.car)
+
             // Upside down
             if(upwarddAbsolute > sidewardAbsolute && upwarddAbsolute > forwardAbsolute)
             {
-                const torqueX = 0.8 * this.chassis.mass
+                const torqueX = 2 * inertia.x
                 const torque = new THREE.Vector3(torqueX, 0, 0)
                 torque.applyQuaternion(this.chassis.physical.body.rotation())
                 this.chassis.physical.body.applyTorqueImpulse(torque)
@@ -858,8 +861,8 @@ export class PhysicsVehicle
             // On the side
             else
             {
-                const torqueX = sidewardDot * 0.4 * this.chassis.mass
-                const torqueZ = - forwardDot * 0.8 * this.chassis.mass
+                const torqueX = sidewardDot * inertia.x
+                const torqueZ = - forwardDot * 2 * inertia.z
                 const torque = new THREE.Vector3(torqueX, 0, torqueZ)
                 torque.applyQuaternion(this.chassis.physical.body.rotation())
                 this.chassis.physical.body.applyTorqueImpulse(torque)
@@ -995,7 +998,9 @@ export class PhysicsVehicle
         const { y } = body.angvel()
 
         // The cars are tuned with a controller that runs in real time, slower than the rest of the physics
-        this.controller.updateVehicle(delta / this.game.ticker.defaultScale, undefined, this.game.physics.categories.wheel)
+        // The wheels of a flat car on its roof would reach the ground from below, and hold it there
+        const canStand = this.upward.y > - 0.3
+        this.controller.updateVehicle(delta / this.game.ticker.defaultScale, undefined, canStand ? this.game.physics.categories.wheel : 0)
 
         // All four wheels turn the car back at once, which is more than it was off if the car turns easily
         const angularVelocity = body.angvel()

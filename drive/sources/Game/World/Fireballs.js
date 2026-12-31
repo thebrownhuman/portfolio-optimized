@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
+import { BLAST } from '../utilities/blast.js'
 import { Fn, mix, positionGeometry, texture, vec3, vec4, normalGeometry, dot, max, min, mul, add, color, luminance, step, uniform, positionWorld } from 'three/tsl'
 import gsap from 'gsap'
 
@@ -96,7 +97,7 @@ export class Fireballs
         gsap.fromTo(progress, { value: 0.15 }, { value: 1, duration: 2, delay: 0.25, ease: 'linear' })
 
         // Trigger explosion
-        this.game.explosions.explode(coordinates, explosionRadius, 8)
+        this.game.explosions.explode(coordinates, explosionRadius, 8, false, BLAST.slowMotion)
 
         // Dispose
         gsap.delayedCall(2.25, () =>

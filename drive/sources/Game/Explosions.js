@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Events } from './Events.js'
 import { Game } from './Game.js'
+import { getBody } from '../data/cars.js'
+import { getBlastDistance } from './utilities/blast.js'
 import { remapClamp } from './utilities/maths.js'
 
 export class Explosions
@@ -23,13 +25,17 @@ export class Explosions
         this.game.world.leaves?.explode(coordinates, radius)
 
         // Objects physics
+        const { physicalVehicle } = this.game
         const applyPhysicsExplosion = (physicalObject) =>
         {
+            const isVehicle = physicalObject === physicalVehicle.chassis.physical
             const position = new THREE.Vector3()
             position.copy(physicalObject.body.translation())
             const direction = position.clone().sub(coordinates)
             direction.y = 0
-            const distance = Math.hypot(direction.x, direction.z)
+            const distance = isVehicle ?
+                getBlastDistance(direction.clone().negate(), physicalVehicle.forward, getBody(physicalVehicle.car)) :
+                Math.hypot(direction.x, direction.z)
 
             const fadedStrength = remapClamp(distance, 1, radius, 1, 0)
             const impulse = direction.clone().setLength(0.5)
@@ -52,7 +58,7 @@ export class Explosions
                 })
 
                 // Is vehicle
-                if(physicalObject === this.game.physicalVehicle.chassis.physical)
+                if(isVehicle)
                 {
                     if(finalStrength > bulletTimeStrengthThreshold)
                     {
