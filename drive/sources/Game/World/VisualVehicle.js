@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { Game } from '../Game.js'
 import { Track } from '../Tracks.js'
 import { Trails } from '../Trails.js'
-import { lerp, remapClamp } from '../utilities/maths.js'
+import { remapClamp } from '../utilities/maths.js'
 import { getSuspensionScale, getWheelY } from '../../data/cars.js'
 import { CELL_REST, CELL_RISE } from '../Cars/carKit.js'
 import { CarEffects } from '../Cars/effects/CarEffects.js'
@@ -11,7 +11,7 @@ import { getWadingMaterial } from '../Materials/getWadingMaterial.js'
 import { mix, uniform, vec4 } from 'three/tsl'
 import { clamp } from 'three/src/math/MathUtils.js'
 import { CHARGE_RATE } from '../Physics/nitro.js'
-import { getSpinStep, getTreadSpeed, SPIN } from './wheelSpin.js'
+import { getSpinStep } from './wheelSpin.js'
 import gsap from 'gsap'
 
 export class VisualVehicle
@@ -190,7 +190,7 @@ export class VisualVehicle
         // Create wheels
         for(let i = 0; i < 4; i++)
         {
-            const wheel = { treadSpeed: 0 }
+            const wheel = {}
 
             // Clone group
             wheel.container = this.parts.wheelContainer.clone(true)
@@ -222,28 +222,16 @@ export class VisualVehicle
         }
     }
 
-    spinWheel(wheel, { inContact }, i)
+    /** The brakes hold the wheels, otherwise they roll with the car */
+    spinWheel(wheel, i)
     {
         const { player, physicalVehicle, ticker } = this.game
-        const { forwardSpeed, drift, flood } = physicalVehicle
-
-        const treadSpeed = getTreadSpeed({
-            forwardSpeed,
-            accelerating: flood.failed ? 0 : player.accelerating,
-            boosting: player.boosting,
-            topSpeed: physicalVehicle.getTopSpeed(),
-            drift: drift.strength,
-            inContact,
-            isBack: i > 1,
-            locked: player.braking > 0,
-        })
-
-        const easing = Math.abs(treadSpeed) > Math.abs(wheel.treadSpeed) ? SPIN.easing : SPIN.fall
-        wheel.treadSpeed = lerp(wheel.treadSpeed, treadSpeed, 1 - Math.exp(- easing * ticker.deltaScaled))
+        if(player.braking > 0)
+            return
 
         // The ones on the right are turned around
         const side = i === 0 || i === 2 ? 1 : - 1
-        wheel.cylinder.rotation.z += side * getSpinStep(wheel.treadSpeed, physicalVehicle.wheels.settings.radius, ticker.deltaScaled)
+        wheel.cylinder.rotation.z += side * getSpinStep(physicalVehicle.forwardSpeed, physicalVehicle.wheels.settings.radius, ticker.deltaScaled)
     }
 
     setBlinkers()
@@ -395,7 +383,7 @@ export class VisualVehicle
 
             // visualWheel.container.position.copy(physicalWheel.basePosition)
 
-            this.spinWheel(visualWheel, physicalWheel, i)
+            this.spinWheel(visualWheel, i)
 
             if(i === 0)
                 visualWheel.container.rotation.y = Math.PI + this.wheels.steering
