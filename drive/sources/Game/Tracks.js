@@ -78,10 +78,10 @@ export class Tracks
         this.camera.position.x = this.focusPoint.x
         this.camera.position.z = this.focusPoint.y
 
-        // Render
+        // Render, with the pixel ratio left as it is: it only counts for the screen, and changing it gives the
+        // canvas another size, for which the browser needs new memory in every single frame
         const rendererState = THREE.RendererUtils.resetRendererState(this.game.rendering.renderer)
 
-        this.game.rendering.renderer.setPixelRatio(1)
         this.game.rendering.renderer.setRenderTarget(this.renderTarget)
         this.game.rendering.renderer.render(this.scene, this.camera)
         this.game.rendering.renderer.setRenderTarget(null)

@@ -71,6 +71,22 @@ describe('Pacer', () =>
         expect(pacer.step).toBe(0)
     })
 
+    it('keeps the picture when the card has so little to do that it slows itself down', () =>
+    {
+        const pacer = new Pacer()
+        for(let i = 0; i < 20 * 8; i++)
+            pacer.add(120, i % 2 === 0 ? 20 : null) // Measured with a processor that is 16 times slower
+        expect(pacer.step).toBe(0)
+    })
+
+    it('still helps a slow card on a screen that makes it wait for the next picture', () =>
+    {
+        const pacer = new Pacer()
+        for(let i = 0; i < 5 * 30; i++)
+            pacer.add(1000 / 30, i % 3 === 0 ? 17 : null)
+        expect(pacer.step).toBeGreaterThan(0)
+    })
+
     it('watches the time between frames when the card does not tell', () =>
     {
         expect(play(new Pacer(), 10, card(30), { isMeasured: false })).toBeGreaterThan(1)
