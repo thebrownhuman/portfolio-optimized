@@ -49,6 +49,28 @@ describe('Pacer', () =>
         expect(play(new Pacer(4), 60, card(4))).toBe(0)
     })
 
+    it('tries the better picture again after a while', () =>
+    {
+        const pacer = new Pacer()
+        let isBusy = true
+        const work = () => isBusy ? 24 : 5
+        play(pacer, 5, work)
+        expect(pacer.step).toBeGreaterThan(0)
+        isBusy = false
+        play(pacer, 20, work)
+        expect(pacer.step).toBeGreaterThan(0)
+        play(pacer, 180, work)
+        expect(pacer.step).toBe(0)
+    })
+
+    it('keeps the picture when only the processor is slow', () =>
+    {
+        const pacer = new Pacer()
+        for(let i = 0; i < 20 * 25; i++)
+            pacer.add(40, i % 3 === 0 ? 5 : null) // The card answers every now and then
+        expect(pacer.step).toBe(0)
+    })
+
     it('watches the time between frames when the card does not tell', () =>
     {
         expect(play(new Pacer(), 10, card(30), { isMeasured: false })).toBeGreaterThan(1)
