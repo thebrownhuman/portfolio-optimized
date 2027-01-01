@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { pass, mrt, output, emissive, renderOutput, vec4 } from 'three/tsl'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { Game } from './Game.js'
 import { cheapDOF } from './Passes/cheapDOF.js'
+import { glow } from './Passes/glow.js'
 import { grade } from './Passes/grade.js'
+import { FrameBatch, joinRanges } from './utilities/frameBatch.js'
 import { getPixelRatio } from './utilities/performance.js'
 import { Inspector } from 'three/addons/inspector/Inspector.js'
 
@@ -53,7 +54,7 @@ export class Rendering
      */
     setPace()
     {
-        this.pace = { pending: 0, last: 0, done: 0, work: null }
+        this.pace = { pending: 0, last: 0, done: 0, work: null, hasClock: false }
 
         const { queue } = this.renderer.backend.device ?? {}
         const pace = this.pace
@@ -80,10 +81,76 @@ export class Rendering
             {
                 const now = performance.now()
                 pace.pending--
-                pace.work = now - Math.max(sent, pace.done) // It starts once the one before is done
+                if(!pace.hasClock)
+                    pace.work = now - Math.max(sent, pace.done) // It starts once the one before is done
                 pace.done = now
             }
             queue.onSubmittedWorkDone().then(finish, finish)
+        }
+    }
+
+    /** Fewer and bigger messages to the graphics process of the browser, it is what the frames wait for */
+    setBatch()
+    {
+        const { device, bindingUtils } = this.renderer.backend
+        if(!device)
+            return
+
+        this.batch = new FrameBatch(device)
+
+        const updateBinding = bindingUtils.updateBinding
+        bindingUtils.updateBinding = (binding) =>
+        {
+            if(binding.isUniformsGroup)
+                joinRanges(binding.updateRanges)
+
+            updateBinding.call(bindingUtils, binding)
+        }
+    }
+
+    /**
+     * Asks the graphics card a few times per second how long it has worked on a frame. How long its answer
+     * takes says little about that: with a busy processor everything takes longer, and a smaller picture
+     * wouldn't help at all.
+     */
+    setClock()
+    {
+        const { renderer, pace } = this
+        const { backend } = renderer
+        if(!backend.device?.features.has('timestamp-query'))
+            return
+
+        const interval = 90 // Milliseconds
+        let last = 0
+
+        this.clock = { isRunning: false }
+
+        this.clock.start = (elapsedTime) =>
+        {
+            if(this.clock.isRunning || elapsedTime - last < interval)
+                return
+
+            last = elapsedTime
+            this.clock.isRunning = backend.trackTimestamp = true
+        }
+
+        this.clock.stop = () =>
+        {
+            if(!backend.trackTimestamp)
+                return
+
+            const types = [ 'render', 'compute' ]
+            Promise.all(types.map(type => renderer.resolveTimestampsAsync(type))).then((times) =>
+            {
+                const work = times.reduce((sum, time) => sum + (time ?? 0), 0)
+                if(work > 0)
+                {
+                    pace.hasClock = true
+                    pace.work = work
+                }
+            }).catch(() => {}).finally(() => { this.clock.isRunning = false })
+
+            backend.trackTimestamp = false
         }
     }
 
@@ -120,7 +187,9 @@ export class Rendering
         }
 
         await this.renderer.init()
+        this.setBatch()
         this.setPace()
+        this.setClock()
 
         // Make the renderer control the ticker
         this.renderer.setAnimationLoop((elapsedTime) =>
@@ -129,7 +198,18 @@ export class Rendering
                 return
 
             this.pace.measure(elapsedTime)
-            this.game.ticker.update(elapsedTime)
+            this.clock?.start(elapsedTime)
+            this.batch?.open()
+
+            try
+            {
+                this.game.ticker.update(elapsedTime)
+            }
+            finally
+            {
+                this.clock?.stop()
+                this.batch?.close()
+            }
         })
     }
 
@@ -141,7 +221,7 @@ export class Rendering
         this.scenePass = scenePass
         const scenePassColor = scenePass.getTextureNode('output')
 
-        this.bloomPass = bloom(scenePassColor)
+        this.bloomPass = glow(scenePassColor)
         this.bloomPass._nMips = this.game.quality.level === 0 ? 5 : 2
         this.bloomPass.threshold.value = 1
         this.bloomPass.strength.value = 0.25

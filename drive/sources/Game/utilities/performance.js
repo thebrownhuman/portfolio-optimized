@@ -18,7 +18,8 @@ const WINDOW = 1000      // Milliseconds that are looked at together
 const PAUSE = 250        // Longer than that, the page was hidden or busy with something else
 const GRAPHICS = { slow: 15.5, fast: 8 } // Milliseconds the graphics card works on one frame
 const INTERVAL_SLOW = 19 // Milliseconds between two frames, when the card doesn't tell
-const PATIENCE = { slow: 2, fast: 6 }    // Windows in a row before anything changes
+const PATIENCE = { slow: 2, fast: 6, again: 30 } // Windows in a row before anything changes
+const ENOUGH = 4         // Answers of the card in one window
 
 const median = (values) => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
 
@@ -42,7 +43,7 @@ export class Pacer
     constructor(step = 0)
     {
         this.step = step
-        this.best = 0 // Going back up isn't worth it past the step that was too slow
+        this.best = 0 // Going back up past the step that was too slow takes a lot longer
         this.clear()
     }
 
@@ -98,7 +99,7 @@ export class Pacer
     /** How many steps to go down (positive) or up */
     judge()
     {
-        const isMeasured = this.works.length > this.intervals.length / 4
+        const isMeasured = this.works.length >= ENOUGH
         const work = isMeasured ? median(this.works) : null
 
         // A slow processor isn't helped by fewer pixels, so the time between frames only counts without the other
@@ -111,7 +112,7 @@ export class Pacer
         if(this.slow >= PATIENCE.slow)
             return work > GRAPHICS.slow * 2 ? 3 : work > GRAPHICS.slow * 1.5 ? 2 : 1
 
-        if(this.fast >= PATIENCE.fast && this.step > this.best)
+        if(this.fast >= (this.step > this.best ? PATIENCE.fast : PATIENCE.again))
             return - 1
 
         return 0

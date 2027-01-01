@@ -178,7 +178,7 @@ export class Damage
         audio.groups.get('hitMetal').playRandomNext(9 + strength * 9, hit.point)
         view.roll.kick(strength * 1.6)
         if(strength > 0.55 && inputs.filters.has('wandering'))
-            time.bulletTime.activate(0.1 + strength * 0.12)
+            time.bulletTime.activate(0.1 + strength * 0.12, 2.5) // And right back, a longer one feels like a slow computer
 
         if(this.level > CRASH.toast && !this.isToldAbout && !physicalVehicle.flood.failed)
         {

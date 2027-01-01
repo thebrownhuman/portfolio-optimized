@@ -41,8 +41,11 @@ export class Time
         this.bulletTime.progress = 0
         this.bulletTime.inSpeed = 3
         this.bulletTime.outSpeed = 0.3
-        this.bulletTime.activate = (duration = 1.5) =>
+        this.bulletTime.activate = (duration = 1.5, outSpeed = 0.3) =>
         {
+            // The calmer one wins, so a small crash doesn't cut the one of a bomb short
+            this.bulletTime.outSpeed = this.bulletTime.progress > 0 ? Math.min(this.bulletTime.outSpeed, outSpeed) : outSpeed
+
             if(this.bulletTime.active)
             {
                 const newEndTime = Date.now() + duration * 1000
