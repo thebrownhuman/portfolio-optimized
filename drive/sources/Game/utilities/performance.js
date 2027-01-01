@@ -17,6 +17,7 @@ const MIN_PIXEL_RATIO = 0.6
 const WINDOW = 1000      // Milliseconds that are looked at together
 const PAUSE = 250        // Longer than that, the page was hidden or busy with something else
 const GRAPHICS = { slow: 15.5, fast: 8 } // Milliseconds the graphics card works on one frame
+const SHARE = 0.4        // Part of the time between two frames in which the card has to work to be what they wait for
 const INTERVAL_SLOW = 19 // Milliseconds between two frames, when the card doesn't tell
 const PATIENCE = { slow: 2, fast: 6, again: 30 } // Windows in a row before anything changes
 const ENOUGH = 4         // Answers of the card in one window
@@ -101,9 +102,11 @@ export class Pacer
     {
         const isMeasured = this.works.length >= ENOUGH
         const work = isMeasured ? median(this.works) : null
+        const interval = median(this.intervals)
 
-        // A slow processor isn't helped by fewer pixels, so the time between frames only counts without the other
-        const isSlow = isMeasured ? work > GRAPHICS.slow : median(this.intervals) > INTERVAL_SLOW
+        // A slow processor isn't helped by fewer pixels, so the time between frames only counts without the other.
+        // Nor is a card that slows itself down to save power, as it does when the processor gives it little to do
+        const isSlow = isMeasured ? work > Math.max(GRAPHICS.slow, interval * SHARE) : interval > INTERVAL_SLOW
         const isFast = isMeasured && work < GRAPHICS.fast
 
         this.slow = isSlow ? this.slow + 1 : 0
